@@ -1,0 +1,16 @@
+[package]
+name = "vision"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+device = { workspace = true }
+
+[dev-dependencies]
+estimator = { workspace = true }
+mechanism = { workspace = true }
+nalgebra = "0.35.0"
+rand = "0.10.5"
+sim = { workspace = true }

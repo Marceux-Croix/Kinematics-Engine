@@ -3,10 +3,17 @@
 use mechanism::{CameraModel, Lens, Mechanism};
 use nalgebra::{Isometry3, Point3, Vector3};
 
+/// Rays per pixel along each side. More than one gives smooth edges.
+const FINE: usize = 2;
+
 pub struct Renderer {
+    camera: CameraModel,
+    size: [usize; 2],
     eye: Point3<f64>,
-    /// One unit direction per pixel, in the root frame.
+    /// One unit direction per ray, in the root frame, `FINE` rays per pixel side.
     rays: Vec<Vector3<f64>>,
+    /// Picture of the empty table, which never changes.
+    empty: Vec<u8>,
 }
 
 /// A capsule placed in the root frame, with its place in the arm for coloring.
@@ -24,17 +31,24 @@ const LIGHT: Vector3<f64> = Vector3::new(0.35, -0.45, 0.82);
 impl Renderer {
     pub fn new(camera: &CameraModel, size: [u32; 2]) -> Self {
         let pose = camera.pose.value;
-        let rays = (0..size[1])
-            .flat_map(|row| (0..size[0]).map(move |column| (column, row)))
-            .map(|(column, row)| {
-                let pixel = [f64::from(column) + 0.5, f64::from(row) + 0.5];
-                (pose * ray_of_pixel(&camera.lens.value, pixel)).normalize()
-            })
+        let size = size.map(|side| side as usize);
+        let fine = |index: usize| (index as f64 + 0.5) / FINE as f64;
+        let rays = (0..size[1] * FINE)
+            .flat_map(|row| (0..size[0] * FINE).map(move |column| [fine(column), fine(row)]))
+            .map(|pixel| (pose * ray_of_pixel(&camera.lens.value, pixel)).normalize())
             .collect();
-        Self {
+        let mut renderer = Self {
+            camera: camera.clone(),
+            size,
             eye: pose.translation.vector.into(),
             rays,
-        }
+            empty: vec![],
+        };
+        let everywhere = (0..size[1]).flat_map(|row| (0..size[0]).map(move |column| [column, row]));
+        renderer.empty = everywhere
+            .flat_map(|pixel| renderer.color(pixel, &[]))
+            .collect();
+        renderer
     }
 
     pub fn draw(&self, mechanism: &Mechanism, poses: &[Isometry3<f64>]) -> Vec<u8> {
@@ -54,11 +68,60 @@ impl Renderer {
                 })
             })
             .collect();
-        let pixels = self.rays.iter();
-        pixels.flat_map(|ray| self.shade(ray, &capsules)).collect()
+        let areas: Vec<_> = capsules.iter().map(|capsule| self.area(capsule)).collect();
+        let mut picture = self.empty.clone();
+        for row in 0..self.size[1] {
+            let in_row = |area: &[[usize; 2]; 2]| (area[1][0]..area[1][1]).contains(&row);
+            let columns = areas.iter().filter(|area| in_row(area)).map(|area| area[0]);
+            let Some([from, to]) = columns.reduce(|a, b| [a[0].min(b[0]), a[1].max(b[1])]) else {
+                continue;
+            };
+            for column in from..to {
+                let start = 3 * (row * self.size[0] + column);
+                picture[start..start + 3].copy_from_slice(&self.color([column, row], &capsules));
+            }
+        }
+        picture
     }
 
-    fn shade(&self, ray: &Vector3<f64>, capsules: &[Capsule]) -> [u8; 3] {
+    /// Columns and rows that a capsule can cover, as ranges.
+    fn area(&self, capsule: &Capsule) -> [[usize; 2]; 2] {
+        let mut low = [f64::INFINITY; 2];
+        let mut high = [f64::NEG_INFINITY; 2];
+        for end in [0.0, capsule.length] {
+            let middle = capsule.start + capsule.along * end;
+            for corner in 0..8 {
+                let side = |bit: usize| if corner >> bit & 1 == 1 { 1.0 } else { -1.0 };
+                let offset = Vector3::new(side(0), side(1), side(2)) * capsule.radius;
+                let Some(pixel) = self.camera.project(&(middle + offset)) else {
+                    return self.size.map(|side| [0, side]);
+                };
+                for axis in 0..2 {
+                    low[axis] = low[axis].min(pixel[axis]);
+                    high[axis] = high[axis].max(pixel[axis]);
+                }
+            }
+        }
+        [0, 1].map(|axis| {
+            let limit = self.size[axis] as f64;
+            [
+                (low[axis] - 2.0).clamp(0.0, limit) as usize,
+                (high[axis] + 2.0).clamp(0.0, limit) as usize,
+            ]
+        })
+    }
+
+    fn color(&self, [column, row]: [usize; 2], capsules: &[Capsule]) -> [u8; 3] {
+        let mut sum = [0.0; 3];
+        for (down, right) in (0..FINE * FINE).map(|index| (index / FINE, index % FINE)) {
+            let line = (row * FINE + down) * self.size[0] * FINE;
+            let shade = self.shade(&self.rays[line + column * FINE + right], capsules);
+            sum = [0, 1, 2].map(|channel| sum[channel] + shade[channel]);
+        }
+        sum.map(|total| (total / (FINE * FINE) as f64 * 255.0).clamp(0.0, 255.0) as u8)
+    }
+
+    fn shade(&self, ray: &Vector3<f64>, capsules: &[Capsule]) -> [f64; 3] {
         let nearest = capsules
             .iter()
             .filter_map(|capsule| Some((hit_capsule(&self.eye, ray, capsule)?, capsule)))
@@ -78,10 +141,10 @@ impl Renderer {
                 let point = self.eye + ray * (-self.eye.z / ray.z);
                 (table_color(&point), Vector3::z())
             }
-            None => return [196, 200, 204],
+            None => return [0.77, 0.78, 0.80],
         };
         let light = 0.35 + 0.65 * normal.dot(&LIGHT.normalize()).max(0.0);
-        color.map(|channel| (channel * light * 255.0).clamp(0.0, 255.0) as u8)
+        color.map(|channel| channel * light)
     }
 }
 

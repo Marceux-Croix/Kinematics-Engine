@@ -1,6 +1,6 @@
 //! A simulated webcam behind the camera interface.
 
-use crate::{SimWorld, render::Renderer};
+use crate::{SimWorld, WebcamFaults, render::Renderer};
 use device::{Camera, CameraInfo, DeviceError, Frame};
 use mechanism::{CameraModel, Learned, Lens};
 use nalgebra::{Isometry3, Point3, Rotation3, Vector3};
@@ -10,6 +10,7 @@ pub struct SimCamera {
     model: CameraModel,
     renderer: Renderer,
     size: [u32; 2],
+    faults: Option<WebcamFaults>,
 }
 
 /// A webcam at `eye` that looks at `target`, with a horizontal view angle.
@@ -45,6 +46,15 @@ impl SimCamera {
             model,
             renderer,
             size,
+            faults: None,
+        }
+    }
+
+    /// Makes the pictures as bad as those of a cheap webcam.
+    pub fn with_faults(self, faults: WebcamFaults) -> Self {
+        Self {
+            faults: Some(faults),
+            ..self
         }
     }
 
@@ -65,11 +75,15 @@ impl Camera for SimCamera {
 
     fn capture(&mut self) -> Result<Frame, DeviceError> {
         let poses = self.world.truth().link_poses;
-        Ok(Frame {
+        let mut frame = Frame {
             width: self.size[0],
             height: self.size[1],
             time: self.world.clock().now(),
             rgb: self.renderer.draw(&self.world.design().mechanism, &poses),
-        })
+        };
+        if let Some(faults) = &mut self.faults {
+            faults.spoil(&mut frame);
+        }
+        Ok(frame)
     }
 }

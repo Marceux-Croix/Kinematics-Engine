@@ -13,6 +13,8 @@ mechanism = { path = "crates/mechanism" }
 device = { path = "crates/device" }
 sim = { path = "crates/sim" }
 estimator = { path = "crates/estimator" }
+vision = { path = "crates/vision" }
+learner = { path = "crates/learner" }
 session-log = { path = "crates/session-log" }
 
 [profile.dev]
@@ -24,4 +26,10 @@ debug = false
 
 # Number crunching is too slow to test without full optimization.
 [profile.dev.package.estimator]
+opt-level = 3
+
+[profile.dev.package.sim]
+opt-level = 3
+
+[profile.dev.package.vision]
 opt-level = 3
