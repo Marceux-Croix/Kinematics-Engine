@@ -1,6 +1,7 @@
 //! Draws the arm and its table by casting one ray per pixel.
 
-use mechanism::{CameraModel, Lens, Mechanism};
+use crate::{ArmDesign, Surface};
+use mechanism::{CameraModel, Lens};
 use nalgebra::{Isometry3, Point3, Vector3};
 
 /// Rays per pixel along each side. More than one gives smooth edges.
@@ -24,6 +25,7 @@ struct Capsule {
     radius: f64,
     to_link: Isometry3<f64>,
     link: usize,
+    surface: Surface,
 }
 
 const LIGHT: Vector3<f64> = Vector3::new(0.35, -0.45, 0.82);
@@ -51,8 +53,9 @@ impl Renderer {
         renderer
     }
 
-    pub fn draw(&self, mechanism: &Mechanism, poses: &[Isometry3<f64>]) -> Vec<u8> {
-        let capsules: Vec<Capsule> = mechanism
+    pub fn draw(&self, design: &ArmDesign, poses: &[Isometry3<f64>]) -> Vec<u8> {
+        let capsules: Vec<Capsule> = design
+            .mechanism
             .links
             .iter()
             .enumerate()
@@ -65,6 +68,7 @@ impl Renderer {
                     radius: *radius,
                     to_link: pose.inverse(),
                     link,
+                    surface: design.surface,
                 })
             })
             .collect();
@@ -132,10 +136,7 @@ impl Renderer {
                 let along = (point - capsule.start).dot(&capsule.along);
                 let middle = capsule.start + capsule.along * along.clamp(0.0, capsule.length);
                 let local = capsule.to_link * point;
-                (
-                    link_color(capsule.link, &local),
-                    (point - middle).normalize(),
-                )
+                (link_color(capsule, &local), (point - middle).normalize())
             }
             None if ray.z < -1e-6 => {
                 let point = self.eye + ray * (-self.eye.z / ray.z);
@@ -188,20 +189,22 @@ fn nearest_root(a: f64, b: f64, c: f64) -> Option<f64> {
     Some((-b - inside.sqrt()) / a).filter(|distance| *distance > 0.0)
 }
 
-/// Pale plastic with small dark marks, such as screws, seams and print lines.
-fn link_color(link: usize, point: &Point3<f64>) -> [f64; 3] {
+fn link_color(capsule: &Capsule, point: &Point3<f64>) -> [f64; 3] {
     const PLASTIC: [[f64; 3]; 4] = [
         [0.30, 0.33, 0.38],
         [0.93, 0.90, 0.84],
         [0.95, 0.62, 0.25],
         [0.86, 0.88, 0.90],
     ];
+    let link = capsule.link;
     let cell = point.coords.map(|value| (value / 0.006).floor() as i64);
     let mark = hash([cell.x, cell.y, cell.z, link as i64]);
-    let shade = if mark < 0.14 {
-        0.35
-    } else {
-        0.92 + 0.08 * mark
+    let on_sticker = (point.z - capsule.length / 2.0).abs() < 0.018;
+    let shade = match capsule.surface {
+        Surface::Detailed if mark < 0.14 => 0.35,
+        Surface::Detailed => 0.92 + 0.08 * mark,
+        Surface::Stickered if on_sticker => return [if mark < 0.5 { 0.05 } else { 0.95 }; 3],
+        Surface::Bare | Surface::Stickered => 1.0,
     };
     PLASTIC[link % PLASTIC.len()].map(|channel| channel * shade)
 }

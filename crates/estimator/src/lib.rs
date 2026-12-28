@@ -1,6 +1,7 @@
 //! Learns a mechanism from tracked points and motor positions. The camera's lens
 //! and place are unknowns in the same fit.
 
+mod agreement;
 mod align;
 mod init;
 mod mirror;

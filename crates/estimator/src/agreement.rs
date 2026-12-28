@@ -1,0 +1,70 @@
+//! Checks an answer by solving parts of the data on their own.
+//!
+//! Points that belong to the arm give the same axes from any part of the data.
+//! Outlines that slide along smooth plastic pull each part another way, although
+//! each part alone still looks well explained.
+
+use crate::{
+    Fit, Observations,
+    solver::{Options, solve},
+};
+use nalgebra::Vector3;
+
+/// For each joint, how far apart (in radians) the parts put its axis, measured
+/// from the answer to all the data.
+pub(crate) fn disagreement(fit: &Fit, seen: &Observations, options: &Options) -> Vec<f64> {
+    let mut largest = vec![0.0_f64; fit.screws.len()];
+    for part in parts(fit, seen) {
+        let start = Fit {
+            covariance: None,
+            ..fit.clone()
+        };
+        let alone = solve(start, &part, options);
+        for (motor, largest) in largest.iter_mut().enumerate() {
+            let turn = fit.screws[motor]
+                .direction
+                .angle(&alone.screws[motor].direction);
+            *largest = largest.max(turn);
+        }
+    }
+    largest
+}
+
+/// Four overlapping parts: poses on each side of the start, and points on each
+/// side of the middle of their link.
+fn parts(fit: &Fit, seen: &Observations) -> Vec<Observations> {
+    let side_of_pose = |pose: usize| -> bool {
+        let moves = (0..seen.motor_count()).map(|motor| seen.moved(pose, motor));
+        moves
+            .max_by(|a, b| a.abs().total_cmp(&b.abs()))
+            .is_some_and(|largest| largest > 0.0)
+    };
+    let by_pose = [true, false].map(|side| {
+        seen.only_poses((1..seen.motors.len()).filter(|&pose| side_of_pose(pose) == side))
+    });
+
+    let links = fit.screws.len();
+    let middles: Vec<Vector3<f64>> = (0..links)
+        .map(|link| {
+            let points: Vec<_> = (0..fit.points.len())
+                .filter(|&track| fit.structure.link_of_track[track] == Some(link))
+                .filter_map(|track| Some(fit.points[track]?.coords))
+                .collect();
+            points.iter().sum::<Vector3<f64>>() / points.len().max(1) as f64
+        })
+        .collect();
+    let by_place = [true, false].map(|side| {
+        let mut part = seen.clone();
+        for (index, track) in part.tracks.iter_mut().enumerate() {
+            if let (Some(point), Some(link)) =
+                (fit.points[index], fit.structure.link_of_track[index])
+            {
+                if (point.x > middles[link].x) != side {
+                    track.pixels.fill(None);
+                }
+            }
+        }
+        part
+    });
+    by_pose.into_iter().chain(by_place).collect()
+}

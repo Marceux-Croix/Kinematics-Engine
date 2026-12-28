@@ -12,17 +12,34 @@ const SIZE: [u32; 2] = [1280, 720];
 /// Usual tracking error in pixels, assumed by the estimator.
 const NOISE: f64 = 0.4;
 
-fn learn(design: ArmDesign, poor: Option<u64>) -> Option<f64> {
+struct Outcome {
+    middle: f64,
+    known: usize,
+    /// Joints that are wrong by more than 5 degrees but reported as certain.
+    misled: usize,
+}
+
+fn learn(design: ArmDesign, cameras: usize, poor: Option<u64>) -> Outcome {
     let world = SimWorld::new(design, Clock::manual());
-    let eye = Point3::new(0.62, -0.42, 0.45);
-    let model: CameraModel = webcam("front", eye, Point3::new(0.0, 0.0, 0.24), 58.0, SIZE);
-    let mut camera = SimCamera::new(world.clone(), model.clone(), SIZE);
-    if let Some(seed) = poor {
-        camera = camera.with_faults(WebcamFaults::poor(seed));
+    let target = Point3::new(0.0, 0.0, 0.24);
+    let eyes = [
+        Point3::new(0.62, -0.42, 0.45),
+        Point3::new(-0.20, -0.75, 0.38),
+    ];
+    let models: Vec<CameraModel> = eyes[..cameras]
+        .iter()
+        .map(|eye| webcam("test", *eye, target, 58.0, SIZE))
+        .collect();
+    let mut cameras: Vec<Box<dyn Camera>> = vec![];
+    for (index, model) in models.iter().enumerate() {
+        let camera = SimCamera::new(world.clone(), model.clone(), SIZE);
+        cameras.push(Box::new(match poor {
+            Some(seed) => camera.with_faults(WebcamFaults::poor(seed + index as u64)),
+            None => camera,
+        }));
     }
     let start = world.truth();
     let clock = world.clock().clone();
-    let mut cameras: Vec<Box<dyn Camera>> = vec![Box::new(camera)];
     let seen = watch_arm(
         &mut SimMotorBus::new(world.clone()),
         &mut cameras,
@@ -31,34 +48,85 @@ fn learn(design: ArmDesign, poor: Option<u64>) -> Option<f64> {
         &|| Box::<ClassicTracker>::default(),
     )
     .unwrap();
-
-    let looks: usize = seen.motors.len();
-    let kept: usize = seen.tracks.iter().map(|t| t.pixels.iter().flatten().count()).sum();
-    println!("{} points, seen in {:.0}% of {looks} looks", seen.tracks.len(), 100.0 * kept as f64 / (looks * seen.tracks.len()) as f64);
-    let fit = fit(&seen, &find_structure(&seen, NOISE), NOISE).unwrap();
+    println!("{} points", seen.tracks.len());
+    let mut outcome = Outcome {
+        middle: f64::INFINITY,
+        known: 0,
+        misled: 0,
+    };
+    let fit = match fit(&seen, &find_structure(&seen, NOISE), NOISE) {
+        Ok(fit) => fit,
+        Err(error) => {
+            println!("  no answer: {error}");
+            return outcome;
+        }
+    };
     let mechanism = &world.design().mechanism;
-    let to_camera = model.pose.value.inverse();
+    let to_camera = models[0].pose.value.inverse();
     let mut errors: Vec<f64> = vec![];
     for (motor, joint) in mechanism.joints.iter().enumerate() {
         let sign = mechanism.actuation.terms[motor].ratio.signum();
-        let truth: Vector3<f64> = to_camera * (start.link_poses[motor + 1] * (joint.axis.value * sign));
+        let truth: Vector3<f64> =
+            to_camera * (start.link_poses[motor + 1] * (joint.axis.value * sign));
         let error = truth.angle(&fit.screws[motor].direction).to_degrees();
-        println!("  joint {}: solved {}, {error:.2} deg, rival {:?}, parent {:?}", motor + 1, fit.solved[motor], fit.rivals[motor], fit.structure.parent[motor]);
-        if fit.solved[motor] && fit.rivals[motor].is_none() {
+        let known = fit.doubt(motor).is_none();
+        let parent = fit.structure.parent[motor];
+        let apart = fit.disagreement[motor].to_degrees();
+        println!(
+            "  joint {}: known {known}, {error:.2} deg, parts {apart:.2} deg apart, parent {parent:?}",
+            motor + 1
+        );
+        if known {
             errors.push(error);
         }
     }
-    println!("  focal x{:.3}, {:.2} px", fit.lenses[0].focal / model.lens.value.focal, fit.pixel_error);
+    let focal = fit.lenses[0].focal / models[0].lens.value.focal;
+    println!("  focal x{focal:.3}, {:.2} px", fit.pixel_error);
     errors.sort_by(f64::total_cmp);
-    errors.get(errors.len() / 2).copied()
+    outcome.known = errors.len();
+    outcome.misled = errors.iter().filter(|error| **error > 5.0).count();
+    if let Some(middle) = errors.get(errors.len() / 2) {
+        outcome.middle = *middle;
+    }
+    outcome
+}
+
+fn arm_with(surface: Surface) -> ArmDesign {
+    ArmDesign {
+        surface,
+        ..desktop_arm()
+    }
 }
 
 #[test]
-fn learns_the_desktop_arm_from_clean_pictures() {
-    assert!(learn(desktop_arm(), None).unwrap() < 1.5);
+fn learns_from_clean_pictures() {
+    let outcome = learn(desktop_arm(), 1, None);
+    assert!(outcome.middle < 1.5 && outcome.known == 6);
 }
 
 #[test]
-fn learns_the_desktop_arm_from_a_poor_webcam() {
-    assert!(learn(desktop_arm(), Some(1)).unwrap() < 1.5);
+fn learns_from_a_poor_webcam() {
+    let outcome = learn(desktop_arm(), 1, Some(1));
+    assert!(outcome.middle < 1.5 && outcome.known >= 5);
+}
+
+#[test]
+fn learns_from_two_poor_webcams() {
+    let outcome = learn(desktop_arm(), 2, Some(1));
+    assert!(outcome.middle < 1.5 && outcome.known >= 5);
+}
+
+#[test]
+fn learns_a_stickered_arm_from_a_poor_webcam() {
+    let outcome = learn(arm_with(Surface::Stickered), 1, Some(1));
+    assert!(outcome.middle < 1.5 && outcome.known >= 5);
+}
+
+/// A bare arm may be too hard, but the program must not claim a wrong answer.
+#[test]
+fn a_bare_arm_gives_no_false_certainty() {
+    let outcome = learn(arm_with(Surface::Bare), 1, Some(1));
+    let Outcome { known, middle, .. } = outcome;
+    println!("{known} of 6 joints known, middle {middle:.2} deg");
+    assert_eq!(outcome.misled, 0);
 }

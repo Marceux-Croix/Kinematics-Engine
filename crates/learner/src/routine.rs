@@ -85,7 +85,11 @@ pub fn watch_arm(
         trackers.iter_mut().for_each(|tracker| tracker.restart());
         for step in 1..=steps {
             let part = step as f64 / steps as f64;
-            let goal: Vec<f64> = start.iter().zip(&target).map(|(a, b)| a + (b - a) * part).collect();
+            let goal: Vec<f64> = start
+                .iter()
+                .zip(&target)
+                .map(|(a, b)| a + (b - a) * part)
+                .collect();
             eyes.move_to(&goal)?;
             seen.motors.push(eyes.positions()?);
             let mut places = vec![];
@@ -128,7 +132,9 @@ fn targets(start: &[f64], plan: &Plan) -> Vec<Vec<f64>> {
     });
     let mut targets: Vec<Vec<f64>> = alone.collect();
     for _ in 0..plan.mixed_moves {
-        let mix = start.iter().map(|q| q + rng.random_range(-plan.reach..plan.reach));
+        let mix = start
+            .iter()
+            .map(|q| q + rng.random_range(-plan.reach..plan.reach));
         targets.push(mix.collect());
     }
     targets

@@ -35,6 +35,11 @@ pub fn to_mechanism(fit: &Fit, motors: &[MotorAddress]) -> Mechanism {
             .map(|point| Learned::estimated(frame_of(motor).inverse_transform_point(&point), 0.0));
         let [tilt, shift] = screw_deviation(fit, motor);
         let origin = parent_frame.inv_mul(&frame_of(motor));
+        let axis = to_root * fit.screws[motor].direction.into_inner();
+        let axis = match fit.doubt(motor) {
+            Some(reason) => Learned::unknown(axis, reason),
+            None => Learned::estimated(axis, tilt.max(fit.disagreement[motor])),
+        };
         mechanism.links.push(Link {
             name: format!("link {}", motor + 1),
             points: points.collect(),
@@ -46,14 +51,7 @@ pub fn to_mechanism(fit: &Fit, motors: &[MotorAddress]) -> Mechanism {
             child: LinkId(motor + 1),
             kind: Learned::estimated(JointKind::Rotating, 0.0),
             origin: Learned::estimated(origin, shift),
-            axis: if fit.rivals[motor].is_some() {
-                let axis = to_root * fit.screws[motor].direction.into_inner();
-                Learned::unknown(axis, "two answers fit the pictures equally well; another camera angle would settle it")
-            } else if fit.solved[motor] {
-                Learned::estimated(to_root * fit.screws[motor].direction.into_inner(), tilt)
-            } else {
-                Learned::unknown(Vector3::z(), "the camera cannot see this part well enough")
-            },
+            axis,
             range: Learned::unknown([0.0, 0.0], "the limits are not measured yet"),
             drive: Drive::Active,
         });

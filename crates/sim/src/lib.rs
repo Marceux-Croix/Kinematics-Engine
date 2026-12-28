@@ -12,7 +12,7 @@ mod render;
 mod tracks;
 mod world;
 
-pub use arm::{ArmDesign, desktop_arm};
+pub use arm::{ArmDesign, Surface, desktop_arm};
 pub use bus::SimMotorBus;
 pub use camera::{SimCamera, webcam};
 pub use clock::Clock;

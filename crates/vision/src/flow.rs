@@ -53,7 +53,10 @@ fn offsets() -> impl Iterator<Item = (f32, f32)> {
 
 fn spot(patch: &Patch, x: f32, y: f32) -> (f32, f32) {
     let [a, b, c, d] = patch.shape;
-    (patch.place[0] + a * x + b * y, patch.place[1] + c * x + d * y)
+    (
+        patch.place[0] + a * x + b * y,
+        patch.place[1] + c * x + d * y,
+    )
 }
 
 /// Least squares for place, stretch, brightness and contrast together.
@@ -121,8 +124,9 @@ fn solve<const N: usize>(
         right.swap(column, best);
         for row in column + 1..size {
             let factor = square[row][column] / square[column][column];
-            for index in column..size {
-                square[row][index] -= factor * square[column][index];
+            let above = square[column];
+            for (value, above) in square[row].iter_mut().zip(above).skip(column) {
+                *value -= factor * above;
             }
             right[row] -= factor * right[column];
         }

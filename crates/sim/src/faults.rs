@@ -7,7 +7,7 @@ use rand::{RngExt, SeedableRng, rngs::StdRng};
 pub struct WebcamFaults {
     rng: StdRng,
     /// Brightness noise, in steps of 255.
-    noise: f64,
+    noise: f32,
     /// Blur radius in pixels: the best focus and how far it drifts.
     blur: [f64; 2],
     /// Rounding step of the compression. Larger is worse.
@@ -16,13 +16,20 @@ pub struct WebcamFaults {
     repeat: f64,
     phase: f64,
     last: Option<Vec<u8>>,
+    /// Noise made once and read from a random place each time, for speed.
+    grain: Vec<f32>,
 }
+
+/// A prime length, so that rows of the picture never line up with the grain.
+const GRAIN: usize = 1_000_003;
 
 impl WebcamFaults {
     /// A poor webcam in ordinary room light.
     pub fn poor(seed: u64) -> Self {
+        let mut rng = StdRng::seed_from_u64(seed);
         Self {
-            rng: StdRng::seed_from_u64(seed),
+            grain: (0..GRAIN).map(|_| bell(&mut rng)).collect(),
+            rng,
             noise: 6.0,
             blur: [0.7, 0.4],
             compression: 14.0,
@@ -51,8 +58,10 @@ impl WebcamFaults {
                 .map(|&value| f32::from(value))
                 .collect();
             blur(&mut plane, size, radius as f32);
-            for value in &mut plane {
-                *value += (self.noise * self.bell()) as f32;
+            let from = self.rng.random_range(0..GRAIN);
+            let grain = self.grain.iter().cycle().skip(from);
+            for (value, grain) in plane.iter_mut().zip(grain) {
+                *value += self.noise * grain;
             }
             compress(&mut plane, size, self.compression as f32);
             for (pixel, value) in plane.iter().enumerate() {
@@ -61,12 +70,12 @@ impl WebcamFaults {
         }
         self.last = Some(frame.rgb.clone());
     }
+}
 
-    /// A random value with an average of zero and a spread of one.
-    fn bell(&mut self) -> f64 {
-        let sum: f64 = (0..4).map(|_| self.rng.random_range(-1.0..1.0)).sum();
-        sum * (3.0_f64 / 4.0).sqrt()
-    }
+/// A random value with an average of zero and a spread of one.
+fn bell(rng: &mut StdRng) -> f32 {
+    let sum: f32 = (0..4).map(|_| rng.random_range(-1.0..1.0)).sum();
+    sum * (3.0_f32 / 4.0).sqrt()
 }
 
 fn blur(plane: &mut [f32], [width, height]: [usize; 2], radius: f32) {
@@ -109,7 +118,11 @@ fn compress(plane: &mut [f32], [width, height]: [usize; 2], step: f32) {
             std::array::from_fn(|line| {
                 (0..8)
                     .map(|at| {
-                        let factor = if forward { wave[out][at] } else { wave[at][out] };
+                        let factor = if forward {
+                            wave[out][at]
+                        } else {
+                            wave[at][out]
+                        };
                         block[line][at] * factor
                     })
                     .sum()

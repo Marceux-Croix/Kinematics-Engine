@@ -41,7 +41,10 @@ impl Eyes<'_> {
         for _ in 0..LONGEST_MOVE {
             (self.wait)(CYCLE);
             let now = self.positions()?;
-            let restless = before.iter().zip(&now).position(|(a, b)| (a - b).abs() > STILL);
+            let restless = before
+                .iter()
+                .zip(&now)
+                .position(|(a, b)| (a - b).abs() > STILL);
             calm = if restless.is_some() { 0 } else { calm + 1 };
             if calm == STILL_CYCLES {
                 return Ok(());

@@ -8,8 +8,20 @@ use mechanism::{
 use nalgebra::{Isometry3, Point3, Vector3};
 use std::f64::consts::{FRAC_PI_2, PI};
 
+/// What there is to see on the links.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Surface {
+    /// Screws, seams, labels and print lines.
+    Detailed,
+    /// Smooth plastic of one color.
+    Bare,
+    /// Smooth plastic with one printed sticker around the middle of each link.
+    Stickered,
+}
+
 #[derive(Clone, Debug)]
 pub struct ArmDesign {
+    pub surface: Surface,
     /// Joint ranges are the true mechanical stops.
     pub mechanism: Mechanism,
     /// Mass of each link in kilograms, at the middle of its shape.
@@ -82,6 +94,7 @@ pub(crate) fn chain(base: (f64, f64), segments: Vec<Segment>) -> ArmDesign {
     }
     debug_assert!(mechanism.validate().is_ok());
     ArmDesign {
+        surface: Surface::Detailed,
         mechanism,
         masses,
         slack: 0.0,

@@ -79,7 +79,7 @@ impl Camera for SimCamera {
             width: self.size[0],
             height: self.size[1],
             time: self.world.clock().now(),
-            rgb: self.renderer.draw(&self.world.design().mechanism, &poses),
+            rgb: self.renderer.draw(self.world.design(), &poses),
         };
         if let Some(faults) = &mut self.faults {
             faults.spoil(&mut frame);

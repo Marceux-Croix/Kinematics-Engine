@@ -51,7 +51,9 @@ impl Tracker for ClassicTracker {
             .collect();
         let near_change = |x: usize, y: usize| {
             let around = [(0, 0), (3, 0), (0, 3), (6, 3), (3, 6)];
-            around.iter().any(|(dx, dy)| changed[(y + dy - 3) * first.width + x + dx - 3])
+            around
+                .iter()
+                .any(|(dx, dy)| changed[(y + dy - 3) * first.width + x + dx - 3])
         };
         let corners = find_corners(&first, near_change, POINTS, SPACING);
         self.points = corners
@@ -63,7 +65,10 @@ impl Tracker for ClassicTracker {
             .collect();
         self.first = first.pyramid(LEVELS);
         self.last.clone_from(&self.first);
-        self.points.iter().map(|point| center(point.start)).collect()
+        self.points
+            .iter()
+            .map(|point| center(point.start))
+            .collect()
     }
 
     fn next(&mut self, picture: Gray) -> Vec<Option<[f64; 2]>> {

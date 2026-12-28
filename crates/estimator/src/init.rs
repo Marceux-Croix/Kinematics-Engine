@@ -8,6 +8,7 @@
 
 use crate::{
     Fit, Observations, Screw, Structure, Track,
+    agreement::disagreement,
     align::same_frame,
     mirror::settle_mirrors,
     order::improve_order,
@@ -53,6 +54,7 @@ pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit
     let fine = options(noise, 60, 0.5, Free::Everything);
     best = solve(best, seen, &fine);
     best = settle_mirrors(best, seen, &fine);
+    best.disagreement = disagreement(&best, seen, &fine);
     let depth = mean_depth(&best);
     best.rescale(1.0 / depth);
     best.covariance = Some(covariance(&best, seen, &fine));
@@ -165,6 +167,7 @@ fn build_up(
         solved: vec![true; structure.parent.len()],
         rivals: vec![None; structure.parent.len()],
         points: vec![None; seen.tracks.len()],
+        disagreement: vec![f64::INFINITY; structure.parent.len()],
         pixel_error: f64::INFINITY,
         covariance: None,
     };

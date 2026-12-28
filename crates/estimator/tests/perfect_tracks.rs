@@ -212,7 +212,7 @@ fn joint_order_is_right_for_hard_arms() {
                 fit.rivals[motor]
             );
             assert!(
-                error < 3.0 || fit.rivals[motor].is_some(),
+                error < 3.0 || fit.doubt(motor).is_some(),
                 "arm {seed}: joint {} is wrong but reported as certain",
                 motor + 1
             );

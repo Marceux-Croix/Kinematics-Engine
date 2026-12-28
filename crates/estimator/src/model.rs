@@ -26,13 +26,34 @@ pub struct Fit {
     pub rivals: Vec<Option<f64>>,
     /// Place of each track's point at the reference pose.
     pub points: Vec<Option<Point3<f64>>>,
+    /// How far apart (radians) parts of the data put each joint's axis.
+    pub disagreement: Vec<f64>,
     /// Usual distance between seen and predicted pixels.
     pub pixel_error: f64,
     /// Covariance of the camera and screw numbers, in the order of `apply`.
     pub covariance: Option<DMatrix<f64>>,
 }
 
+/// Parts of the data that put an axis this far apart (radians) do not agree. On
+/// arms with something to see, they agree to within about half of this.
+const DISAGREE: f64 = 0.14;
+
 impl Fit {
+    /// Why a joint must not be trusted, in words for the user, or `None` when it
+    /// can be. A joint is never surer than the joints that carry it.
+    pub fn doubt(&self, motor: usize) -> Option<&'static str> {
+        let chain = self.structure.chain(motor);
+        if chain.iter().any(|&m| !self.solved[m]) {
+            Some("the camera cannot see this part well enough")
+        } else if chain.iter().any(|&m| self.disagreement[m] > DISAGREE) {
+            Some("the surface is too plain to follow; add a sticker or a few pen marks")
+        } else if self.rivals[motor].is_some() {
+            Some("two answers fit equally well; move the camera to the side")
+        } else {
+            None
+        }
+    }
+
     pub(crate) fn shared_size(&self) -> usize {
         self.lenses.len() * CAMERA_SIZE + self.screws.len() * SCREW_SIZE
     }
