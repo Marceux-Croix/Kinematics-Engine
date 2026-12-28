@@ -246,6 +246,7 @@ fn build_up(
         points: vec![None; seen.tracks.len()],
         disagreement: vec![f64::INFINITY; structure.parent.len()],
         pixel_error: f64::INFINITY,
+        noise,
         covariance: None,
     };
     let mut order: Vec<usize> = (0..structure.parent.len()).collect();

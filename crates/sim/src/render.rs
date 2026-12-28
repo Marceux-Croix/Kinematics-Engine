@@ -1,8 +1,8 @@
 //! Draws the arm and its table by casting one ray per pixel.
 
-use crate::{ArmDesign, Surface};
+use crate::{ArmDesign, Bar, Surface};
 use mechanism::{CameraModel, Lens};
-use nalgebra::{Isometry3, Point3, Vector3};
+use nalgebra::{Isometry3, Point3, UnitQuaternion, Vector3};
 
 /// Rays per pixel along each side. More than one gives smooth edges.
 const FINE: usize = 2;
@@ -13,7 +13,9 @@ pub struct Renderer {
     eye: Point3<f64>,
     /// One unit direction per ray, in the root frame, `FINE` rays per pixel side.
     rays: Vec<Vector3<f64>>,
-    /// Picture of the empty table, which never changes.
+    /// Still things around the arm.
+    clutter: Vec<Capsule>,
+    /// Picture without the arm, which never changes.
     empty: Vec<u8>,
 }
 
@@ -28,10 +30,22 @@ struct Capsule {
     surface: Surface,
 }
 
+impl Capsule {
+    fn hit(&self, eye: &Point3<f64>, ray: &Vector3<f64>) -> Option<f64> {
+        hit_capsule(
+            eye,
+            ray,
+            &self.start,
+            &(self.along * self.length),
+            self.radius,
+        )
+    }
+}
+
 const LIGHT: Vector3<f64> = Vector3::new(0.35, -0.45, 0.82);
 
 impl Renderer {
-    pub fn new(camera: &CameraModel, size: [u32; 2]) -> Self {
+    pub fn new(camera: &CameraModel, size: [u32; 2], clutter: &[Bar]) -> Self {
         let pose = camera.pose.value;
         let size = size.map(|side| side as usize);
         let fine = |index: usize| (index as f64 + 0.5) / FINE as f64;
@@ -44,6 +58,7 @@ impl Renderer {
             size,
             eye: pose.translation.vector.into(),
             rays,
+            clutter: clutter.iter().enumerate().map(still_thing).collect(),
             empty: vec![],
         };
         let everywhere = (0..size[1]).flat_map(|row| (0..size[0]).map(move |column| [column, row]));
@@ -128,7 +143,8 @@ impl Renderer {
     fn shade(&self, ray: &Vector3<f64>, capsules: &[Capsule]) -> [f64; 3] {
         let nearest = capsules
             .iter()
-            .filter_map(|capsule| Some((hit_capsule(&self.eye, ray, capsule)?, capsule)))
+            .chain(&self.clutter)
+            .filter_map(|capsule| Some((capsule.hit(&self.eye, ray)?, capsule)))
             .min_by(|a, b| a.0.total_cmp(&b.0));
         let (color, normal) = match nearest {
             Some((distance, capsule)) => {
@@ -149,6 +165,32 @@ impl Renderer {
     }
 }
 
+/// Colors go by the number of a link, so each thing gets one of its own.
+fn still_thing((index, (start, end, radius)): (usize, &Bar)) -> Capsule {
+    let along = (end - start).normalize();
+    let turn = UnitQuaternion::rotation_between(&Vector3::z(), &along);
+    let pose = Isometry3::from_parts(start.coords.into(), turn.unwrap_or_default());
+    Capsule {
+        start: *start,
+        along,
+        length: (end - start).norm(),
+        radius: *radius,
+        to_link: pose.inverse(),
+        link: index,
+        surface: Surface::Detailed,
+    }
+}
+
+/// The direction through the middle of each pixel, in the root frame.
+pub(crate) fn pixel_rays(camera: &CameraModel, [width, height]: [usize; 2]) -> Vec<Vector3<f64>> {
+    let pixels =
+        (0..height).flat_map(|y| (0..width).map(move |x| [x as f64 + 0.5, y as f64 + 0.5]));
+    let turn = camera.pose.value;
+    pixels
+        .map(|pixel| (turn * ray_of_pixel(&camera.lens.value, pixel)).normalize())
+        .collect()
+}
+
 /// Undoes the radial distortion of a pixel by repeated correction.
 fn ray_of_pixel(lens: &Lens, pixel: [f64; 2]) -> Vector3<f64> {
     let seen = [0, 1].map(|i| (pixel[i] - lens.center[i]) / lens.focal);
@@ -161,20 +203,27 @@ fn ray_of_pixel(lens: &Lens, pixel: [f64; 2]) -> Vector3<f64> {
     Vector3::new(ideal[0], ideal[1], 1.0)
 }
 
-/// Distance along a unit ray to the first hit, or `None` for a miss.
-fn hit_capsule(eye: &Point3<f64>, ray: &Vector3<f64>, capsule: &Capsule) -> Option<f64> {
-    let from_start = eye - capsule.start;
-    let ray_along = ray.dot(&capsule.along);
-    let eye_along = from_start.dot(&capsule.along);
-    let across = ray - capsule.along * ray_along;
-    let offset = from_start - capsule.along * eye_along;
+/// Distance along a unit ray to the first hit on a rounded bar, or `None` for a miss.
+pub(crate) fn hit_capsule(
+    eye: &Point3<f64>,
+    ray: &Vector3<f64>,
+    start: &Point3<f64>,
+    bar: &Vector3<f64>,
+    radius: f64,
+) -> Option<f64> {
+    let (length, direction) = (bar.norm(), bar.normalize());
+    let from_start = eye - start;
+    let ray_along = ray.dot(&direction);
+    let eye_along = from_start.dot(&direction);
+    let across = ray - direction * ray_along;
+    let offset = from_start - direction * eye_along;
     let (a, b) = (across.norm_squared(), across.dot(&offset));
-    let c = offset.norm_squared() - capsule.radius * capsule.radius;
+    let c = offset.norm_squared() - radius * radius;
     let side = nearest_root(a, b, c)
-        .filter(|distance| (0.0..=capsule.length).contains(&(eye_along + distance * ray_along)));
-    let ends = [0.0, capsule.length].into_iter().filter_map(|along| {
-        let offset = from_start - capsule.along * along;
-        let c = offset.norm_squared() - capsule.radius * capsule.radius;
+        .filter(|distance| (0.0..=length).contains(&(eye_along + distance * ray_along)));
+    let ends = [0.0, length].into_iter().filter_map(|along| {
+        let offset = from_start - direction * along;
+        let c = offset.norm_squared() - radius * radius;
         nearest_root(1.0, ray.dot(&offset), c)
     });
     ends.chain(side).min_by(f64::total_cmp)

@@ -66,17 +66,19 @@ fn hidden(
     place: &Point3<f64>,
     eye: &Point3<f64>,
 ) -> bool {
-    design
-        .mechanism
-        .links
-        .iter()
-        .enumerate()
-        .filter(|(link, _)| *link != own_link)
-        .flat_map(|(link, body)| body.shape.iter().map(move |shape| (link, shape)))
-        .any(|(link, (start, end, radius))| {
-            let (start, end) = (poses[link] * start, poses[link] * end);
-            segment_distance(place, eye, &start, &end) < *radius
-        })
+    let behind = |start: &Point3<f64>, end: &Point3<f64>, radius: f64| {
+        segment_distance(place, eye, start, end) < radius
+    };
+    let mut clutter = design.clutter.iter();
+    let links = design.mechanism.links.iter().enumerate();
+    clutter.any(|(start, end, radius)| behind(start, end, *radius))
+        || links
+            .filter(|(link, _)| *link != own_link)
+            .flat_map(|(link, body)| body.shape.iter().map(move |shape| (link, shape)))
+            .any(|(link, (start, end, radius))| {
+                let (start, end) = (poses[link] * start, poses[link] * end);
+                behind(&start, &end, *radius)
+            })
 }
 
 /// Shortest distance between two line segments.

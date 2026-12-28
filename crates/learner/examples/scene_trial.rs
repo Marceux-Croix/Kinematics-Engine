@@ -1,0 +1,140 @@
+//! One run of the scene trial (`docs/trials/scene-trial.md`): an arm learns itself in one
+//! scene from one camera place. Prints one line for the result table.
+//!
+//! `scene_trial <arm> <scene> <direction> <height> <distance> <view> <seed>`: direction
+//! and height are angles in degrees about the middle of the arm, the distance is in
+//! lengths of the arm, and the view angle of the lens is in degrees.
+//!
+//! When the variable `SEEN` names a folder, what the camera saw is kept there. A second
+//! run with the same words solves it again without making the pictures.
+
+#[path = "../tests/common/mod.rs"]
+mod common;
+
+use common::{axis_errors, tip_error, truth_from_below};
+use device::Camera;
+use estimator::{Observations, find_structure, fit};
+use learner::{InformedExplorer, Plan, Tools, watch_arm};
+use sim::*;
+use std::{env, fs, path::PathBuf, time::Instant};
+use vision::ClassicTracker;
+
+/// Usual error of the point tracker, in pixels.
+const NOISE: f64 = 0.4;
+const SIZE: [u32; 2] = [1280, 720];
+/// A joint that is called known must not be wrong by more than this, in degrees.
+const MISLED: f64 = 5.0;
+
+fn main() {
+    let words: Vec<String> = env::args().skip(1).collect();
+    let [arm, scene, numbers @ ..] = &words[..] else {
+        panic!("name the arm, the scene and five numbers");
+    };
+    let numbers: Vec<f64> = numbers
+        .iter()
+        .map(|n| n.parse().expect("a number"))
+        .collect();
+    let [direction, height, distance, view, seed] = numbers[..] else {
+        panic!("five numbers: direction, height, distance, view and seed");
+    };
+    let design = ArmDesign {
+        scene: Scene::by_name(scene).expect("a known scene"),
+        ..design_by_name(arm).expect("a known arm")
+    };
+    let kept = env::var("SEEN").ok();
+    let kept = kept.map(|folder| PathBuf::from(folder).join(words.join("-") + ".json"));
+    let result = learn(
+        design,
+        [direction, height, distance],
+        view,
+        seed as u64,
+        kept,
+    );
+    println!("{arm},{scene},{direction},{height},{distance},{view},{seed},{result}");
+}
+
+/// known, misled, middle axis error, middle tip error, largest tip error (shares of
+/// reach), points on the arm, share followed, pixel error, seconds, problem, and for
+/// each joint its axis error and how far apart the parts of the data put it, in degrees.
+fn learn(
+    design: ArmDesign,
+    place: [f64; 3],
+    view: f64,
+    seed: u64,
+    kept: Option<PathBuf>,
+) -> String {
+    let begun = Instant::now();
+    let world = SimWorld::new(design, Clock::manual());
+    let model = webcam_around(&world, place, view, SIZE);
+    let camera = SimCamera::new(world.clone(), model.clone(), SIZE);
+    let mut cameras: Vec<Box<dyn Camera>> =
+        vec![Box::new(camera.with_faults(WebcamFaults::poor(seed)))];
+    let plan = Plan::default();
+    let clock = world.clock().clone();
+    let start = truth_from_below(&world, plan.take_up);
+    let tools = Tools {
+        bus: &mut SimMotorBus::new(world.clone()),
+        cameras: &mut cameras,
+        wait: &mut |time| clock.wait(time),
+        tracker: &|| Box::<ClassicTracker>::default(),
+        explorer: &mut InformedExplorer::new(NOISE, seed),
+        progress: &mut |_| {},
+    };
+    let failed = |problem: String| {
+        let seconds = begun.elapsed().as_secs();
+        format!("0,0,,,,,,,{seconds},{},,", problem.replace(',', ";"))
+    };
+    let earlier = kept.as_ref().and_then(|file| fs::read_to_string(file).ok());
+    let seen: Observations = match earlier {
+        Some(text) => serde_json::from_str(&text).expect("a file that this program wrote"),
+        None => match watch_arm(tools, &plan) {
+            Ok(watched) => watched.seen,
+            Err(error) => return failed(error.to_string()),
+        },
+    };
+    if let Some(file) = kept {
+        let text = serde_json::to_string(&seen).expect("plain numbers");
+        fs::write(file, text).expect("the folder of `SEEN` can be written");
+    }
+    let structure = find_structure(&seen, NOISE);
+    let fit = match fit(&seen, &structure, NOISE) {
+        Ok(fit) => fit,
+        Err(error) => return failed(error.to_string()),
+    };
+    let errors = axis_errors(&world, &model, &start, &fit);
+    let known = |motor: &usize| fit.doubt(*motor).is_none();
+    let mut of_known: Vec<f64> = (0..errors.len()).filter(known).map(|m| errors[m]).collect();
+    of_known.sort_by(f64::total_cmp);
+    let misled = of_known.iter().filter(|error| **error > MISLED).count();
+    let half = of_known.get(of_known.len() / 2);
+    let half = half.map_or(String::new(), |error| format!("{error:.3}"));
+    let [tip, worst] = tip_error(&world, &model, &start, &fit, &seen);
+    let on_arm: Vec<_> = seen
+        .tracks
+        .iter()
+        .zip(&structure.link_of_track)
+        .filter_map(|(track, link)| link.map(|_| track))
+        .collect();
+    let looks: usize = on_arm
+        .iter()
+        .map(|t| t.pixels.iter().flatten().count())
+        .sum();
+    let share = looks as f64 / (on_arm.len() * seen.motors.len()).max(1) as f64;
+    let doubts: Vec<_> = (0..errors.len()).filter_map(|m| fit.doubt(m)).collect();
+    let apart: Vec<f64> = fit.disagreement.iter().map(|d| d.to_degrees()).collect();
+    format!(
+        "{},{misled},{half},{tip:.4},{worst:.4},{},{share:.3},{:.2},{},{},{},{}",
+        of_known.len(),
+        on_arm.len(),
+        fit.pixel_error,
+        begun.elapsed().as_secs(),
+        doubts.first().copied().unwrap_or("").replace(',', ";"),
+        spaced(&errors),
+        spaced(&apart)
+    )
+}
+
+fn spaced(numbers: &[f64]) -> String {
+    let words: Vec<String> = numbers.iter().map(|n| format!("{n:.2}")).collect();
+    words.join(" ")
+}

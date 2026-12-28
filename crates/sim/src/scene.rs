@@ -1,0 +1,230 @@
+//! What is around the arm in the pictures: the table, the wall and things on them. The
+//! wall stands all around the arm, so every camera place sees it.
+
+use crate::{Bar, clutter::desk_clutter, render::hit_capsule};
+use nalgebra::{Point3, Vector3};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scene {
+    /// A light table in front of a plain wall.
+    #[default]
+    Plain,
+    /// A table with wood grain.
+    Wood,
+    /// Forty things around the arm.
+    FullDesk,
+    /// Shelves with colored books on the wall.
+    Shelf,
+    /// Table and wall have blotches in the color of the arm.
+    ArmColored,
+    /// Three people walk along the wall, so every camera place sees one most of the time.
+    Walker,
+}
+
+impl Scene {
+    pub fn by_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "plain" => Self::Plain,
+            "wood" => Self::Wood,
+            "desk" => Self::FullDesk,
+            "shelf" => Self::Shelf,
+            "arm-colored" => Self::ArmColored,
+            "walker" => Self::Walker,
+            _ => return None,
+        })
+    }
+}
+
+/// A scene in the size of the arm.
+pub(crate) struct Surroundings {
+    scene: Scene,
+    /// Length of the stretched arm in meters.
+    reach: f64,
+    arm_color: [f32; 3],
+    things: Vec<Bar>,
+}
+
+/// Color and distance from the eye.
+pub(crate) type Seen = ([f32; 3], f64);
+
+const TABLE: [f32; 3] = [0.74, 0.74, 0.76];
+const WALL: [f32; 3] = [0.62, 0.65, 0.65];
+/// Distance of the wall from the arm, in lengths of the arm.
+const WALL_AWAY: f64 = 1.7;
+/// The clutter is made for an arm of this length.
+const USUAL_REACH: f64 = 0.4;
+const THINGS: usize = 40;
+
+impl Surroundings {
+    pub fn new(scene: Scene, reach: f64, arm_color: [f32; 3]) -> Self {
+        let grow = reach / USUAL_REACH;
+        let things = match scene {
+            Scene::FullDesk => desk_clutter(23, 80),
+            _ => vec![],
+        };
+        let grown = |(a, b, radius): Bar| (a * grow, b * grow, radius * grow);
+        let before_wall = |(a, b, radius): &Bar| {
+            let away = |end: &Point3<f64>| end.coords.xy().norm() + radius;
+            away(a).max(away(b)) < WALL_AWAY * reach
+        };
+        Self {
+            scene,
+            reach,
+            arm_color,
+            things: things
+                .into_iter()
+                .map(grown)
+                .filter(before_wall)
+                .take(THINGS)
+                .collect(),
+        }
+    }
+
+    /// Whether the picture without the arm changes with time.
+    pub fn moves(&self) -> bool {
+        self.scene == Scene::Walker
+    }
+
+    /// What a ray from the eye meets, without the arm. `time` is in seconds.
+    pub fn look(&self, eye: &Point3<f64>, ray: &Vector3<f64>, time: f64) -> Seen {
+        let ground = -eye.z / ray.z;
+        let wall = self.wall_distance(eye, ray);
+        let behind = if ray.z < 0.0 && ground < wall {
+            (self.table(&(eye + ray * ground)), ground)
+        } else {
+            (self.wall(&(eye + ray * wall), time), wall)
+        };
+        let things = self.things.iter().enumerate();
+        things
+            .filter_map(|(index, (start, end, radius))| {
+                let along = end - start;
+                let distance = hit_capsule(eye, ray, start, &along, *radius)?;
+                let light = 0.7 + 0.3 * (index % 3) as f32 / 2.0;
+                Some((hue(index as i64).map(|channel| channel * light), distance))
+            })
+            .chain([behind])
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .expect("there is always a table or a wall")
+    }
+
+    /// Distance to a round wall about the arm.
+    fn wall_distance(&self, eye: &Point3<f64>, ray: &Vector3<f64>) -> f64 {
+        let radius = WALL_AWAY * self.reach;
+        let a = ray.x * ray.x + ray.y * ray.y;
+        let b = eye.x * ray.x + eye.y * ray.y;
+        let c = eye.x * eye.x + eye.y * eye.y - radius * radius;
+        if a < 1e-9 {
+            return f64::INFINITY;
+        }
+        (-b + (b * b - a * c).max(0.0).sqrt()) / a
+    }
+
+    fn table(&self, place: &Point3<f64>) -> [f32; 3] {
+        let (x, y) = (place.x / self.reach, place.y / self.reach);
+        match self.scene {
+            Scene::Wood => {
+                let bend = 0.5 * (1.3 * x + 0.8 * y).sin() + 0.06 * (9.0 * x + 2.0).sin();
+                let grain =
+                    (90.0 * y + 3.0 * bend).sin() * 0.45 + (263.0 * y + 7.0 * bend).sin() * 0.35;
+                let plank = random([(y / 0.45).floor() as i64, 0, 3]);
+                let light = (0.86 + 0.09 * grain) as f32 * (0.88 + 0.2 * plank as f32);
+                [0.60, 0.43, 0.28].map(|channel| channel * light)
+            }
+            Scene::ArmColored => self.blotch([x, y], TABLE),
+            _ => {
+                let away = (x * x + y * y).sqrt().min(3.0) as f32;
+                TABLE.map(|channel| channel * (1.03 - 0.05 * away))
+            }
+        }
+    }
+
+    fn wall(&self, place: &Point3<f64>, time: f64) -> [f32; 3] {
+        let (angle, height) = (place.y.atan2(place.x), place.z / self.reach);
+        match self.scene {
+            Scene::Shelf => {
+                let board = (height / 0.7).rem_euclid(1.0) < 0.06;
+                let shelf = (height / 0.7).floor() as i64;
+                let book = (angle / 0.045).floor() as i64;
+                let top = 0.55 + 0.35 * random([book, shelf, 1]);
+                match (board, (height / 0.7).rem_euclid(1.0) < top) {
+                    (true, _) => [0.42, 0.32, 0.22],
+                    (_, true) => hue(book * 7 + shelf),
+                    _ => [0.16, 0.14, 0.12],
+                }
+            }
+            Scene::ArmColored => self.blotch([4.0 * angle, height], WALL),
+            Scene::Walker => {
+                // One walk around takes 40 seconds.
+                let person = std::f64::consts::TAU * time / 40.0;
+                let apart = std::f64::consts::TAU / 3.0;
+                let turn = (angle - person + 0.5 * apart).rem_euclid(apart) - 0.5 * apart;
+                let body = (turn / 0.16).powi(2) + ((height - 0.9) / 1.5).powi(2) < 1.0;
+                if body { [0.20, 0.23, 0.33] } else { WALL }
+            }
+            _ => WALL,
+        }
+    }
+
+    /// Soft blotches between the usual color and the color of the arm.
+    fn blotch(&self, place: [f64; 2], usual: [f32; 3]) -> [f32; 3] {
+        let [x, y] = place.map(|value| value / 0.16);
+        let corner = |dx: i64, dy: i64| random([x.floor() as i64 + dx, y.floor() as i64 + dy, 7]);
+        let (u, v) = (x.rem_euclid(1.0), y.rem_euclid(1.0));
+        let low = corner(0, 0) * (1.0 - u) + corner(1, 0) * u;
+        let high = corner(0, 1) * (1.0 - u) + corner(1, 1) * u;
+        let share = ((low * (1.0 - v) + high * v - 0.35) * 4.0).clamp(0.0, 1.0) as f32;
+        [0, 1, 2].map(|c| usual[c] * (1.0 - share) + self.arm_color[c] * share)
+    }
+}
+
+/// One of a few ordinary colors for each number.
+fn hue(number: i64) -> [f32; 3] {
+    const COLORS: [[f32; 3]; 6] = [
+        [0.70, 0.20, 0.17],
+        [0.18, 0.36, 0.60],
+        [0.86, 0.80, 0.66],
+        [0.22, 0.45, 0.30],
+        [0.85, 0.62, 0.18],
+        [0.30, 0.28, 0.30],
+    ];
+    COLORS[(random([number, 5, 5]) * COLORS.len() as f64) as usize]
+}
+
+/// A repeatable value from 0 to 1 for each cell.
+fn random(cell: [i64; 3]) -> f64 {
+    let mixed = cell.iter().fold(0x9E37_79B9_7F4A_7C15_u64, |state, value| {
+        let state = (state ^ *value as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        state ^ (state >> 29)
+    });
+    (mixed >> 11) as f64 / (1_u64 << 53) as f64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_thing_on_the_desk_hides_the_table_behind_it() {
+        let desk = Surroundings::new(Scene::FullDesk, 0.4, [0.1; 3]);
+        let plain = Surroundings::new(Scene::Plain, 0.4, [0.1; 3]);
+        assert_eq!(desk.things.len(), THINGS);
+        let (start, ..) = desk.things[0];
+        let eye = Point3::new(0.0, 0.0, 0.6);
+        let ray = (start - eye).normalize();
+        assert!(desk.look(&eye, &ray, 0.0).1 < plain.look(&eye, &ray, 0.0).1);
+    }
+
+    #[test]
+    fn only_the_walker_changes_with_time() {
+        let eye = Point3::new(0.5, 0.0, 0.4);
+        for scene in [Scene::Plain, Scene::Shelf, Scene::Walker] {
+            let around = Surroundings::new(scene, 0.4, [0.1; 3]);
+            let changed = (0..60).any(|step| {
+                let angle = f64::from(step) * 0.1;
+                let ray = Vector3::new(angle.cos(), angle.sin(), 0.05).normalize();
+                around.look(&eye, &ray, 0.0).0 != around.look(&eye, &ray, 9.0).0
+            });
+            assert_eq!(changed, around.moves(), "{scene:?}");
+        }
+    }
+}

@@ -1,15 +1,40 @@
 //! A simulated webcam behind the camera interface.
 
-use crate::{SimWorld, WebcamFaults, render::Renderer};
+use crate::{
+    Hit, SimWorld, WebcamFaults,
+    raster::Raster,
+    render::{Renderer, pixel_rays},
+    scene::Surroundings,
+};
 use device::{Camera, CameraInfo, DeviceError, Frame};
 use mechanism::{CameraModel, Learned, Lens};
 use nalgebra::{Isometry3, Point3, Rotation3, Vector3};
 use std::sync::{Arc, Mutex};
 
+/// Rounded bars or the true shape, as the arm has it.
+enum Drawing {
+    Bars(Renderer),
+    Shape(Raster),
+}
+
+impl Drawing {
+    fn new(world: &SimWorld, model: &CameraModel, size: [u32; 2]) -> Self {
+        match &world.design().mesh {
+            Some(mesh) => {
+                let size = size.map(|side| side as usize);
+                let reach = world.design().reach();
+                let around = Surroundings::new(world.design().scene, reach, mesh.color());
+                Self::Shape(Raster::new(model, size, pixel_rays(model, size), around))
+            }
+            None => Self::Bars(Renderer::new(model, size, &world.design().clutter)),
+        }
+    }
+}
+
 pub struct SimCamera {
     world: SimWorld,
     model: CameraModel,
-    renderer: Renderer,
+    renderer: Drawing,
     size: [u32; 2],
     faults: Option<WebcamFaults>,
     bump: Bump,
@@ -51,9 +76,27 @@ pub fn webcam(
     }
 }
 
+/// A webcam that looks at the middle of the arm from a place around it: direction and
+/// height in degrees, and distance in lengths of the arm.
+pub fn webcam_around(
+    world: &SimWorld,
+    [direction, height, distance]: [f64; 3],
+    view_degrees: f64,
+    size: [u32; 2],
+) -> CameraModel {
+    let poses = world.truth().link_poses;
+    let sum: Vector3<f64> = poses.iter().map(|pose| pose.translation.vector).sum();
+    let middle = Point3::from(sum / poses.len() as f64);
+    let (direction, height) = (direction.to_radians(), height.to_radians());
+    let level = Vector3::new(direction.cos(), direction.sin(), 0.0);
+    let away = level * height.cos() + Vector3::z() * height.sin();
+    let eye = middle + away * (distance * world.design().reach());
+    webcam("webcam", eye, middle, view_degrees, size)
+}
+
 impl SimCamera {
     pub fn new(world: SimWorld, model: CameraModel, size: [u32; 2]) -> Self {
-        let renderer = Renderer::new(&model, size);
+        let renderer = Drawing::new(&world, &model, size);
         Self {
             world,
             model,
@@ -77,6 +120,16 @@ impl SimCamera {
         self.bump.clone()
     }
 
+    /// What is really at each pixel, for tests and displays only. `None` when the arm
+    /// is drawn as bars.
+    pub fn true_hits(&self) -> Option<Vec<Option<Hit>>> {
+        let poses = self.world.truth().link_poses;
+        match (&self.renderer, &self.world.design().mesh) {
+            (Drawing::Shape(raster), Some(mesh)) => Some(raster.hits(mesh, &poses)),
+            _ => None,
+        }
+    }
+
     /// The true lens and pose, for tests and displays only.
     pub fn true_model(&self) -> &CameraModel {
         &self.model
@@ -96,14 +149,20 @@ impl Camera for SimCamera {
         let bump = self.bump.0.lock().expect("no panic while locked").take();
         if let Some(change) = bump {
             self.model.pose.value *= change;
-            self.renderer = Renderer::new(&self.model, self.size);
+            self.renderer = Drawing::new(&self.world, &self.model, self.size);
         }
         let poses = self.world.truth().link_poses;
         let mut frame = Frame {
             width: self.size[0],
             height: self.size[1],
             time: self.world.clock().now(),
-            rgb: self.renderer.draw(self.world.design(), &poses),
+            rgb: match (&self.renderer, &self.world.design().mesh) {
+                (Drawing::Shape(raster), Some(mesh)) => {
+                    raster.draw(mesh, &poses, self.world.clock().now().as_secs_f64())
+                }
+                (Drawing::Bars(renderer), _) => renderer.draw(self.world.design(), &poses),
+                (Drawing::Shape(_), None) => unreachable!("only an arm with a mesh has a raster"),
+            },
         };
         if let Some(faults) = &mut self.faults {
             faults.spoil(&mut frame);

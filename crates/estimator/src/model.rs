@@ -37,6 +37,8 @@ pub struct Fit {
     pub disagreement: Vec<f64>,
     /// Usual distance between seen and predicted pixels.
     pub pixel_error: f64,
+    /// Usual error of the point tracker, in pixels.
+    pub noise: f64,
     /// Covariance of the camera and screw numbers, in the order of `apply`.
     pub covariance: Option<DMatrix<f64>>,
 }
@@ -46,6 +48,11 @@ pub struct Fit {
 /// most joints were over this limit.
 const DISAGREE: f64 = 0.08;
 
+/// An answer that misses the pictures by more than this many times the tracking
+/// error does not explain them. On sixteen arms with marks the usual miss was 0.6
+/// times that error, and on ten bare arms at least 2 times.
+const UNEXPLAINED: f64 = 1.5;
+
 impl Fit {
     /// Why a joint must not be trusted, in words for the user, or `None` when it
     /// can be. A joint is never surer than the joints that carry it.
@@ -53,7 +60,10 @@ impl Fit {
         let chain = self.structure.chain(motor);
         if chain.iter().any(|&m| !self.solved[m]) {
             Some("the camera cannot see this part well enough")
-        } else if self.mostly_disagrees() || chain.iter().any(|&m| self.disagrees(m)) {
+        } else if self.pixel_error > UNEXPLAINED * self.noise
+            || self.mostly_disagrees()
+            || chain.iter().any(|&m| self.disagrees(m))
+        {
             Some("the surface is too plain to follow; add a sticker or a few pen marks")
         } else if self.rivals[motor].is_some() {
             Some("two answers fit equally well; move the camera to the side")
@@ -150,6 +160,7 @@ mod tests {
             points: vec![],
             disagreement: disagreement.to_vec(),
             pixel_error: 0.3,
+            noise: 0.4,
             covariance: None,
         }
     }
@@ -163,6 +174,15 @@ mod tests {
     #[test]
     fn no_joint_is_known_when_most_disagree() {
         let fit = fit([0.05, 0.5, 0.5]);
+        assert!((0..3).all(|motor| fit.doubt(motor).is_some()));
+    }
+
+    #[test]
+    fn no_joint_is_known_when_the_pictures_are_not_explained() {
+        let fit = Fit {
+            pixel_error: 0.9,
+            ..fit([0.05; 3])
+        };
         assert!((0..3).all(|motor| fit.doubt(motor).is_some()));
     }
 }

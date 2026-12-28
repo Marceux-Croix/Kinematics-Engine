@@ -2,13 +2,17 @@
 
 use crate::{
     Drift, Gray,
-    corners::find_corners,
+    corners::find_clear_corners,
     flow::{Patch, follow},
+    near::near_moving,
 };
 
 /// The view of one camera at a time when its place was known.
 pub struct Steady {
     first: Vec<Gray>,
+    /// Marks that look still while the arm makes small moves. Some are on the arm.
+    still: Vec<[f32; 2]>,
+    /// Marks well away from the arm.
     background: Vec<[f32; 2]>,
 }
 
@@ -17,6 +21,12 @@ const POINTS: usize = 80;
 const SPACING: f32 = 25.0;
 /// With fewer points than this in the background, nothing can be said.
 const FEWEST: usize = 12;
+/// On a plain wall, the best corners are noise, and noise is never found again. The
+/// corners of a mark that differs from the wall by about 15 of 255 steps pass.
+const CLEAR: f32 = 2000.0;
+/// Points keep this share of the picture width away from everything that moves. The
+/// middle of a dark arm often looks still, because dark moves in front of dark.
+const AWAY: f32 = 1.0 / 20.0;
 const ROUND_TRIP: f32 = 0.7;
 const ALIKE: f32 = 0.8;
 /// Widest shift that is searched, in pixels of the smallest picture.
@@ -25,9 +35,14 @@ const WIDEST: i32 = 12;
 impl Steady {
     /// `moves` tells whether the arm has been seen at a pixel.
     pub fn new(first: Gray, moves: impl Fn(usize, usize) -> bool) -> Self {
-        let background = find_corners(&first, |x, y| !moves(x, y), POINTS, SPACING);
+        let away = (AWAY * first.width as f32) as usize;
+        let near = near_moving([first.width, first.height], &moves, away);
+        let is_away = |x: usize, y: usize| !near[y * first.width + x];
+        let still = find_clear_corners(&first, |x, y| !moves(x, y), POINTS, SPACING, CLEAR);
+        let background = find_clear_corners(&first, is_away, POINTS, SPACING, CLEAR);
         Self {
             first: first.pyramid(LEVELS),
+            still,
             background,
         }
     }
@@ -36,20 +51,21 @@ impl Steady {
         &self.first[0]
     }
 
-    /// Usual shift of the background since then, in pixels. It is infinite when
-    /// the background cannot be found again, and `None` when there never was one.
+    /// Usual shift of the still marks since then, in pixels. The arm must be back at its
+    /// first pose. The shift is infinite when the marks cannot be found again, and
+    /// `None` when there never were enough.
     pub fn shift(&self, now: &Gray) -> Option<f64> {
-        if self.background.len() < FEWEST {
+        if self.still.len() < FEWEST {
             return None;
         }
-        let places: Vec<[f64; 2]> = self.background.iter().map(|spot| outer(*spot)).collect();
+        let places: Vec<[f64; 2]> = self.still.iter().map(|spot| outer(*spot)).collect();
         let mut shifts: Vec<f64> = self
             .find(now, &places)
             .iter()
             .zip(&places)
             .filter_map(|(now, then)| now.map(|now| (now[0] - then[0]).hypot(now[1] - then[1])))
             .collect();
-        if shifts.len() < FEWEST.max(self.background.len() / 4) {
+        if shifts.len() < FEWEST.max(self.still.len() / 4) {
             return Some(f64::INFINITY);
         }
         shifts.sort_by(f64::total_cmp);
@@ -73,12 +89,34 @@ impl Steady {
     pub fn find(&self, now: &Gray, places: &[[f64; 2]]) -> Vec<Option<[f64; 2]>> {
         let now = now.clone().pyramid(LEVELS);
         let shift = rough_shift(&self.first[LEVELS - 1], &now[LEVELS - 1]);
+        let shifted = self.find_near(&now, places, shift);
+        if shift == [0, 0] {
+            return shifted;
+        }
+        // A large arm in front of a plain wall can look like a shift of the whole
+        // picture. The camera stands still when more is found without the shift.
+        let still = self.find_near(&now, places, [0, 0]);
+        let count = |found: &[Option<[f64; 2]>]| found.iter().flatten().count();
+        if count(&still) >= count(&shifted) {
+            still
+        } else {
+            shifted
+        }
+    }
+
+    /// `shift` is in pixels of the smallest picture.
+    fn find_near(
+        &self,
+        now: &[Gray],
+        places: &[[f64; 2]],
+        shift: [i32; 2],
+    ) -> Vec<Option<[f64; 2]>> {
         let shift = shift.map(|cells| (cells << (LEVELS - 1)) as f32);
         let find = |place: &[f64; 2]| {
             let start = place.map(|value| (value - 0.5) as f32);
             let guess = Patch::at([start[0] + shift[0], start[1] + shift[1]]);
-            let (found, alike) = follow(&self.first, &now, start, guess)?;
-            let (back, _) = follow(&now, &self.first, found.place, Patch::at(start))?;
+            let (found, alike) = follow(&self.first, now, start, guess)?;
+            let (back, _) = follow(now, &self.first, found.place, Patch::at(start))?;
             let miss = (back.place[0] - start[0]).hypot(back.place[1] - start[1]);
             (alike > ALIKE && miss < ROUND_TRIP).then(|| outer(found.place))
         };
@@ -120,4 +158,59 @@ fn rough_shift(old: &Gray, new: &Gray) -> [i32; 2] {
         .map(|shift| (unlike(shift), shift))
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map_or([0, 0], |(_, shift)| shift)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A wall with small marks, with a dark bar in front of it.
+    fn wall_behind_bar(bar: usize, wide: usize) -> Gray {
+        let (width, height) = (640, 480);
+        let mark = |x: usize, y: usize| {
+            let (column, row) = (x / 40, y / 40);
+            let corner = (
+                12 + (column * 7 + row * 3) % 9,
+                10 + (column * 5 + row * 11) % 13,
+            );
+            (corner.0..corner.0 + 7).contains(&(x % 40))
+                && (corner.1..corner.1 + 7).contains(&(y % 40))
+        };
+        let values = (0..width * height)
+            .map(|index| (index % width, index / width))
+            .map(|(x, y)| match (bar..bar + wide).contains(&x) {
+                true => 20.0,
+                false if mark(x, y) => 165.0,
+                false => 180.0,
+            })
+            .collect();
+        Gray {
+            width,
+            height,
+            values,
+        }
+    }
+
+    #[test]
+    fn a_large_arm_that_moves_is_not_a_shift() {
+        let steady = Steady::new(wall_behind_bar(160, 200), |x, _| (150..500).contains(&x));
+        let shift = steady.shift(&wall_behind_bar(290, 200)).unwrap();
+        assert!(shift < 0.5, "{shift}");
+    }
+
+    /// Only the edges of a dark arm change visibly when it moves a little.
+    #[test]
+    fn marks_on_a_dark_arm_are_not_background() {
+        let mut first = wall_behind_bar(160, 60);
+        for index in 0..12 * 49 {
+            let (mark, spot) = (index / 49, index % 49);
+            let (x, y) = (187 + spot % 7, 30 + 35 * mark + spot / 7);
+            first.values[y * 640 + x] = 90.0;
+        }
+        let edges = |x: usize, _| (155..165).contains(&x) || (215..225).contains(&x);
+        let steady = Steady::new(first, edges);
+        let on_arm = |spot: &&[f32; 2]| (160.0..220.0).contains(&spot[0]);
+        assert_eq!(steady.background.iter().filter(on_arm).count(), 0);
+        assert!(steady.background.len() >= FEWEST);
+    }
 }

@@ -49,9 +49,7 @@ pub struct Truth {
 
 impl SimWorld {
     pub fn new(design: ArmDesign, clock: Clock) -> Self {
-        let joints: Vec<f64> = (0..design.mechanism.joints.len())
-            .map(|index| if index == 1 || index == 2 { 0.5 } else { 0.0 })
-            .collect();
+        let joints = design.start.clone();
         let servos: Vec<Servo> = joints
             .iter()
             .enumerate()

@@ -13,6 +13,18 @@ pub fn find_corners(
     count: usize,
     spacing: f32,
 ) -> Vec<[f32; 2]> {
+    find_clear_corners(picture, wanted, count, spacing, 0.0)
+}
+
+/// The same, without corners that are fainter than `clear`: the sum of the squared
+/// brightness changes in the weaker direction.
+pub fn find_clear_corners(
+    picture: &Gray,
+    wanted: impl Fn(usize, usize) -> bool,
+    count: usize,
+    spacing: f32,
+    clear: f32,
+) -> Vec<[f32; 2]> {
     let edge = REACH + 2;
     let mut spots: Vec<(f32, usize, usize)> = (edge..picture.height.saturating_sub(edge))
         .flat_map(|y| (edge..picture.width.saturating_sub(edge)).map(move |x| (x, y)))
@@ -20,7 +32,7 @@ pub fn find_corners(
         .map(|(x, y)| (strength(picture, x, y), x, y))
         .collect();
     spots.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let weakest = spots.first().map_or(0.0, |best| 0.01 * best.0);
+    let weakest = spots.first().map_or(0.0, |best| (0.01 * best.0).max(clear));
     let mut kept: Vec<[f32; 2]> = vec![];
     for (strength, x, y) in spots {
         if strength < weakest || kept.len() == count {

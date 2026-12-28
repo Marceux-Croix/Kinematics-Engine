@@ -1,13 +1,15 @@
 //! Simulated arms by name, for start options.
 
-use crate::{ArmDesign, Surface, arm_with_gripper, desktop_arm, random_arm};
+use crate::{ArmDesign, Surface, arm_with_gripper, cr10, desktop_arm, random_arm, so101};
 use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq)]
-#[error("there is no simulated arm named {0:?}; try \"desktop\" or \"random:7:5\"")]
+#[error(
+    "there is no simulated arm named {0:?}; try \"desktop\", \"so101\", \"cr10\" or \"random:7:5\""
+)]
 pub struct UnknownArm(String);
 
-/// "desktop", "bare", "stickered", "gripper" or "random:<seed>:<joints>" with 1 to 12 joints.
+/// "desktop", "bare", "stickered", "gripper", "so101", "cr10" or "random:<seed>:<joints>" with 1 to 12 joints.
 pub fn design_by_name(name: &str) -> Result<ArmDesign, UnknownArm> {
     let with = |surface| ArmDesign {
         surface,
@@ -26,6 +28,8 @@ pub fn design_by_name(name: &str) -> Result<ArmDesign, UnknownArm> {
         "bare" => Ok(with(Surface::Bare)),
         "stickered" => Ok(with(Surface::Stickered)),
         "gripper" => Ok(arm_with_gripper()),
+        "so101" => Ok(so101()),
+        "cr10" => Ok(cr10()),
         _ => random().ok_or_else(|| UnknownArm(name.into())),
     }
 }

@@ -4,6 +4,7 @@ mod corners;
 mod drift;
 mod flow;
 mod gray;
+mod near;
 mod neighbors;
 mod search;
 mod steady;

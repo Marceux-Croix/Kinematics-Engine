@@ -1,12 +1,13 @@
 //! Learns simulated arms from pictures alone, and compares with the truth.
 
-use device::{Camera, MotorBus};
-use estimator::{Fit, Observations, find_structure, fit, to_mechanism};
+mod common;
+
+use common::{axis_errors, tip_error, truth_from_below};
+use device::Camera;
+use estimator::{find_structure, fit};
 use learner::{InformedExplorer, Plan, Tools, watch_arm};
 use mechanism::CameraModel;
-use motion::find_tip;
-use nalgebra::{Point3, Vector3};
-use rand::{RngExt, SeedableRng, rngs::StdRng};
+use nalgebra::Point3;
 use sim::*;
 use vision::ClassicTracker;
 
@@ -25,82 +26,8 @@ struct Outcome {
     worst_tip_error: f64,
 }
 
-/// The usual and the largest error. Moves the arm to poses that the fit has not seen, and compares where the
-/// learned model puts its tip with where that spot on the arm really is.
-fn tip_error(
-    world: &SimWorld,
-    camera: &CameraModel,
-    start: &Truth,
-    fit: &Fit,
-    seen: &Observations,
-) -> [f64; 2] {
-    let design = &world.design().mechanism;
-    let names: Vec<_> = design.actuators.iter().map(|a| a.address.clone()).collect();
-    let learned = to_mechanism(fit, seen, &names);
-    let Some(tip) = find_tip(&learned) else {
-        return [f64::INFINITY; 2];
-    };
-    // One known length gives the size: the distance from the lens to joint 2.
-    let eye = camera.pose.value.translation.vector;
-    let frame = start.link_poses[2];
-    let axis = frame * design.joints[1].axis.value;
-    let true_distance = (frame.translation.vector - eye).cross(&axis).norm();
-    let screw = fit.screws[1];
-    let learned_distance = screw.through.coords.cross(&screw.direction).norm();
-    let size = true_distance / learned_distance;
-    let to_world = |point: Point3<f64>| -> Point3<f64> {
-        let in_camera = learned.cameras[0].pose.value.inverse() * point;
-        camera.pose.value * Point3::from(in_camera.coords * size)
-    };
-
-    let joints = learned.joints.len();
-    let spot = start.link_poses[joints].inverse()
-        * to_world(tip.place(&learned, &vec![0.0; joints]).unwrap());
-    let reach: f64 = design.links[1..].iter().map(|link| link.shape[0].1.z).sum();
-    let mut rng = StdRng::seed_from_u64(99);
-    let mut errors: Vec<f64> = (0..20)
-        .map(|_| {
-            let moves: Vec<f64> = (0..joints).map(|_| rng.random_range(-0.45..0.45)).collect();
-            let ratio = |joint: usize| design.actuation.terms[joint].ratio;
-            let truth: Vec<f64> = (0..joints)
-                .map(|j| start.joints[j] + ratio(j) * moves[j])
-                .collect();
-            let real = mechanism::link_poses(design, &truth).unwrap()[joints] * spot;
-            let predicted = to_world(tip.place(&learned, &moves).unwrap());
-            (predicted - real).norm() / reach
-        })
-        .collect();
-    errors.sort_by(f64::total_cmp);
-    println!(
-        "  worst tip error {:.2}% of reach",
-        100.0 * errors[errors.len() - 1]
-    );
-    [errors[errors.len() / 2], errors[errors.len() - 1]]
-}
-
 fn learn(design: ArmDesign, cameras: usize, poor: Option<u64>) -> Outcome {
     learn_with(design, cameras, poor, &Plan::default())
-}
-
-/// The true pose at the start, with the play in the gears taken up as the
-/// learning routine does it. The arm goes back to its first goals.
-fn truth_from_below(world: &SimWorld, margin: f64) -> Truth {
-    let mut bus = SimMotorBus::new(world.clone());
-    let motors = bus.scan().unwrap();
-    let start: Vec<f64> = motors
-        .iter()
-        .map(|m| bus.read(&m.id).unwrap().position.unwrap())
-        .collect();
-    for offset in [-margin, 0.0] {
-        for (motor, position) in motors.iter().zip(&start) {
-            bus.set_goal(&motor.id, position + offset).unwrap();
-        }
-        for _ in 0..100 {
-            world.clock().wait(std::time::Duration::from_millis(20));
-            world.truth();
-        }
-    }
-    world.truth()
 }
 
 fn learn_with(design: ArmDesign, cameras: usize, poor: Option<u64>, plan: &Plan) -> Outcome {
@@ -166,14 +93,9 @@ fn learn_with(design: ArmDesign, cameras: usize, poor: Option<u64>, plan: &Plan)
             return outcome;
         }
     };
-    let mechanism = &world.design().mechanism;
-    let to_camera = models[0].pose.value.inverse();
+    let all_errors = axis_errors(&world, &models[0], &start, &fit);
     let mut errors: Vec<f64> = vec![];
-    for (motor, joint) in mechanism.joints.iter().enumerate() {
-        let sign = mechanism.actuation.terms[motor].ratio.signum();
-        let truth: Vector3<f64> =
-            to_camera * (start.link_poses[motor + 1] * (joint.axis.value * sign));
-        let error = truth.angle(&fit.screws[motor].direction).to_degrees();
+    for (motor, error) in all_errors.into_iter().enumerate() {
         let known = fit.doubt(motor).is_none();
         let parent = fit.structure.parent[motor];
         let apart = fit.disagreement[motor].to_degrees();

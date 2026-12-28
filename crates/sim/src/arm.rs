@@ -1,6 +1,7 @@
 //! The true design of a simulated arm. Only the simulator, tests and displays
 //! may read it.
 
+use crate::{Bar, Mesh, Scene};
 use mechanism::{
     ActuationTerm, Actuator, Drive, Joint, JointId, JointKind, Learned, Link, LinkId, Mechanism,
     MotorAddress,
@@ -21,6 +22,8 @@ pub enum Surface {
 
 #[derive(Clone, Debug)]
 pub struct ArmDesign {
+    /// Joint positions at the start: a free pose, as a person would place the arm.
+    pub start: Vec<f64>,
     pub surface: Surface,
     /// Joint ranges are the true mechanical stops.
     pub mechanism: Mechanism,
@@ -33,8 +36,24 @@ pub struct ArmDesign {
     pub sticky: Option<(usize, f64, f64)>,
     /// Height of the table that the arm stands on. It holds the arm like a wall.
     pub table: Option<f64>,
+    /// Still things around the arm, for the pictures only. They do not hold the arm.
+    pub clutter: Vec<Bar>,
+    /// The true look of the arm. Without it, each link is drawn as rounded bars.
+    pub mesh: Option<Mesh>,
+    /// What is around an arm that has its true look.
+    pub scene: Scene,
     /// Torque that each motor can hold, in newton meters.
     pub rated_torque: f64,
+}
+
+impl ArmDesign {
+    /// Length of the stretched arm in meters: the sum of the steps between its joints.
+    pub fn reach(&self) -> f64 {
+        let joints = self.mechanism.joints.iter().skip(1);
+        joints
+            .map(|joint| joint.origin.value.translation.vector.norm())
+            .sum()
+    }
 }
 
 /// One link and the joint that carries it. The link runs along its own z axis.
@@ -98,13 +117,18 @@ pub(crate) fn chain(base: (f64, f64), segments: Vec<Segment>) -> ArmDesign {
         masses.push(600.0 * PI * segment.radius.powi(2) * segment.length);
     }
     debug_assert!(mechanism.validate().is_ok());
+    let bent = |index| if index == 1 || index == 2 { 0.5 } else { 0.0 };
     ArmDesign {
+        start: (0..mechanism.joints.len()).map(bent).collect(),
         surface: Surface::Detailed,
         mechanism,
         masses,
         slack: 0.0,
         sticky: None,
         table: Some(0.0),
+        clutter: vec![],
+        mesh: None,
+        scene: Scene::Plain,
         rated_torque: 2.5,
     }
 }
