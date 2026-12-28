@@ -1,0 +1,74 @@
+/// What a plugin can do. Within a major version, these interfaces only gain
+/// features. They use nothing that only WASI 0.3 has, and no WASI at all: a plugin
+/// gets its input as arguments and has no other access.
+package kinematics:plugin@1.0.0;
+
+interface types {
+    /// The value of a control that the manifest declares.
+    record setting {
+        name: string,
+        value: f64,
+    }
+
+    /// A pixel. The corner of the picture is 0, 0.
+    record place {
+        x: f64,
+        y: f64,
+    }
+
+    /// Brightness from 0 to 255, row by row from the top.
+    record picture {
+        width: u32,
+        height: u32,
+        pixels: list<u8>,
+    }
+}
+
+/// Writes the learned arm to a file.
+interface exporter {
+    use types.{setting};
+
+    record document {
+        /// Without a folder, for example "arm.xml".
+        name: string,
+        text: string,
+    }
+
+    /// `model` is a mechanism file in JSON, as the program saves it.
+    save: func(model: string, settings: list<setting>) -> result<document, string>;
+}
+
+/// Chooses the next pose while the arm learns.
+interface explorer {
+    use types.{setting};
+
+    /// `poses` holds the motor positions of every look so far, in radians. The first
+    /// one is the start. Each motor must stay within `reach` of it. No answer means
+    /// that more poses would not help.
+    next: func(poses: list<list<f64>>, reach: f64, settings: list<setting>) -> option<list<f64>>;
+}
+
+/// Follows points on the arm from picture to picture.
+interface tracker {
+    use types.{picture, place, setting};
+
+    /// Picks points in the first picture. In `moving` the arm has moved a little,
+    /// which shows where it is.
+    start: func(first: picture, moving: list<picture>, settings: list<setting>) -> list<place>;
+    /// One answer for each point, in the same order. None means "not seen".
+    next: func(now: picture) -> list<option<place>>;
+    /// The arm is back at the pose of the first picture.
+    restart: func();
+}
+
+world exporter-plugin {
+    export exporter;
+}
+
+world explorer-plugin {
+    export explorer;
+}
+
+world tracker-plugin {
+    export tracker;
+}

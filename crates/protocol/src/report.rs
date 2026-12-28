@@ -1,5 +1,6 @@
 //! What the workbench tells the window and other programs.
 
+use crate::PluginInfo;
 use device::{CameraInfo, MotorState};
 use mechanism::Mechanism;
 use safety::messages::Mode;
@@ -23,6 +24,7 @@ pub struct Hello {
     pub sequence: Sequence,
     /// Names of the saved sequences.
     pub saved: Vec<String>,
+    pub plugins: Vec<PluginInfo>,
     /// The step that the last check found not possible, with the reason.
     pub problem: Option<(usize, String)>,
 }

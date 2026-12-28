@@ -56,6 +56,28 @@ export interface Sequence {
   steps: Step[];
 }
 
+export type PluginKind = "exporter" | "explorer" | "tracker";
+
+/** A control that a plugin declares. A switch is 0 or 1. */
+export interface PluginControl {
+  name: string;
+  label: string;
+  shape: "slider" | "switch";
+  min?: number;
+  max?: number;
+  value: number;
+}
+
+export interface PluginInfo {
+  name: string;
+  version: string;
+  /** Null when the plugin's own description has a mistake. */
+  kind: PluginKind | null;
+  active: boolean;
+  controls: PluginControl[];
+  problem: string | null;
+}
+
 export interface Hello {
   type: "hello";
   model: Mechanism | null;
@@ -70,6 +92,7 @@ export interface Hello {
   floor: number | null;
   sequence: Sequence;
   saved: string[];
+  plugins: PluginInfo[];
   /** The step that is not possible, with the reason. */
   problem: [number, string] | null;
 }
@@ -123,6 +146,9 @@ export type Command =
   | { type: "open_sequence"; name: string }
   | { type: "run_sequence"; area_is_clear: boolean }
   | { type: "pause"; paused: boolean }
+  | { type: "use_plugin"; kind: PluginKind; name: string | null }
+  | { type: "swap_plugin"; kind: PluginKind }
+  | { type: "set_control"; kind: PluginKind; control: string; value: number }
   | { type: "simulated_hand"; joint: number; position: number | null };
 
 export type Send = (command: Command) => void;

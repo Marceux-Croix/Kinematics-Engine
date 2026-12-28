@@ -21,6 +21,8 @@ pub struct InformedExplorer {
     pub most: usize,
     /// A pose that shrinks the errors by less than this share is not worth its time.
     pub worth: f64,
+    /// The share by which each chosen pose was expected to shrink the errors.
+    pub gains: Vec<f64>,
     rng: StdRng,
     taken: usize,
     answer: Option<Fit>,
@@ -34,6 +36,7 @@ impl InformedExplorer {
             first: 4,
             most: 14,
             worth: 0.01,
+            gains: vec![],
             rng: StdRng::seed_from_u64(seed),
             taken: 0,
             answer: None,
@@ -73,6 +76,7 @@ impl Explorer for InformedExplorer {
         let best = best_next(&answer, seen, self.noise, &poses);
         self.answer = Some(answer);
         let (index, gain) = best?;
+        self.gains.push(gain);
         (gain > self.worth).then(|| poses.swap_remove(index))
     }
 }

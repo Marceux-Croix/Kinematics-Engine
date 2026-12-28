@@ -2,6 +2,7 @@
  * can see. */
 
 import { button, degrees, drawer, make, numberField, radians } from "../elements";
+import { PluginList } from "../pluginList";
 import type { ArmState, Hello, Send, Triple } from "../protocol";
 import type { MainAction, Panel } from "./panel";
 
@@ -13,22 +14,29 @@ export class ModelPanel implements Panel {
   private readonly rows = make("tbody");
   private readonly gripper = make("div");
   private readonly boxes = make("div");
+  private readonly exporters: PluginList;
+  private readonly save = button("Save with the plugin", () => location.assign("/api/export"));
   private message: Hello | null = null;
   private tip: Triple | null = null;
   private setLength: (() => void) | null = null;
 
   constructor(private readonly send: Send) {
+    this.exporters = new PluginList("exporter", "Writes the model to a file", send);
     const head = ["Joint", "From", "To", "Axis"].map((title) => make("th", {}, title));
     this.element.append(
       this.size,
       make("table", {}, make("thead", {}, make("tr", {}, ...head)), this.rows),
       drawer("Gripper", this.gripper),
       drawer("Boxes to stay away from", this.boxes),
+      drawer("Other file types", this.exporters.element, this.save),
     );
   }
 
   hello(message: Hello): void {
     this.message = message;
+    this.exporters.hello(message);
+    const ready = message.plugins.some(({ kind, active }) => kind === "exporter" && active);
+    this.save.disabled = !ready || !message.model;
     this.showSize(message);
     this.showJoints(message);
     this.showGripper(message);

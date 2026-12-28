@@ -1,6 +1,7 @@
 /** The screen on which the arm learns itself. */
 
 import { button, drawer, make } from "../elements";
+import { PluginList } from "../pluginList";
 import type { ArmState, Hello, Send } from "../protocol";
 import type { MainAction, Panel } from "./panel";
 
@@ -12,11 +13,16 @@ export class LearnPanel implements Panel {
   private readonly bar = make("progress", { max: 1, hidden: true });
   private readonly doubts = make("ul");
   private learned = false;
+  private readonly plugins: PluginList[];
 
   constructor(
     send: Send,
     private readonly go: (screen: string) => void,
   ) {
+    this.plugins = [
+      new PluginList("tracker", "Follows the points", send),
+      new PluginList("explorer", "Chooses the poses", send),
+    ];
     this.element.append(
       this.bar,
       this.words,
@@ -25,11 +31,14 @@ export class LearnPanel implements Panel {
         "Advanced",
         button("Learn again", () => send({ type: "learn" })),
         button("Look again, a camera was moved", () => send({ type: "look_again" })),
+        ...this.plugins.map(({ element }) => element),
       ),
     );
   }
 
-  hello({ learned, model }: Hello): void {
+  hello(message: Hello): void {
+    const { learned, model } = message;
+    this.plugins.forEach((list) => list.hello(message));
     this.learned = learned;
     const unsure = learned ? (model?.joints ?? []) : [];
     this.doubts.replaceChildren(

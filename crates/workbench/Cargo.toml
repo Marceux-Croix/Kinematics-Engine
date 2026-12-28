@@ -21,6 +21,7 @@ estimator = { workspace = true }
 learner = { workspace = true }
 motion = { workspace = true }
 control = { workspace = true }
+plugins = { workspace = true }
 protocol = { workspace = true }
 sequence = { workspace = true }
 thiserror = "2.0.27"

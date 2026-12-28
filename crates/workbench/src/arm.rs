@@ -7,10 +7,11 @@ use crate::{
     desk::Desk,
     devices::Hand,
     knowledge::{Knowledge, clearance, joints_at},
-    learning::{self, Learning, News},
+    learning::{self, Learning, News, Setup},
     overlay::skeletons,
     pictures::SharedCamera,
     planning::{Job, Plan, Planner, Purpose},
+    plugin_desk::PluginDesk,
     record::Recorder,
 };
 use control::{Jog, Mover, Scene};
@@ -29,6 +30,9 @@ pub struct Parts {
     pub knowledge: Knowledge,
     pub recorder: Recorder,
     pub desk: Desk,
+    pub plugins: PluginDesk,
+    /// Whether the pictures of a learning run go to the session record.
+    pub record_pictures: bool,
     /// Only a simulated arm has one.
     pub hand: Option<Hand>,
 }
@@ -48,6 +52,8 @@ pub struct Arm {
     watch: BumpWatch,
     bumped: Vec<usize>,
     desk: Desk,
+    plugins: PluginDesk,
+    record_pictures: bool,
     hand: Option<Hand>,
     pulls: Vec<Option<f64>>,
     recorder: Recorder,
@@ -88,6 +94,8 @@ impl Arm {
             learning: None,
             bumped: vec![],
             desk: parts.desk,
+            plugins: parts.plugins,
+            record_pictures: parts.record_pictures,
             hand: parts.hand,
             pulls: vec![None; count],
             recorder: parts.recorder,
@@ -117,13 +125,14 @@ impl Arm {
             floor: self.knowledge.floor,
             sequence: self.desk.sequence.clone(),
             saved: self.desk.saved(),
+            plugins: self.plugins.list(),
             problem: self.desk.problem.clone(),
         }
     }
 
     /// Whether `hello` has something new to say.
     pub fn take_changed(&mut self) -> bool {
-        std::mem::take(&mut self.changed)
+        std::mem::take(&mut self.changed) | self.plugins.take_changed()
     }
 
     pub fn take_preview(&mut self) -> Option<Preview> {
@@ -222,6 +231,24 @@ impl Arm {
             }
             Command::Guide => self.guide(),
             Command::EndGuide => self.end_guide(),
+            Command::UsePlugin { kind, name } => {
+                if self.learning.is_some() {
+                    return Err(LEARNING.into());
+                }
+                match name {
+                    Some(name) => self.plugins.take(kind, &name),
+                    None => {
+                        self.plugins.put_away(kind);
+                        Ok(())
+                    }
+                }
+            }
+            Command::SwapPlugin { kind } => self.plugins.swap(kind),
+            Command::SetControl {
+                kind,
+                control,
+                value,
+            } => self.plugins.set(kind, &control, value),
             Command::SimulatedHand { joint, position } => {
                 let pull = self.pulls.get_mut(joint).filter(|_| self.hand.is_some());
                 *pull.ok_or("This arm has no simulated hand.")? = position;
@@ -503,7 +530,13 @@ impl Arm {
         } else {
             self.knowledge.surroundings().blocks
         };
-        let learning = learning::start(self.bus.clone(), cameras.collect(), blocks);
+        let learning = learning::start(Setup {
+            bus: self.bus.clone(),
+            cameras: cameras.collect(),
+            blocks,
+            plugins: self.plugins.clone(),
+            record_pictures: self.record_pictures,
+        });
         self.learning = Some((learning, 0.0));
         Ok(())
     }
@@ -539,6 +572,9 @@ impl Arm {
                     self.knowledge.floor = floor;
                     self.set_model(*model);
                 }
+                News::Remark(words) => self.notice = Some(words),
+                News::Watched(motors) => self.recorder.looks(&motors),
+                News::Picture(camera, frame) => self.recorder.picture(camera, &frame),
                 News::Done => self.learning = None,
                 News::Failed(reason) => {
                     self.notice = Some(format!("Learning ended early: {reason}."));

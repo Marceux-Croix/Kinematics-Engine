@@ -1,9 +1,9 @@
 //! Writes the session record: goals, readings, stops and results.
 
-use device::{CameraInfo, MotorBus, MotorId, MotorState};
+use device::{CameraInfo, Frame, MotorBus, MotorId, MotorState};
 use mechanism::Mechanism;
 use safety::GuardedBus;
-use session_log::{Event, SessionWriter};
+use session_log::{Event, LogError, SessionWriter};
 use std::{
     path::Path,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -74,15 +74,31 @@ impl Recorder {
         });
     }
 
-    /// A full disk must not stop the arm's control, so recording ends instead.
+    /// Motor positions of every look of a learning run.
+    pub fn looks(&mut self, motors: &[Vec<f64>]) {
+        self.add(Event::Result {
+            module: "watched".into(),
+            value: serde_json::json!({ "motors": motors }),
+        });
+    }
+
+    pub fn picture(&mut self, camera: usize, frame: &Frame) {
+        let time = self.started.elapsed();
+        self.write(|writer| writer.add_picture(time, camera, frame));
+    }
+
     fn add(&mut self, event: Event) {
         let time = self.started.elapsed();
-        if let Some(writer) = &mut self.writer {
-            let written = writer.add(time, event).and_then(|()| writer.flush());
-            if let Err(error) = written {
-                eprintln!("The session record ended: {error}");
-                self.writer = None;
-            }
+        self.write(|writer| writer.add(time, event));
+    }
+
+    /// A full disk must not stop the arm's control, so recording ends instead.
+    fn write(&mut self, act: impl FnOnce(&mut SessionWriter) -> Result<(), LogError>) {
+        if let Some(writer) = &mut self.writer
+            && let Err(error) = act(writer).and_then(|()| writer.flush())
+        {
+            eprintln!("The session record ended: {error}");
+            self.writer = None;
         }
     }
 }

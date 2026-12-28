@@ -1,5 +1,6 @@
 //! What a user or another program can ask for.
 
+use crate::PluginKind;
 use sequence::Sequence;
 use serde::{Deserialize, Serialize};
 
@@ -85,6 +86,22 @@ pub enum Command {
     Guide,
     /// Ends the hand guiding and adds what was shown as a step.
     EndGuide,
+    /// Uses a plugin in place of a built-in part. `None` goes back to the built-in
+    /// part.
+    UsePlugin {
+        kind: PluginKind,
+        name: Option<String>,
+    },
+    /// Takes over the version that lies in the plugin's folder now.
+    SwapPlugin {
+        kind: PluginKind,
+    },
+    /// Sets a control that the plugin declares.
+    SetControl {
+        kind: PluginKind,
+        control: String,
+        value: f64,
+    },
     /// Pulls a joint of a simulated arm as a hand would. A real arm has no use for
     /// it.
     SimulatedHand {

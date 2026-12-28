@@ -1,0 +1,25 @@
+[package]
+name = "plugins"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+estimator = { workspace = true }
+learner = { workspace = true }
+memmap2 = "0.9.12"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+session-log = { workspace = true }
+tempfile = "3"
+thiserror = "2.0.27"
+toml = "1.2.3"
+vision = { workspace = true }
+wasmtime = { version = "48.0.12", default-features = false, features = ["component-model", "cranelift", "runtime", "std"] }
+
+[dev-dependencies]
+device = { workspace = true }
+wat = "1.264.0"
+wit-component = "0.264.0"
+wit-parser = "0.264.0"

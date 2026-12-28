@@ -21,9 +21,11 @@ struct Outcome {
     misled: usize,
     /// Usual error of the predicted tip position, as a share of the arm's reach.
     tip_error: f64,
+    /// The largest one, which K1 limits to 2% of reach.
+    worst_tip_error: f64,
 }
 
-/// Moves the arm to poses that the fit has not seen, and compares where the
+/// The usual and the largest error. Moves the arm to poses that the fit has not seen, and compares where the
 /// learned model puts its tip with where that spot on the arm really is.
 fn tip_error(
     world: &SimWorld,
@@ -31,12 +33,12 @@ fn tip_error(
     start: &Truth,
     fit: &Fit,
     seen: &Observations,
-) -> f64 {
+) -> [f64; 2] {
     let design = &world.design().mechanism;
     let names: Vec<_> = design.actuators.iter().map(|a| a.address.clone()).collect();
     let learned = to_mechanism(fit, seen, &names);
     let Some(tip) = find_tip(&learned) else {
-        return f64::INFINITY;
+        return [f64::INFINITY; 2];
     };
     // One known length gives the size: the distance from the lens to joint 2.
     let eye = camera.pose.value.translation.vector;
@@ -69,7 +71,11 @@ fn tip_error(
         })
         .collect();
     errors.sort_by(f64::total_cmp);
-    errors[errors.len() / 2]
+    println!(
+        "  worst tip error {:.2}% of reach",
+        100.0 * errors[errors.len() - 1]
+    );
+    [errors[errors.len() / 2], errors[errors.len() - 1]]
 }
 
 fn learn(design: ArmDesign, cameras: usize, poor: Option<u64>) -> Outcome {
@@ -118,22 +124,24 @@ fn learn_with(design: ArmDesign, cameras: usize, poor: Option<u64>, plan: &Plan)
     }
     let clock = world.clock().clone();
     let start = truth_from_below(&world, plan.take_up);
+    let mut explorer = InformedExplorer::new(NOISE, 1);
     let tools = Tools {
         bus: &mut SimMotorBus::new(world.clone()),
         cameras: &mut cameras,
         wait: &mut |time| clock.wait(time),
         tracker: &|| Box::<ClassicTracker>::default(),
-        explorer: &mut InformedExplorer::new(NOISE, 1),
+        explorer: &mut explorer,
         progress: &mut |_| {},
     };
     let seen = watch_arm(tools, plan).unwrap().seen;
-    println!("{} poses", seen.motors.len());
+    println!("{} poses, gains {:.3?}", seen.motors.len(), explorer.gains);
     println!("{} points", seen.tracks.len());
     let mut outcome = Outcome {
         middle: f64::INFINITY,
         known: 0,
         misled: 0,
         tip_error: f64::INFINITY,
+        worst_tip_error: f64::INFINITY,
     };
     let fit = match fit(&seen, &find_structure(&seen, NOISE), NOISE) {
         Ok(fit) => fit,
@@ -169,7 +177,8 @@ fn learn_with(design: ArmDesign, cameras: usize, poor: Option<u64>, plan: &Plan)
         fit.ratios
     );
     println!("  focal x{focal:.3}, {:.2} px", fit.pixel_error);
-    outcome.tip_error = tip_error(&world, &models[0], &start, &fit, &seen);
+    [outcome.tip_error, outcome.worst_tip_error] =
+        tip_error(&world, &models[0], &start, &fit, &seen);
     println!("  tip error {:.2}% of reach", 100.0 * outcome.tip_error);
     errors.sort_by(f64::total_cmp);
     outcome.known = errors.len();
@@ -198,8 +207,9 @@ fn learns_from_clean_pictures() {
 #[test]
 fn learns_from_a_poor_webcam() {
     let outcome = learn(desktop_arm(), 1, Some(1));
-    assert!(outcome.middle < 1.5 && outcome.known >= 5);
-    assert!(outcome.tip_error < 0.05);
+    // L4, L5 and K1, with the webcam of C2.
+    assert!(outcome.middle < 0.5 && outcome.known >= 5);
+    assert!(outcome.tip_error < 0.02 && outcome.worst_tip_error < 0.02);
 }
 
 #[test]

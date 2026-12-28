@@ -19,6 +19,7 @@ motion = { path = "crates/motion" }
 safety = { path = "crates/safety" }
 sequence = { path = "crates/sequence" }
 control = { path = "crates/control" }
+plugins = { path = "crates/plugins" }
 protocol = { path = "crates/protocol" }
 session-log = { path = "crates/session-log" }
 

@@ -12,13 +12,16 @@ mod learning;
 mod overlay;
 mod pictures;
 mod planning;
+mod plugin_desk;
 mod record;
+mod recorded_camera;
 mod server;
 
 use arm::{Arm, Parts};
 use clap::Parser;
 use desk::Desk;
 use knowledge::Knowledge;
+use plugin_desk::PluginDesk;
 use std::{net::SocketAddr, path::PathBuf};
 
 /// Shows the arm, learns it and moves it.
@@ -49,6 +52,19 @@ struct Options {
     /// Folder for the motion sequences.
     #[arg(long, default_value = "sequences")]
     sequences: PathBuf,
+
+    /// Folder for the plugins.
+    #[arg(long, default_value = "plugins")]
+    plugins: PathBuf,
+
+    /// Lets the named plugin run as a program with all your rights. Repeat for more.
+    #[arg(long)]
+    allow_program: Vec<String>,
+
+    /// Keeps the pictures of each learning run in the session record. They need
+    /// about 500 MB for each camera and run.
+    #[arg(long)]
+    record_pictures: bool,
 }
 
 #[tokio::main]
@@ -57,6 +73,11 @@ async fn main() -> anyhow::Result<()> {
     let devices = devices::open(&options.motors, &options.camera)?;
     let pictures = pictures::start(devices.cameras);
     let recorder = record::Recorder::start(&options.sessions, &pictures.cameras, &devices.motors)?;
+    let plugins = PluginDesk::new(
+        &options.plugins,
+        options.sessions.clone(),
+        options.allow_program,
+    );
     let arm = Arm::new(Parts {
         bus: devices.motors,
         cameras: pictures.shared.clone(),
@@ -67,10 +88,12 @@ async fn main() -> anyhow::Result<()> {
         },
         recorder,
         desk: Desk::new(options.sequences),
+        plugins: plugins.clone(),
+        record_pictures: options.record_pictures,
         hand: devices.hand,
     })?;
     let control = control::start(arm)?;
     let address = SocketAddr::from(([127, 0, 0, 1], options.port));
     println!("Open http://localhost:{} in a browser.", options.port);
-    server::run(address, options.ui, control, pictures).await
+    server::run(address, options.ui, control, pictures, plugins).await
 }

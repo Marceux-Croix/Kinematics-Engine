@@ -10,7 +10,8 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use protocol::{ArmState, Command, Hello};
+use plugins::save_with;
+use protocol::{ArmState, Command, Hello, PluginKind};
 
 pub fn routes(shared: &Shared) -> Router<Shared> {
     Router::new()
@@ -18,6 +19,7 @@ pub fn routes(shared: &Shared) -> Router<Shared> {
         .route("/api/state", get(state))
         .route("/api/hello", get(hello))
         .route("/api/model.urdf", get(urdf))
+        .route("/api/export", get(export))
         .layer(middleware::from_fn_with_state(shared.clone(), admit))
 }
 
@@ -70,6 +72,29 @@ async fn urdf(State(shared): State<Shared>) -> Response {
         }
         Some(Err(reason)) => (StatusCode::CONFLICT, reason.to_string()).into_response(),
         None => (StatusCode::CONFLICT, "Learn the arm first.").into_response(),
+    }
+}
+
+/// The model as the exporter plugin in use writes it.
+async fn export(State(shared): State<Shared>) -> Response {
+    let refuse = |words: String| (StatusCode::CONFLICT, words).into_response();
+    let Some(slot) = shared.plugins.slot(PluginKind::Exporter) else {
+        return refuse("Choose an exporter plugin first.".into());
+    };
+    let model = shared.control.hello.borrow().model.clone();
+    let Some(Ok(model)) = model.as_ref().map(mechanism::to_json) else {
+        return refuse("Learn the arm first.".into());
+    };
+    let work = tokio::task::spawn_blocking(move || save_with(&slot, model));
+    match work.await {
+        Ok(Ok(document)) => {
+            // The plugin's file name has only letters, numbers, dots and dashes.
+            let name = format!("attachment; filename=\"{}\"", document.name);
+            let kind = (header::CONTENT_TYPE, "application/octet-stream".to_string());
+            ([kind, (header::CONTENT_DISPOSITION, name)], document.text).into_response()
+        }
+        Ok(Err(reason)) => refuse(reason),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
 

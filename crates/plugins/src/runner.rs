@@ -1,0 +1,50 @@
+//! One way to run plugins, whatever they are made of.
+
+use crate::{
+    interface::{Answer, Call},
+    manifest::{Manifest, ManifestError, Run},
+    process::ProcessRunner,
+    wasm::WasmRunner,
+};
+use std::{path::Path, time::Duration};
+use thiserror::Error;
+
+/// Why a plugin gave no good answer. The words complete "The plugin failed: ".
+#[derive(Debug, Error)]
+pub enum Fault {
+    #[error(transparent)]
+    Manifest(#[from] ManifestError),
+    #[error("it does not load: {0}")]
+    Load(String),
+    #[error("it is a program with all your rights, and nobody allowed it")]
+    NotAllowed,
+    #[error("it crashed: {0}")]
+    Crash(String),
+    #[error("it took too long")]
+    Slow,
+    #[error("{0}")]
+    Nonsense(String),
+}
+
+/// Longest time for one answer.
+pub const PATIENCE: Duration = Duration::from_millis(1500);
+
+pub trait Runner: Send {
+    fn call(&mut self, call: &Call) -> Result<Answer, Fault>;
+}
+
+/// `allow_process` tells whether the user allowed this plugin to run as a program.
+pub fn load(
+    folder: &Path,
+    manifest: &Manifest,
+    allow_process: bool,
+) -> Result<Box<dyn Runner>, Fault> {
+    let file = folder.join(&manifest.file);
+    Ok(match manifest.run {
+        Run::Wasm => Box::new(WasmRunner::load(&file, manifest.kind, PATIENCE)?),
+        Run::Process if allow_process => {
+            Box::new(ProcessRunner::start(&file, &manifest.arguments, PATIENCE)?)
+        }
+        Run::Process => return Err(Fault::NotAllowed),
+    })
+}

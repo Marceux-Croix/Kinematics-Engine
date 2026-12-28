@@ -1,7 +1,7 @@
 //! Serves the window and its live connection, to this computer only.
 
 use crate::api;
-use crate::{control::Control, pictures::Pictures};
+use crate::{control::Control, pictures::Pictures, plugin_desk::PluginDesk};
 use axum::{
     Router,
     extract::{
@@ -22,6 +22,7 @@ use tower_http::services::ServeDir;
 pub struct Shared {
     pub control: Control,
     pictures: Pictures,
+    pub plugins: PluginDesk,
     pub port: u16,
 }
 
@@ -30,11 +31,13 @@ pub async fn run(
     ui: PathBuf,
     control: Control,
     pictures: Pictures,
+    plugins: PluginDesk,
 ) -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(address).await?;
     let shared = Shared {
         control,
         pictures,
+        plugins,
         port: address.port(),
     };
     let app = Router::new()

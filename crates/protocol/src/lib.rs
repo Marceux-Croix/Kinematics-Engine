@@ -2,7 +2,9 @@
 //! other programs share.
 
 mod command;
+mod plugin;
 mod report;
 
 pub use command::{Answer, Command};
+pub use plugin::{ControlInfo, ControlShape, PluginInfo, PluginKind};
 pub use report::{ArmState, Hello, Measurable, Preview, Running, ToWindow};

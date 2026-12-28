@@ -259,8 +259,18 @@ fn the_tip_moves_in_a_straight_line() {
 /// Near a stretched pose the tip may stop, but it must not wander off its line.
 #[test]
 fn the_tip_never_leaves_its_line() {
-    for pose in [[0.0, 0.0, 0.05], [0.4, 0.1, 0.4], [0.5, 0.9, 0.0], [0.0, -0.3, 0.6]] {
-        for direction in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]] {
+    for pose in [
+        [0.0, 0.0, 0.05],
+        [0.4, 0.1, 0.4],
+        [0.5, 0.9, 0.0],
+        [0.0, -0.3, 0.6],
+    ] {
+        for direction in [
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, -1.0],
+        ] {
             let mut bench = Bench::new();
             for (joint, position) in pose.into_iter().enumerate() {
                 bench.drag(joint, position);

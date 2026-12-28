@@ -1,22 +1,28 @@
 //! Runs the learning beside the control loop: first the joints, then their limits.
 
-use crate::knowledge::{clearance, joints_at, lowest};
-use device::{Camera, DeviceError, MotorBus, MotorId, MotorInfo, MotorState};
+use crate::{
+    knowledge::{clearance, joints_at, lowest},
+    plugin_desk::PluginDesk,
+    recorded_camera::RecordedCamera,
+};
+use device::{Camera, DeviceError, Frame, MotorBus, MotorId, MotorInfo, MotorState};
 use estimator::{find_structure, fit, to_mechanism};
-use learner::{End, InformedExplorer, Plan, ProbePlan, Prober, Tools, watch_arm};
+use learner::{End, Explorer, InformedExplorer, Plan, ProbePlan, Prober, Tools, watch_arm};
 use mechanism::{JointId, Learned, Mechanism, MotorAddress};
 use motion::{Block, ContactChecker, Surroundings};
+use plugins::{PluginExplorer, PluginTracker};
+use protocol::PluginKind;
 use safety::{GuardedBus, messages::Mode};
 use std::{
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
     thread,
     time::{Duration, Instant},
 };
-use vision::{ClassicTracker, Steady};
+use vision::{ClassicTracker, Steady, Tracker};
 
 /// Usual error of the point tracker, in pixels.
 const TRACKING_NOISE: f64 = 0.4;
@@ -40,6 +46,11 @@ pub enum News {
     Learned(Box<Lesson>),
     /// The same model with measured limits, and the lowest place reached.
     Limits(Box<Mechanism>, Option<f64>),
+    /// Something that the user should know.
+    Remark(String),
+    /// Motor positions of every look, for the session record.
+    Watched(Vec<Vec<f64>>),
+    Picture(usize, Frame),
     Done,
     Failed(String),
 }
@@ -97,16 +108,34 @@ impl MotorBus for Cancellable {
     }
 }
 
-pub fn start(bus: GuardedBus, cameras: Vec<Box<dyn Camera>>, blocks: Vec<Block>) -> Learning {
+/// What a learning run works with.
+pub struct Setup {
+    pub bus: GuardedBus,
+    pub cameras: Vec<Box<dyn Camera>>,
+    pub blocks: Vec<Block>,
+    pub plugins: PluginDesk,
+    /// Whether the pictures go to the session record.
+    pub record_pictures: bool,
+}
+
+pub fn start(setup: Setup) -> Learning {
     let (tell, news) = mpsc::channel();
     let cancelled = Arc::<AtomicBool>::default();
     let bus = Cancellable {
-        bus,
+        bus: setup.bus,
         cancelled: Arc::clone(&cancelled),
         needs_ready: false,
     };
+    let mut cameras = setup.cameras;
+    if setup.record_pictures {
+        let all = cameras.into_iter().enumerate();
+        cameras = all
+            .map(|(index, camera)| recorded(index, camera, tell.clone()))
+            .collect();
+    }
+    let (blocks, plugins) = (setup.blocks, setup.plugins);
     thread::spawn(move || {
-        let end = match learn(bus, cameras, blocks, &tell) {
+        let end = match learn(bus, cameras, blocks, &plugins, &tell) {
             Ok(()) => News::Done,
             Err(error) => News::Failed(error.to_string()),
         };
@@ -119,22 +148,63 @@ fn learn(
     mut bus: Cancellable,
     mut cameras: Vec<Box<dyn Camera>>,
     blocks: Vec<Block>,
+    plugins: &PluginDesk,
     tell: &mpsc::Sender<News>,
 ) -> anyhow::Result<()> {
+    let one_camera = cameras.len() == 1;
     let progress = |done| {
         let _ = tell.send(News::Progress(done));
     };
     let motors: Vec<MotorInfo> = bus.scan()?;
     let motors: Vec<_> = motors.into_iter().filter(|m| m.reports_position).collect();
+    let tracker_slot = plugins.slot(PluginKind::Tracker);
+    let tracker_fault = Arc::<Mutex<Option<String>>>::default();
+    if tracker_slot.is_some() && !one_camera {
+        let words = "A tracker plugin works with one camera only. The built-in tracker is used.";
+        let _ = tell.send(News::Remark(words.into()));
+    }
+    // One tracker plugin follows the points of one camera.
+    let tracker = || -> Box<dyn Tracker> {
+        match &tracker_slot {
+            Some(slot) if one_camera => {
+                Box::new(PluginTracker::new(slot.clone(), tracker_fault.clone()))
+            }
+            _ => Box::<ClassicTracker>::default(),
+        }
+    };
+    let mut built_in = InformedExplorer::new(TRACKING_NOISE, 1);
+    let most = built_in.most;
+    let explorer_slot = plugins.slot(PluginKind::Explorer);
+    let mut from_plugin = explorer_slot.map(|slot| PluginExplorer {
+        slot,
+        reserve: &mut built_in,
+        most,
+        fault: None,
+    });
+    let mut own = InformedExplorer::new(TRACKING_NOISE, 1);
+    let explorer: &mut dyn Explorer = match &mut from_plugin {
+        Some(plugin) => plugin,
+        None => &mut own,
+    };
     let tools = Tools {
         bus: &mut bus,
         cameras: &mut cameras,
         wait: &mut thread::sleep,
-        tracker: &|| Box::<ClassicTracker>::default(),
-        explorer: &mut InformedExplorer::new(TRACKING_NOISE, 1),
+        tracker: &tracker,
+        explorer,
         progress: &mut |done| progress(WATCHING * done),
     };
-    let watched = watch_arm(tools, &Plan::default())?;
+    let watched = watch_arm(tools, &Plan::default());
+    if let Some(fault) = tracker_fault.lock().expect("no panic while locked").take() {
+        anyhow::bail!("the tracker plugin failed: {fault}; learn again without it");
+    }
+    let watched = watched?;
+    if let Some(fault) = from_plugin.and_then(|plugin| plugin.fault) {
+        let _ = tell.send(News::Remark(format!(
+            "The explorer plugin failed, so the built-in one went on: {fault}."
+        )));
+    }
+    let _ = tell.send(News::Watched(watched.seen.motors.clone()));
     progress(WATCHING);
     let seen = watched.seen;
     let structure = find_structure(&seen, TRACKING_NOISE);
@@ -176,6 +246,17 @@ fn learn(
         .min_by(f64::total_cmp);
     let _ = tell.send(News::Limits(Box::new(model), floor));
     Ok(())
+}
+
+fn recorded(index: usize, camera: Box<dyn Camera>, tell: mpsc::Sender<News>) -> Box<dyn Camera> {
+    Box::new(RecordedCamera {
+        camera,
+        every: Plan::default().pictures,
+        taken: 0,
+        tell: Box::new(move |frame| {
+            let _ = tell.send(News::Picture(index, frame.clone()));
+        }),
+    })
 }
 
 /// Joint positions from the positions of the motors, in the order of the model.
