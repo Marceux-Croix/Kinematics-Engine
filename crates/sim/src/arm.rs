@@ -109,6 +109,28 @@ pub(crate) fn chain(base: (f64, f64), segments: Vec<Segment>) -> ArmDesign {
     }
 }
 
+/// The desktop arm with a jaw in place of its last joint. The jaw turns away from a
+/// fixed one, which belongs to the link before it.
+pub fn arm_with_gripper() -> ArmDesign {
+    let mut design = desktop_arm();
+    let arm = &mut design.mechanism;
+    let wrist = &mut arm.links[5];
+    wrist.shape.push((
+        Point3::new(0.0, 0.014, 0.05),
+        Point3::new(0.0, 0.014, 0.10),
+        0.005,
+    ));
+    arm.links[6].shape = vec![(Point3::origin(), Point3::new(0.0, 0.0, 0.05), 0.005)];
+    let jaw = &mut arm.joints[5];
+    jaw.name = "jaw".into();
+    jaw.origin.value = Isometry3::translation(0.0, -0.014, 0.05);
+    jaw.axis.value = Vector3::x();
+    // Upright beside the fixed jaw it is closed.
+    jaw.range.value = [-0.15, 1.2];
+    design.masses[6] = 0.02;
+    design
+}
+
 /// A six-joint desktop arm with a reach of about 400 mm.
 pub fn desktop_arm() -> ArmDesign {
     let up = |z| Isometry3::translation(0.0, 0.0, z);

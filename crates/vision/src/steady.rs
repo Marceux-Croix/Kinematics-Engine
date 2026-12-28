@@ -1,7 +1,7 @@
 //! Notices when a camera has moved, from the things behind the arm.
 
 use crate::{
-    Gray,
+    Drift, Gray,
     corners::find_corners,
     flow::{Patch, follow},
 };
@@ -54,6 +54,19 @@ impl Steady {
         }
         shifts.sort_by(f64::total_cmp);
         Some(shifts[shifts.len() / 2])
+    }
+
+    /// How the whole picture has changed since then, for example by autofocus.
+    /// Without a background to compare, nothing is known and nothing is changed.
+    pub fn drift(&self, now: &Gray) -> Drift {
+        let places: Vec<[f64; 2]> = self.background.iter().map(|spot| outer(*spot)).collect();
+        let found = self.find(now, &places).into_iter();
+        let pairs: Vec<_> = places
+            .iter()
+            .zip(found)
+            .filter_map(|(then, now)| Some((*then, now?)))
+            .collect();
+        Drift::between(&pairs).unwrap_or(Drift::NONE)
     }
 
     /// Finds places of the first picture again, also after a wide shift.

@@ -98,7 +98,30 @@ fn solve_all(
         }
     }
     give_up_on_unseen_joints(&mut best);
-    Ok(solve(best, seen, &fine_options(noise)))
+    best = solve(best, seen, &fine_options(noise));
+    Ok(take_back_points(best, seen, noise))
+}
+
+/// Gives points that were dropped another chance. While the fit is still rough, a
+/// whole link can look wrong, and its joint is then given up with it.
+fn take_back_points(mut fit: Fit, seen: &Observations, noise: f64) -> Fit {
+    const ROUNDS: usize = 3;
+    let fine = fine_options(noise);
+    for _ in 0..ROUNDS {
+        let mut trial = fit.clone();
+        place_missing_points(&mut trial, seen);
+        add_left_out_joints(&mut trial, seen, noise);
+        improve_order(&mut trial, seen, noise);
+        trial = solve(trial, seen, &options(noise, 25, 1.0, Free::Everything));
+        reassign(&mut trial, seen, noise);
+        give_up_on_unseen_joints(&mut trial);
+        trial = solve(trial, seen, &fine);
+        if fair_cost(&trial, seen, &fine) >= 0.99 * fair_cost(&fit, seen, &fine) {
+            break;
+        }
+        fit = trial;
+    }
+    fit
 }
 
 /// Settings for the last solution, when the answer is nearly right.

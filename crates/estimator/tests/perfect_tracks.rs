@@ -1,7 +1,7 @@
 //! Learns random arms from exact point tracks with small noise, and compares the
 //! answer with the arm's true design. No lens data reaches the estimator.
 
-use estimator::{Fit, Observations, Track, find_structure, fit, to_mechanism};
+use estimator::{Fit, Observations, Track, best_next, find_structure, fit, refine, to_mechanism};
 use mechanism::{CameraModel, link_poses};
 use nalgebra::{Point3, Vector3};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
@@ -304,6 +304,46 @@ fn a_camera_that_saw_nothing_has_no_known_place() {
     let cameras = to_mechanism(&fit, &case.seen, &names).cameras;
     assert!(cameras[0].pose.is_known());
     assert!(!cameras[1].pose.is_known() && cameras[1].pose.reason.is_some());
+}
+
+/// The pose that promises the most must really help more than the one that promises
+/// the least.
+#[test]
+fn a_promising_pose_teaches_more() {
+    let (mut chosen, mut others) = (0.0, 0.0);
+    for seed in 0..6 {
+        let case = watch(seed, 5, 1, 0.5);
+        // Six mixed poses are known, and the other 24 are candidates.
+        let known = case.seen.motors.len() - 24;
+        let short = |extra: Option<usize>| {
+            let mut seen = case.seen.clone();
+            let keep = |pose: usize| pose < known || Some(pose) == extra;
+            let mut index = 0..;
+            seen.motors.retain(|_| keep(index.next().unwrap()));
+            for track in &mut seen.tracks {
+                let mut index = 0..;
+                track.pixels.retain(|_| keep(index.next().unwrap()));
+            }
+            seen
+        };
+        let seen = short(None);
+        let fit = fit(&seen, &find_structure(&seen, 0.5), 0.5).unwrap();
+        let candidates = &case.seen.motors[known..];
+        let best = best_next(&fit, &seen, 0.5, candidates).unwrap();
+        println!("arm {seed}: {best:?}");
+        let after = |pose: usize| {
+            let more = short(Some(known + pose));
+            let nothing = [candidates[0].clone()];
+            best_next(&refine(&fit, &more, 0.5), &more, 0.5, &nothing)
+                .unwrap()
+                .error
+        };
+        chosen += after(best.index);
+        others += (0..24).step_by(4).map(after).sum::<f64>() / 6.0;
+        assert!(best.gain > 0.0 && best.gain < 1.0);
+    }
+    println!("expected tip error: chosen {chosen:.5}, others {others:.5}");
+    assert!(chosen < others);
 }
 
 /// A survey of arms that were not used to write the estimator. Run it with

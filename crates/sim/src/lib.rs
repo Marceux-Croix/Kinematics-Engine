@@ -13,7 +13,7 @@ mod render;
 mod tracks;
 mod world;
 
-pub use arm::{ArmDesign, Surface, desktop_arm};
+pub use arm::{ArmDesign, Surface, arm_with_gripper, desktop_arm};
 pub use bus::SimMotorBus;
 pub use by_name::{UnknownArm, design_by_name};
 pub use camera::{Bump, SimCamera, webcam};

@@ -20,7 +20,7 @@ mod structure;
 
 pub use init::{FitError, fit, refine};
 pub use model::Fit;
-pub use next_pose::best_next;
+pub use next_pose::{NextPose, best_next};
 pub use observations::{Observations, Track};
 pub use relocate::{Sighting, relocate};
 pub use result::to_mechanism;

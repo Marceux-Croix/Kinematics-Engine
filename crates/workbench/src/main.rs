@@ -27,8 +27,8 @@ use std::{net::SocketAddr, path::PathBuf};
 /// Shows the arm, learns it and moves it.
 #[derive(Parser)]
 struct Options {
-    /// Where the motors are: "sim:desktop", "sim:bare", "sim:stickered" or
-    /// "sim:random:<seed>:<joints>".
+    /// Where the motors are: "sim:desktop", "sim:bare", "sim:stickered",
+    /// "sim:gripper" or "sim:random:<seed>:<joints>".
     #[arg(long, default_value = "sim:desktop")]
     motors: String,
 

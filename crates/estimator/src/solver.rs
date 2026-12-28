@@ -290,7 +290,7 @@ fn eliminate_points(
     }
 }
 
-/// Covariance of the shared unknowns. Directions that no picture can determine,
+/// Covariance of the shared unknowns that are free. Directions that no picture can determine,
 /// such as overall size, are left out of the inverse.
 pub(crate) fn covariance(fit: &Fit, seen: &Observations, options: &Options) -> DMatrix<f64> {
     let normal = build(fit, seen, options);
@@ -304,6 +304,14 @@ pub(crate) fn covariance(fit: &Fit, seen: &Observations, options: &Options) -> D
     eliminate_points(&normal, &inverses, &mut reduced, &mut unused);
     // A median distance of a round 2D error is 1.177 standard deviations.
     let variance = (fit.pixel_error / 1.177).powi(2).max(1e-12);
+    // A held unknown has no error. Its huge entry must also not make the weak
+    // directions look like nothing.
+    for index in 0..reduced.nrows() {
+        if normal.shared[(index, index)] >= HOLD {
+            reduced.row_mut(index).fill(0.0);
+            reduced.column_mut(index).fill(0.0);
+        }
+    }
     let eigen = reduced.symmetric_eigen();
     let largest = eigen.eigenvalues.max();
     let inverse = eigen.eigenvalues.map(|value| {

@@ -41,9 +41,10 @@ pub struct Fit {
     pub covariance: Option<DMatrix<f64>>,
 }
 
-/// Parts of the data that put an axis this far apart (radians) do not agree. On
-/// arms with something to see, they agree to within about half of this.
-const DISAGREE: f64 = 0.14;
+/// Parts of the data that put an axis this far apart (radians) do not agree. On six
+/// arms with marks, seen by a poor webcam, the widest gap was 0.06. On six bare arms
+/// most joints were over this limit.
+const DISAGREE: f64 = 0.08;
 
 impl Fit {
     /// Why a joint must not be trusted, in words for the user, or `None` when it
@@ -52,13 +53,24 @@ impl Fit {
         let chain = self.structure.chain(motor);
         if chain.iter().any(|&m| !self.solved[m]) {
             Some("the camera cannot see this part well enough")
-        } else if chain.iter().any(|&m| self.disagreement[m] > DISAGREE) {
+        } else if self.mostly_disagrees() || chain.iter().any(|&m| self.disagrees(m)) {
             Some("the surface is too plain to follow; add a sticker or a few pen marks")
         } else if self.rivals[motor].is_some() {
             Some("two answers fit equally well; move the camera to the side")
         } else {
             None
         }
+    }
+
+    fn disagrees(&self, motor: usize) -> bool {
+        self.disagreement[motor] > DISAGREE
+    }
+
+    /// All joints share the camera and its lens. When most of them disagree, that
+    /// shared part is wrong, and with it every joint.
+    fn mostly_disagrees(&self) -> bool {
+        let solved = || (0..self.solved.len()).filter(|&m| self.solved[m]);
+        2 * solved().filter(|&m| self.disagrees(m)).count() > solved().count()
     }
 
     pub(crate) fn shared_size(&self) -> usize {
@@ -115,5 +127,42 @@ impl Fit {
         for point in self.points.iter_mut().flatten() {
             *point *= factor;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fit(disagreement: [f64; 3]) -> Fit {
+        Fit {
+            structure: Structure {
+                parent: vec![None; 3],
+                link_of_track: vec![],
+            },
+            lenses: vec![],
+            to_camera: vec![],
+            screws: vec![],
+            ratios: vec![1.0; 3],
+            geared: vec![false; 3],
+            solved: vec![true; 3],
+            rivals: vec![None; 3],
+            points: vec![],
+            disagreement: disagreement.to_vec(),
+            pixel_error: 0.3,
+            covariance: None,
+        }
+    }
+
+    #[test]
+    fn one_joint_in_doubt_leaves_the_others_known() {
+        let fit = fit([0.05, 0.05, 0.5]);
+        assert!(fit.doubt(0).is_none() && fit.doubt(2).is_some());
+    }
+
+    #[test]
+    fn no_joint_is_known_when_most_disagree() {
+        let fit = fit([0.05, 0.5, 0.5]);
+        assert!((0..3).all(|motor| fit.doubt(motor).is_some()));
     }
 }

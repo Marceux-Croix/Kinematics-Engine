@@ -1,14 +1,16 @@
 //! What the program saw and what the motors reported, pose by pose.
 
+use serde::{Deserialize, Serialize};
+
 /// One surface point followed by one camera.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Track {
     pub camera: usize,
     /// Pixel in each pose. `None` where the point was hidden or lost.
     pub pixels: Vec<Option<[f64; 2]>>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Observations {
     /// Picture width and height of each camera.
     pub picture_sizes: Vec<[f64; 2]>,

@@ -230,11 +230,12 @@ impl Watcher<'_> {
                 track.pixels.push(None);
             }
             for (lane, picture) in self.lanes.iter_mut().zip(pictures) {
+                let drift = lane.steady.drift(&picture);
                 let places = lane.tracker.next(picture);
                 let own = self.seen.tracks.iter_mut();
                 let own = own.filter(|track| track.camera == lane.view);
                 for (track, place) in own.zip(places) {
-                    *track.pixels.last_mut().expect("just added") = place;
+                    *track.pixels.last_mut().expect("just added") = place.map(|p| drift.undo(p));
                 }
             }
         }

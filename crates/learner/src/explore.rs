@@ -23,6 +23,8 @@ pub struct InformedExplorer {
     pub worth: f64,
     /// The share by which each chosen pose was expected to shrink the errors.
     pub gains: Vec<f64>,
+    /// The expected error of the tip before each one, as a share of the arm's size.
+    pub errors: Vec<f64>,
     rng: StdRng,
     taken: usize,
     answer: Option<Fit>,
@@ -33,10 +35,11 @@ impl InformedExplorer {
         Self {
             noise,
             candidates: 16,
-            first: 4,
+            first: 8,
             most: 14,
             worth: 0.01,
             gains: vec![],
+            errors: vec![],
             rng: StdRng::seed_from_u64(seed),
             taken: 0,
             answer: None,
@@ -75,8 +78,9 @@ impl Explorer for InformedExplorer {
             .collect();
         let best = best_next(&answer, seen, self.noise, &poses);
         self.answer = Some(answer);
-        let (index, gain) = best?;
-        self.gains.push(gain);
-        (gain > self.worth).then(|| poses.swap_remove(index))
+        let best = best?;
+        self.gains.push(best.gain);
+        self.errors.push(best.error);
+        (best.gain > self.worth).then(|| poses.swap_remove(best.index))
     }
 }

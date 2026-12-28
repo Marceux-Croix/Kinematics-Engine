@@ -12,6 +12,9 @@ use crate::{
 /// A gear must lower the error by this many squared standard deviations for each
 /// joint that has one.
 const CLEAR_GAIN: f64 = 12.0;
+/// It must also lower the whole error by this share. A lens that changes its focus
+/// leaves errors that a wrong ratio can partly hide.
+const CLEAR_SHARE: f64 = 0.005;
 /// A ratio this close to one (as a logarithm) counts as one. Small tracking errors
 /// can look like this much, and real gears are farther from one.
 const NO_GEAR: f64 = 0.06;
@@ -34,9 +37,10 @@ pub(crate) fn with_gears(fit: &Fit, seen: &Observations, options: &Options) -> O
         return None;
     }
     let geared = solve(geared, seen, options);
-    let noise = (geared.pixel_error / 1.177).powi(2);
-    let gain = (fair_cost(fit, seen, options) - fair_cost(&geared, seen, options)) / noise;
-    (gain > CLEAR_GAIN * count as f64).then_some(geared)
+    let noise = geared.pixel_error / 1.177;
+    let before = fair_cost(fit, seen, options);
+    let gain = before - fair_cost(&geared, seen, options);
+    (gain > charge(noise, before) * count as f64).then_some(geared)
 }
 
 /// The same answer with every joint driven one to one.
@@ -59,7 +63,13 @@ pub(crate) fn cost_with_gears(
     noise: f64,
 ) -> f64 {
     let gears = fit.geared.iter().filter(|geared| **geared).count();
-    fair_cost(fit, seen, options) + CLEAR_GAIN * noise * noise * gears as f64
+    let cost = fair_cost(fit, seen, options);
+    cost + charge(noise, cost) * gears as f64
+}
+
+/// What one gear must gain to be believed.
+fn charge(noise: f64, cost: f64) -> f64 {
+    (CLEAR_GAIN * noise * noise).max(CLEAR_SHARE * cost)
 }
 
 fn all_geared(fit: &Fit) -> Fit {
