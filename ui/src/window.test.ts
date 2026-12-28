@@ -1,6 +1,7 @@
-import { PerspectiveCamera, Vector2, Vector3 } from "three";
+import { PerspectiveCamera, Raycaster, Vector2, Vector3 } from "three";
 import { describe, expect, test } from "vitest";
 import { dragJoint } from "./drag";
+import { Ghost } from "./ghost";
 import { linkPoses } from "./kinematics";
 import {
   unpackPicture,
@@ -8,8 +9,12 @@ import {
   type Joint,
   type Learned,
   type Mechanism,
+  type Sequence,
+  type Step,
   type Triple,
 } from "./protocol";
+import { change, move, remove } from "./steps";
+import { TipHandle } from "./tipHandle";
 import { describeState } from "./words";
 
 const known = <T>(value: T): Learned<T> => ({ value, deviation: 0, status: "verified" });
@@ -82,30 +87,90 @@ describe("words for the user", () => {
     type: "state",
     joints: [0],
     goals: [null],
+    tip: null,
+    motors: [],
     mode: "ready",
     learning: null,
+    running: null,
+    busy: false,
+    bumped: [],
     notice: null,
     skeletons: [],
   };
 
-  test("a locked arm asks for the safety check and nothing else", () => {
-    const words = describeState({ ...ready, mode: "locked" }, false);
-    expect(words.action?.command).toEqual({ type: "area_is_clear" });
+  test("a locked arm asks for the safety check before anything else", () => {
+    const words = describeState({ ...ready, mode: "locked" });
+    expect(words.first?.command).toEqual({ type: "area_is_clear" });
     expect(words.notice).toContain("power switch");
   });
 
   test("a stop shows its reason", () => {
-    const words = describeState({ ...ready, mode: "stopped", notice: "Motor 3 is too hot." }, true);
+    const words = describeState({ ...ready, mode: "stopped", notice: "Motor 3 is too hot." });
     expect(words.notice).toContain("Motor 3 is too hot.");
   });
 
-  test("learning offers no second action", () => {
-    const words = describeState({ ...ready, learning: 0.42 }, false);
-    expect(words.status).toContain("42%");
-    expect(words.action).toBeNull();
+  test.each<[Partial<ArmState>, string]>([
+    [{}, "Ready"],
+    [{ learning: 0.42 }, "Learning: 42%"],
+    [{ busy: true }, "Moving"],
+    [{ busy: true, running: { step: 2, paused: false } }, "Step 3"],
+    [{ busy: true, running: { step: 2, paused: true } }, "Paused"],
+  ])("%o is shown as %s", (change, status) => {
+    const words = describeState({ ...ready, ...change });
+    expect(words.status).toBe(status);
+    expect(words.first).toBeNull();
+  });
+});
+
+describe("the ghost arm", () => {
+  test("plays the plan, then waits for the arm and goes away", () => {
+    const ghost = new Ghost();
+    expect(ghost.at(0, false)).toBeNull();
+    ghost.play({ poses: [[0], [1], [3]], seconds: 2 }, 1000);
+    expect(ghost.at(1000, false)).toEqual([0]);
+    expect(ghost.at(2500, false)).toEqual([2]);
+    expect(ghost.at(3100, false)).toEqual([3]);
+    expect(ghost.at(9000, true)).toEqual([3]);
+    expect(ghost.at(9000, false)).toBeNull();
   });
 
-  test("movement is shown", () => {
-    expect(describeState({ ...ready, goals: [0.5] }, false).status).toBe("Moving");
+  test("an empty plan ends the show", () => {
+    const ghost = new Ghost();
+    ghost.play({ poses: [[0], [1]], seconds: 2 }, 0);
+    ghost.play({ poses: [], seconds: 0 }, 10);
+    expect(ghost.at(20, true)).toBeNull();
   });
+});
+
+describe("steps of a sequence", () => {
+  const wait = (name: string): Step => ({ name, do: "wait", seconds: 1 });
+  const three: Sequence = { name: "s", model: "", steps: ["a", "b", "c"].map(wait) };
+  const names = ({ steps }: Sequence) => steps.map(({ name }) => name).join("");
+
+  test("move, delete and rename", () => {
+    expect(names(move(three, 2, -1))).toBe("acb");
+    expect(names(move(three, 0, 1))).toBe("bac");
+    expect(names(move(three, 0, -1))).toBe("abc");
+    expect(names(move(three, 2, 1))).toBe("abc");
+    expect(names(remove(three, 1))).toBe("ac");
+    expect(names(change(three, 1, wait("x")))).toBe("axc");
+    expect(names(three)).toBe("abc");
+  });
+});
+
+test("the tip ball stays under the pointer", () => {
+  const handle = new TipHandle();
+  handle.follow([0.1, 0, 0.3]);
+  handle.grab(camera);
+  const pointer = new Vector2(0.2, -0.1);
+  const ray = new Raycaster();
+  ray.setFromCamera(pointer, camera);
+  handle.drag(ray);
+  handle.follow([9, 9, 9]);
+  const place = new Vector3(...handle.drop());
+  const onScreen = place.clone().project(camera);
+  expect(onScreen.x).toBeCloseTo(0.2, 6);
+  expect(onScreen.y).toBeCloseTo(-0.1, 6);
+  const depth = (point: Vector3) => point.clone().applyMatrix4(camera.matrixWorldInverse).z;
+  expect(depth(place)).toBeCloseTo(depth(new Vector3(0.1, 0, 0.3)), 6);
 });

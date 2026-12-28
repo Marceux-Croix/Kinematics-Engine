@@ -3,7 +3,7 @@
 
 use mechanism::Mechanism;
 use motion::{find_tip, tip_step};
-use nalgebra::Vector3;
+use nalgebra::{Point3, Vector3};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -31,6 +31,15 @@ pub struct Jogging {
     last_word: Duration,
     share: f64,
     goals: Vec<f64>,
+    line: Option<Line>,
+}
+
+/// The straight line that the tip follows.
+struct Line {
+    start: Point3<f64>,
+    direction: Vector3<f64>,
+    /// How far the tip has come.
+    along: f64,
 }
 
 impl Jogging {
@@ -40,6 +49,7 @@ impl Jogging {
             last_word: now,
             share: 0.0,
             goals: present.to_vec(),
+            line: None,
         }
     }
 
@@ -64,18 +74,7 @@ impl Jogging {
                 *step.get_mut(joint)? = JOINT_SPEED * time * speed.clamp(-1.0, 1.0);
                 step
             }
-            Jog::Tip { direction } => {
-                let tip = find_tip(model)?;
-                let size = tip.place(model, &self.goals)?.coords.norm();
-                let direction = Vector3::from(direction);
-                let direction = direction / direction.norm().max(1.0);
-                let shift = direction * (TIP_SPEED * size * time);
-                let step = tip_step(model, &tip, &self.goals, &shift)?;
-                // Near a stretched pose the joints would have to race.
-                let fastest = step.iter().fold(0.0_f64, |most, s| most.max(s.abs()));
-                let slower = (JOINT_SPEED * time / fastest.max(1e-12)).min(1.0);
-                step.iter().map(|s| s * slower).collect()
-            }
+            Jog::Tip { direction } => self.along_line(model, direction.into(), time)?,
         };
         let next: Vec<f64> = self.goals.iter().zip(&step).map(|(g, s)| g + s).collect();
         let inside = |(index, goal): (usize, &f64)| {
@@ -93,5 +92,36 @@ impl Jogging {
             self.goals = next;
         }
         Some(self.goals.clone())
+    }
+
+    /// The step of the joints that brings the tip farther along its line. It also
+    /// takes back what the tip has drifted from the line.
+    fn along_line(
+        &mut self,
+        model: &Mechanism,
+        wanted: Vector3<f64>,
+        time: f64,
+    ) -> Option<Vec<f64>> {
+        let tip = find_tip(model)?;
+        let here = tip.place(model, &self.goals)?;
+        let speed = wanted.norm().min(1.0);
+        let direction = wanted.try_normalize(1e-9)?;
+        let same = |line: &Line| (line.direction - direction).norm() < 1e-9;
+        let line = match self.line.take().filter(same) {
+            Some(line) => self.line.insert(line),
+            None => self.line.insert(Line {
+                start: here,
+                direction,
+                along: 0.0,
+            }),
+        };
+        let ahead = line.along + speed * TIP_SPEED * here.coords.norm() * time;
+        let shift = line.start + direction * ahead - here;
+        let step = tip_step(model, &tip, &self.goals, &shift)?;
+        // Near a stretched pose the joints would have to race.
+        let fastest = step.iter().fold(0.0_f64, |most, s| most.max(s.abs()));
+        let slower = (JOINT_SPEED * time / fastest.max(1e-12)).min(1.0);
+        line.along += (ahead - line.along) * slower;
+        Some(step.iter().map(|s| s * slower).collect())
     }
 }

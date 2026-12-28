@@ -164,11 +164,12 @@ impl SimWorld {
         if let Some(socket) = &self.shown {
             let numbers = places.iter().map(|place| place.unwrap_or(f64::NAN));
             let packet: Vec<u8> = numbers.flat_map(f64::to_le_bytes).collect();
-            if let Some(shower) = *self.shower.lock().expect("no panic while locked") {
-                let _ = socket
-                    .lock()
-                    .expect("viewer socket")
-                    .send_to(&packet, shower);
+            // Released before the socket is taken, because `receive` takes them in
+            // the other order.
+            let shower = *self.shower.lock().expect("no panic while locked");
+            if let Some(shower) = shower {
+                let socket = socket.lock().expect("viewer socket");
+                let _ = socket.send_to(&packet, shower);
             }
             return;
         }

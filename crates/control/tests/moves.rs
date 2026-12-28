@@ -256,6 +256,37 @@ fn the_tip_moves_in_a_straight_line() {
     }
 }
 
+/// Near a stretched pose the tip may stop, but it must not wander off its line.
+#[test]
+fn the_tip_never_leaves_its_line() {
+    for pose in [[0.0, 0.0, 0.05], [0.4, 0.1, 0.4], [0.5, 0.9, 0.0], [0.0, -0.3, 0.6]] {
+        for direction in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]] {
+            let mut bench = Bench::new();
+            for (joint, position) in pose.into_iter().enumerate() {
+                bench.drag(joint, position);
+            }
+            for _ in 0..120 {
+                bench.cycle();
+            }
+            let start = bench.tip();
+            let along = Vector3::from(direction);
+            let mut worst: f64 = 0.0;
+            for _ in 0..80 {
+                let (joints, now) = (bench.joints(), bench.now());
+                bench.mover.jog(Jog::Tip { direction }, &joints, now);
+                let blocked = bench.cycle().blocked.is_some();
+                let moved = bench.tip() - start;
+                worst = worst.max((moved - along * moved.dot(&along)).norm());
+                if blocked {
+                    break;
+                }
+            }
+            println!("{pose:?} {direction:?}: off by {:.1} mm", 1000.0 * worst);
+            assert!(worst < 0.012);
+        }
+    }
+}
+
 #[test]
 fn a_jog_ends_at_the_end_of_the_range() {
     let mut bench = Bench::new();

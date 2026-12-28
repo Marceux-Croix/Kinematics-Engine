@@ -130,3 +130,32 @@ fn random_arms_repeat_and_differ() {
     assert_eq!(axes(5), axes(5));
     assert_ne!(axes(5), axes(6));
 }
+
+/// A camera thread and a hand use the same connection at once.
+#[test]
+fn a_hand_reaches_an_arm_in_another_process() {
+    let viewer = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let arm = SimWorld::new(desktop_arm(), Clock::real());
+    arm.show_to(viewer.local_addr().unwrap()).unwrap();
+    let shown = SimWorld::shown_on(desktop_arm(), viewer).unwrap();
+    let watcher = shown.clone();
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let camera = std::thread::spawn(move || {
+            for _ in 0..200_000 {
+                watcher.truth();
+            }
+        });
+        let mut places = [None; 6];
+        places[0] = Some(0.4);
+        for _ in 0..100 {
+            shown.hold(&places);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        camera.join().unwrap();
+        done.send(shown.truth().joints[0]).unwrap();
+    });
+    let moved = finished.recv_timeout(std::time::Duration::from_secs(20));
+    let moved = moved.expect("the hand and the camera wait for each other");
+    assert!(moved > 0.02, "the hand did not reach the arm: {moved}");
+}

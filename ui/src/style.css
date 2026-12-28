@@ -34,7 +34,28 @@ header {
 }
 
 #status {
-  margin: 0;
+  margin: 0 auto 0 0;
+  font-weight: 600;
+}
+
+#screens {
+  display: flex;
+  gap: 2px;
+}
+
+#screens button {
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--quiet);
+  font: inherit;
+  cursor: pointer;
+}
+
+#screens button[aria-current] {
+  border-color: var(--motion);
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -57,7 +78,10 @@ header {
   opacity: 0.85;
 }
 
-#action {
+#action,
+.main {
+  width: 100%;
+  margin: 8px 0;
   padding: 10px 20px;
   border: 0;
   border-radius: 6px;
@@ -66,10 +90,6 @@ header {
   font: inherit;
   font-weight: 700;
   cursor: pointer;
-}
-
-.words {
-  margin-right: auto;
 }
 
 #notice {
@@ -132,18 +152,18 @@ h2 {
   font-size: 15px;
 }
 
-#joints {
+.joints {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-#joints li {
+.joints li {
   padding: 7px 0;
   border-bottom: 1px solid var(--line);
 }
 
-#joints li.held label {
+.joints li.held label {
   color: var(--motion);
 }
 
@@ -156,7 +176,8 @@ h2 {
   font-variant-numeric: tabular-nums;
 }
 
-#joints input {
+
+.joints input {
   width: 100%;
   margin: 4px 0 0;
   accent-color: var(--motion);
@@ -178,7 +199,182 @@ figcaption {
   color: var(--quiet);
 }
 
+#panel button:not(.main):not(.small),
+dialog button:not(.main) {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+#panel button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#panel .held {
+  touch-action: none;
+  user-select: none;
+}
+
+#panel .held:active {
+  background: var(--motion);
+  color: #fff;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.row[hidden] {
+  display: none;
+}
+
+.pad {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.turns {
+  display: grid;
+  grid-template-columns: 48px 1fr 48px;
+  gap: 6px;
+  align-items: center;
+  text-align: center;
+}
+
+.field {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.field input {
+  width: 84px;
+}
+
+input[type="number"],
+input[type="text"],
+select {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+
+details {
+  margin: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+summary {
+  padding: 8px 0;
+  color: var(--quiet);
+  cursor: pointer;
+}
+
+h3 {
+  margin: 10px 0 6px;
+  font-size: 14px;
+}
+
+progress {
+  width: 100%;
+  accent-color: var(--motion);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 5px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  font-weight: 400;
+}
+
+th:first-child,
+td:first-child {
+  text-align: left;
+}
+
+th {
+  color: var(--quiet);
+}
+
+tr.unsure td:last-child {
+  color: var(--stop);
+}
+
+.steps {
+  margin: 10px 0;
+  padding: 0 0 0 22px;
+}
+
+.steps li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.steps li.now {
+  box-shadow: -4px 0 0 var(--motion);
+}
+
+.steps li.wrong p:last-child {
+  color: var(--stop);
+}
+
+.steps li > input {
+  width: 58%;
+}
+
+.steps p {
+  margin: 4px 0 0;
+  color: var(--quiet);
+}
+
+.steps p input {
+  width: 62px;
+}
+
+.small {
+  min-width: 30px;
+  margin-left: 3px;
+  padding: 5px;
+  border: 0;
+  background: none;
+  color: var(--quiet);
+  font: inherit;
+  cursor: pointer;
+}
+
+dialog {
+  max-width: 380px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+}
+
 @media (max-width: 760px) {
+  header {
+    flex-wrap: wrap;
+  }
+
   main {
     grid-template-columns: 1fr;
     grid-template-rows: 55dvh auto;

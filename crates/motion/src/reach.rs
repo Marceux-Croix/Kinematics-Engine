@@ -114,15 +114,16 @@ fn search(
     best
 }
 
-/// Joint movement that shifts the tip by a small vector. It is damped, so that it
-/// stays small where the arm cannot follow, for example when it is stretched out.
+/// Joint movement that shifts the tip by a small vector. `None` when the arm cannot
+/// move its tip that way, for example outward when it is stretched out. Near such a
+/// pose the movement of the joints is large, so the caller must limit it.
 pub fn tip_step(
     mechanism: &Mechanism,
     tip: &Tip,
     positions: &[f64],
     shift: &Vector3<f64>,
 ) -> Option<Vec<f64>> {
-    const DAMPING: f64 = 1e-3;
+    const DAMPING: f64 = 1e-6;
     let place = tip.place(mechanism, positions)?;
     let effect = tip_by_joint(mechanism, tip, &place, positions)?;
     let square = &effect * effect.transpose();
@@ -131,7 +132,12 @@ pub fn tip_step(
     let pull = damped
         .cholesky()?
         .solve(&DVector::from_column_slice(shift.as_slice()));
-    Some((effect.transpose() * pull).iter().copied().collect())
+    let step = effect.transpose() * pull;
+    /// Largest part of the shift that may go another way.
+    const ASTRAY: f64 = 0.1;
+    let shift = DVector::from_column_slice(shift.as_slice());
+    let astray = (&effect * &step - &shift).norm();
+    (astray <= ASTRAY * shift.norm()).then(|| step.iter().copied().collect())
 }
 
 /// How the tip moves with each joint. Joints with no motor have no effect.

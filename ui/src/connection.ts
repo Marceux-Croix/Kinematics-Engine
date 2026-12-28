@@ -1,17 +1,27 @@
 /** The live connection to the workbench. It reconnects by itself. */
 
-import { unpackPicture, type ArmState, type Command, type Hello, type Picture } from "./protocol";
+import {
+  unpackPicture,
+  type ArmState,
+  type Hello,
+  type Picture,
+  type Preview,
+  type Refused,
+  type Send,
+} from "./protocol";
 
 interface Listeners {
   hello(message: Hello): void;
   state(message: ArmState): void;
+  preview(message: Preview): void;
+  refused(message: Refused): void;
   picture(picture: Picture): void;
   lost(): void;
 }
 
 const RETRY_MS = 1000;
 
-export function connect(listeners: Listeners): (command: Command) => void {
+export function connect(listeners: Listeners): Send {
   let socket: WebSocket;
 
   const open = () => {
@@ -22,9 +32,17 @@ export function connect(listeners: Listeners): (command: Command) => void {
         listeners.picture(unpackPicture(data));
         return;
       }
-      const message = JSON.parse(data) as Hello | ArmState;
-      if (message.type === "hello") listeners.hello(message);
-      else listeners.state(message);
+      const message = JSON.parse(data) as Hello | ArmState | Preview | Refused;
+      switch (message.type) {
+        case "hello":
+          return listeners.hello(message);
+        case "state":
+          return listeners.state(message);
+        case "preview":
+          return listeners.preview(message);
+        case "refused":
+          return listeners.refused(message);
+      }
     };
     socket.onclose = () => {
       listeners.lost();

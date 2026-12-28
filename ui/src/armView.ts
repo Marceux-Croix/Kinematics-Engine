@@ -1,4 +1,5 @@
-/** The 3D view: shows the arm and its goal, and turns joints by dragging. */
+/** The 3D view: shows the arm and its goal, and turns joints or moves the tip by
+ * dragging. */
 
 import {
   Color,
@@ -14,11 +15,23 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { ArmMesh } from "./armMesh";
 import { dragJoint, type Grab } from "./drag";
+import { Ghost } from "./ghost";
 import { linkPoses } from "./kinematics";
-import type { Mechanism } from "./protocol";
+import type { ArmState, Hello, Mechanism, Preview, Triple } from "./protocol";
+import { SurroundingsMesh } from "./surroundings";
+import { TipHandle } from "./tipHandle";
 
 /** A goal closer than this to the arm is not drawn. */
 const GHOST_FROM = 0.02;
+
+/** What the user does in the view. */
+interface Listeners {
+  /** Turns a joint while the user drags it. */
+  drag(joint: number, position: number): void;
+  /** The held joint, or null after it was let go. */
+  hold(joint: number | null, before: number | null): void;
+  tip(place: Triple): void;
+}
 
 export class ArmView {
   private readonly renderer = new WebGLRenderer({ antialias: true });
@@ -32,11 +45,14 @@ export class ArmView {
   private positions: number[] = [];
   private grab: Grab | null = null;
   private dragged: number[] = [];
+  private busy = false;
+  private readonly preview = new Ghost();
+  private readonly tip = new TipHandle();
+  private readonly surroundings = new SurroundingsMesh();
 
   constructor(
     private readonly container: HTMLElement,
-    private readonly onDrag: (joint: number, position: number) => void,
-    private readonly onHold: (joint: number | null) => void,
+    private readonly on: Listeners,
   ) {
     this.scene.background = new Color(0xeceef0);
     this.camera.up.set(0, 0, 1);
@@ -46,6 +62,7 @@ export class ArmView {
     const grid = new GridHelper(1.2, 12, 0xaab2b8, 0xd3d8dc);
     grid.rotation.x = Math.PI / 2;
     this.scene.add(new HemisphereLight(0xffffff, 0x9aa3a9, 1.6), sun, grid);
+    this.scene.add(this.tip.ball, this.surroundings.group);
 
     const canvas = this.renderer.domElement;
     container.prepend(canvas);
@@ -58,13 +75,28 @@ export class ArmView {
     // the arm does not also turn the view.
     canvas.addEventListener("pointerdown", (event) => this.press(event), { capture: true });
     canvas.addEventListener("pointermove", (event) => this.move(event));
-    for (const end of ["pointerup", "pointercancel"] as const) {
-      canvas.addEventListener(end, () => this.release());
-    }
+    canvas.addEventListener("pointerup", () => {
+      if (this.tip.isHeld) this.on.tip(this.tip.drop());
+      this.orbit.enabled = true;
+      this.release();
+    });
+    canvas.addEventListener("pointercancel", () => this.release());
     new ResizeObserver(() => this.resize()).observe(container);
   }
 
-  setModel(model: Mechanism | null): void {
+  hello({ model, floor, boxes }: Hello): void {
+    this.surroundings.show({ floor, boxes });
+    // Only a new model may end a drag.
+    if (JSON.stringify(model) !== JSON.stringify(this.model)) this.setModel(model);
+    this.draw();
+  }
+
+  /** Lets the ghost arm play a planned motion. */
+  play(preview: Preview): void {
+    this.preview.play(preview, performance.now());
+  }
+
+  private setModel(model: Mechanism | null): void {
     this.release();
     this.arm?.dispose();
     this.ghost?.dispose();
@@ -78,12 +110,16 @@ export class ArmView {
     this.draw();
   }
 
-  update(positions: number[], goals: (number | null)[]): void {
+  update({ joints, goals, tip, mode, learning, busy }: ArmState): void {
+    const positions = joints.map((position) => position ?? 0);
     this.positions = positions;
+    this.busy = busy;
     this.arm?.place(positions);
+    this.tip.follow(mode === "ready" && learning === null && !busy ? tip : null);
     const wanted = this.grab
       ? this.dragged
-      : positions.map((position, joint) => goals[joint] ?? position);
+      : (this.preview.at(performance.now(), this.busy) ??
+        positions.map((position, joint) => goals[joint] ?? position));
     if (this.ghost) {
       this.ghost.group.visible = wanted.some(
         (goal, joint) => Math.abs(goal - positions[joint]!) > GHOST_FROM,
@@ -95,14 +131,25 @@ export class ArmView {
 
   /** Lets go of the arm, for example because the user pressed Stop. */
   release(): void {
+    if (this.tip.isHeld) {
+      this.tip.cancel();
+      this.orbit.enabled = true;
+    }
     if (!this.grab) return;
+    const { joint } = this.grab;
     this.grab = null;
     this.orbit.enabled = true;
     this.arm?.highlight(null);
-    this.onHold(null);
+    this.on.hold(null, joint);
   }
 
   private press(event: PointerEvent): void {
+    if (this.isOnTip(event)) {
+      this.orbit.enabled = false;
+      this.tip.grab(this.camera);
+      this.renderer.domElement.setPointerCapture(event.pointerId);
+      return;
+    }
     const hit = this.pick(event);
     if (!hit || !this.model) return;
     const joint = this.model.joints.findIndex(({ child }) => child === hit.link);
@@ -113,12 +160,19 @@ export class ArmView {
     this.dragged = [...this.positions];
     this.renderer.domElement.setPointerCapture(event.pointerId);
     this.arm?.highlight(hit.link);
-    this.onHold(joint);
+    this.on.hold(joint, null);
   }
 
   private move(event: PointerEvent): void {
+    if (this.tip.isHeld) {
+      this.raycaster.setFromCamera(this.pointer(event), this.camera);
+      this.tip.drag(this.raycaster);
+      this.draw();
+      return;
+    }
     if (!this.grab || !this.model) {
-      const onArm = event.buttons === 0 && (this.pick(event)?.link ?? 0) > 0;
+      const free = event.buttons === 0;
+      const onArm = free && (this.isOnTip(event) || (this.pick(event)?.link ?? 0) > 0);
       this.renderer.domElement.style.cursor = onArm ? "grab" : "";
       return;
     }
@@ -131,7 +185,13 @@ export class ArmView {
       this.pointer(event),
       this.camera,
     );
-    this.onDrag(joint, this.dragged[joint]);
+    this.on.drag(joint, this.dragged[joint]);
+  }
+
+  private isOnTip(event: PointerEvent): boolean {
+    if (!this.tip.ball.visible) return false;
+    this.raycaster.setFromCamera(this.pointer(event), this.camera);
+    return this.raycaster.intersectObject(this.tip.ball).length > 0;
   }
 
   private pick(event: PointerEvent) {
@@ -161,6 +221,7 @@ export class ArmView {
   }
 
   private draw(): void {
+    this.tip.resize(this.camera);
     this.renderer.render(this.scene, this.camera);
   }
 }

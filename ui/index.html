@@ -9,21 +9,18 @@
   </head>
   <body>
     <header>
-      <div class="words">
-        <p id="status" role="status">Connecting</p>
-        <p id="notice" role="alert"></p>
-      </div>
-      <button id="action" type="button" hidden></button>
+      <nav id="screens" aria-label="Screens"></nav>
+      <p id="status" role="status">Connecting</p>
       <button id="stop" type="button">Stop <kbd>space</kbd></button>
     </header>
     <main>
       <section id="view" aria-label="Arm">
-        <p id="hint">Drag a part of the arm to turn its joint. Drag the background to look around.</p>
+        <p id="hint"></p>
       </section>
       <aside>
-        <h2>Joints</h2>
-        <ol id="joints"></ol>
-        <h2>Cameras</h2>
+        <p id="notice" role="alert"></p>
+        <button id="action" type="button" hidden></button>
+        <div id="panel"></div>
         <div id="pictures"></div>
       </aside>
     </main>

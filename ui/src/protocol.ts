@@ -6,6 +6,7 @@ export interface Learned<T> {
   value: T;
   deviation: number | null;
   status: "unknown" | "estimated" | "verified";
+  reason?: string;
 }
 
 export interface Pose {
@@ -26,6 +27,8 @@ export interface Joint {
 export interface Mechanism {
   links: { name: string; shape: [Triple, Triple, number][] }[];
   joints: Joint[];
+  millimeters_per_unit?: Learned<number> | null;
+  gripper?: { joint: number; open: number; closed: number } | null;
 }
 
 export interface CameraInfo {
@@ -34,12 +37,41 @@ export interface CameraInfo {
   height: number;
 }
 
+/** Two opposite corners. */
+export type Box = [Triple, Triple];
+
+export type Action =
+  | { do: "pose"; motors: Record<string, number> }
+  | { do: "tip"; place: Triple }
+  | { do: "path"; motors: string[]; points: number[][]; seconds: number }
+  | { do: "gripper"; open: boolean }
+  | { do: "wait"; seconds: number }
+  | { do: "repeat"; last: number; times: number };
+
+export type Step = { name: string } & Action;
+
+export interface Sequence {
+  name: string;
+  model: string;
+  steps: Step[];
+}
+
 export interface Hello {
   type: "hello";
   model: Mechanism | null;
   /** Whether the program learned the model by itself. */
   learned: boolean;
+  simulated: boolean;
   cameras: CameraInfo[];
+  /** Distances between joint axes that the user can measure on the arm. */
+  measurable: { joints: [number, number]; distance: number }[];
+  boxes: Box[];
+  /** Height below which the arm has never been. */
+  floor: number | null;
+  sequence: Sequence;
+  saved: string[];
+  /** The step that is not possible, with the reason. */
+  problem: [number, string] | null;
 }
 
 export type Line = [[number, number], [number, number]];
@@ -48,20 +80,52 @@ export interface ArmState {
   type: "state";
   joints: (number | null)[];
   goals: (number | null)[];
-  mode: "locked" | "ready" | "stopped";
+  tip: Triple | null;
+  motors: { id: string }[];
+  mode: "locked" | "ready" | "guiding" | "stopped";
   /** Share of the learning that is done, while the arm learns. */
   learning: number | null;
+  running: { step: number | null; paused: boolean } | null;
+  busy: boolean;
+  /** Cameras that were moved. */
+  bumped: number[];
   notice: string | null;
   /** For each camera, the learned links in fractions of the picture. */
   skeletons: Line[][];
 }
 
+/** A planned motion for the ghost arm. */
+export interface Preview {
+  type: "preview";
+  poses: number[][];
+  seconds: number;
+}
+
+export interface Refused {
+  type: "refused";
+  reason: string;
+}
+
 export type Command =
+  | { type: "area_is_clear" | "stop" | "learn" | "look_again" | "end_jog" }
+  | { type: "save_sequence" | "check_sequence" | "guide" | "end_guide" }
   | { type: "set_joint"; joint: number; position: number }
   | { type: "click"; camera: number; at: [number, number] }
-  | { type: "learn" }
-  | { type: "stop" }
-  | { type: "area_is_clear" };
+  | { type: "move_tip"; place: Triple }
+  | { type: "jog_joint"; joint: number; speed: number }
+  | { type: "jog_tip"; direction: Triple }
+  | { type: "gripper"; open: boolean }
+  | { type: "set_gripper"; joint: number | null; open: number; closed: number }
+  | { type: "set_length"; joints: [number, number]; millimeters: number }
+  | { type: "set_boxes"; boxes: Box[] }
+  | { type: "add_step"; name: string | null; tip: boolean }
+  | { type: "set_sequence"; sequence: Sequence }
+  | { type: "open_sequence"; name: string }
+  | { type: "run_sequence"; area_is_clear: boolean }
+  | { type: "pause"; paused: boolean }
+  | { type: "simulated_hand"; joint: number; position: number | null };
+
+export type Send = (command: Command) => void;
 
 export interface Picture {
   camera: number;
