@@ -1,0 +1,11 @@
+[package]
+name = "sim"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+nalgebra = "0.35.0"
+device = { workspace = true }
+mechanism = { workspace = true }
