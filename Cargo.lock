@@ -602,6 +602,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "motion"
+version = "0.1.0"
+dependencies = [
+ "mechanism",
+ "nalgebra",
+ "rand 0.10.5",
+ "sim",
+]
+
+[[package]]
 name = "nalgebra"
 version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1255,14 +1265,20 @@ dependencies = [
  "bytes",
  "clap",
  "device",
+ "estimator",
  "futures-util",
+ "learner",
  "mechanism",
+ "motion",
  "nalgebra",
+ "safety",
  "serde",
  "serde_json",
+ "session-log",
  "sim",
  "tokio",
  "tower-http",
+ "vision",
 ]
 
 [[package]]

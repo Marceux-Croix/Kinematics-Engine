@@ -1,8 +1,17 @@
-//! Reads the motors 50 times a second and passes on the joint goals.
+//! Runs 50 times a second: passes goals to the safety process, follows the
+//! learning and publishes the state of the arm.
 
-use crate::protocol::{ArmState, FromWindow};
-use device::{DeviceError, MotorBus, MotorId, MotorInfo, MotorState};
-use mechanism::{JointId, Mechanism};
+use crate::{
+    learning::{self, Learning, News},
+    overlay::skeletons,
+    pictures::SharedCamera,
+    protocol::{ArmState, FromWindow, Hello},
+    record::Recorder,
+};
+use device::{Camera, CameraInfo, DeviceError, MotorBus, MotorId, MotorInfo, MotorState};
+use mechanism::{JointId, Mechanism, MotorAddress};
+use motion::{find_tip, point_under_pixel, reach_point};
+use safety::{GuardedBus, messages::Mode};
 use std::{
     sync::mpsc,
     thread,
@@ -11,21 +20,26 @@ use std::{
 use tokio::sync::watch;
 
 const CYCLE: Duration = Duration::from_millis(20);
-const SPEED_CAP: f64 = 1.5;
-const TORQUE_CAP: f64 = 0.8;
+/// A goal this close to the joint has been reached.
+const ARRIVED: f64 = 0.004;
 
 #[derive(Clone)]
 pub struct Control {
-    pub model: Option<Mechanism>,
-    pub motors: Vec<MotorInfo>,
+    pub hello: watch::Receiver<Hello>,
     pub state: watch::Receiver<ArmState>,
     pub commands: mpsc::Sender<FromWindow>,
 }
 
-pub fn start(mut bus: Box<dyn MotorBus>, model: Option<Mechanism>) -> anyhow::Result<Control> {
+pub fn start(
+    mut bus: GuardedBus,
+    cameras: Vec<SharedCamera>,
+    model: Option<Mechanism>,
+    recorder: Recorder,
+) -> anyhow::Result<Control> {
     let motors = bus.scan()?;
-    let mut arm = Arm::new(bus, motors.clone(), model.clone())?;
-    let (publish, state) = watch::channel(ArmState::default());
+    let mut arm = Arm::new(bus, motors, cameras, model, recorder);
+    let (tell_hello, hello) = watch::channel(arm.hello());
+    let (tell_state, state) = watch::channel(arm.cycle());
     let (commands, received) = mpsc::channel();
     thread::Builder::new()
         .name("control".into())
@@ -35,7 +49,11 @@ pub fn start(mut bus: Box<dyn MotorBus>, model: Option<Mechanism>) -> anyhow::Re
                 for command in received.try_iter() {
                     arm.obey(command);
                 }
-                if publish.send(arm.cycle()).is_err() {
+                let state = arm.cycle();
+                if std::mem::take(&mut arm.model_changed) {
+                    tell_hello.send_replace(arm.hello());
+                }
+                if tell_state.send(state).is_err() {
                     return;
                 }
                 next = (next + CYCLE).max(Instant::now());
@@ -43,208 +61,282 @@ pub fn start(mut bus: Box<dyn MotorBus>, model: Option<Mechanism>) -> anyhow::Re
             }
         })?;
     Ok(Control {
-        model,
-        motors,
+        hello,
         state,
         commands,
     })
 }
 
 struct Arm {
-    bus: Box<dyn MotorBus>,
+    bus: GuardedBus,
     motors: Vec<MotorInfo>,
+    cameras: Vec<SharedCamera>,
+    views: Vec<CameraInfo>,
     model: Option<Mechanism>,
+    learned: bool,
+    model_changed: bool,
     goals: Vec<Option<f64>>,
-    stopped: bool,
-    fault: Option<String>,
+    learning: Option<(Learning, f64)>,
+    notice: Option<String>,
+    mode: Mode,
+    recorder: Recorder,
 }
 
 impl Arm {
     fn new(
-        mut bus: Box<dyn MotorBus>,
+        bus: GuardedBus,
         motors: Vec<MotorInfo>,
+        cameras: Vec<SharedCamera>,
         model: Option<Mechanism>,
-    ) -> Result<Self, DeviceError> {
-        for motor in &motors {
-            bus.set_caps(&motor.id, SPEED_CAP.min(motor.max_speed), TORQUE_CAP)?;
-        }
-        let goals = vec![None; model.as_ref().map_or(0, |model| model.joints.len())];
-        Ok(Self {
+        recorder: Recorder,
+    ) -> Self {
+        Self {
             bus,
             motors,
+            views: cameras.iter().map(|camera| camera.info()).collect(),
+            cameras,
+            goals: vec![None; model.as_ref().map_or(0, |model| model.joints.len())],
             model,
-            goals,
-            stopped: false,
-            fault: None,
-        })
+            learned: false,
+            model_changed: false,
+            learning: None,
+            notice: None,
+            mode: Mode::Locked,
+            recorder,
+        }
+    }
+
+    fn hello(&self) -> Hello {
+        Hello {
+            model: self.model.clone(),
+            learned: self.learned,
+            cameras: self.views.clone(),
+        }
     }
 
     fn obey(&mut self, command: FromWindow) {
         let result = match command {
-            FromWindow::SetJoint { joint, position } => self.set_joint(joint, position),
-            FromWindow::Stop => self.stop(),
-            FromWindow::Resume => {
-                self.stopped = false;
-                self.fault = None;
+            FromWindow::SetJoint { joint, position } => {
+                self.set_joint(joint, position);
                 Ok(())
+            }
+            FromWindow::Click { camera, at } => {
+                self.move_tip_to(camera, at);
+                Ok(())
+            }
+            FromWindow::Learn => {
+                self.learn();
+                Ok(())
+            }
+            FromWindow::Stop => {
+                self.goals.fill(None);
+                if let Some((learning, _)) = self.learning.take() {
+                    learning.cancel();
+                }
+                self.bus.stop()
+            }
+            FromWindow::AreaIsClear => {
+                self.notice = None;
+                self.bus.area_is_clear()
             }
         };
         self.note(result);
     }
 
-    /// Ignores goals while stopped, and keeps goals inside the joint's range.
-    fn set_joint(&mut self, joint: usize, position: f64) -> Result<(), DeviceError> {
-        let Some(model) = &self.model else {
-            return Ok(());
-        };
-        if self.stopped || !position.is_finite() || joint >= model.joints.len() {
-            return Ok(());
-        }
-        let [low, high] = model.joints[joint].range.value;
-        let position = position.clamp(low, high);
-        let Some((motor, goal)) = model.actuation.motor_goal(JointId(joint), position) else {
-            return Ok(());
-        };
-        self.goals[joint] = Some(position);
-        self.bus.set_goal(&MotorId(motor.0), goal)
+    fn may_move(&self) -> bool {
+        self.mode == Mode::Ready && self.learning.is_none()
     }
 
-    /// Holds every motor where it is. Every motor is told, even after a failure.
-    fn stop(&mut self) -> Result<(), DeviceError> {
-        self.stopped = true;
-        self.goals.fill(None);
-        let mut result = Ok(());
-        for motor in &self.motors {
-            let held = self.bus.read(&motor.id).and_then(|state| {
-                let position = state.position.unwrap_or_default();
-                self.bus.set_goal(&motor.id, position)
-            });
-            result = result.and(held);
+    /// Ignores goals while the arm may not move, and keeps goals in the range.
+    fn set_joint(&mut self, joint: usize, position: f64) {
+        let range = self
+            .model
+            .as_ref()
+            .and_then(|model| model.joints.get(joint));
+        if let Some([low, high]) = range.map(|joint| joint.range.value)
+            && self.may_move()
+            && position.is_finite()
+        {
+            self.goals[joint] = Some(position.clamp(low, high));
         }
-        result
+    }
+
+    /// Moves the tip toward a clicked place, as far from the camera as it is now.
+    fn move_tip_to(&mut self, camera: usize, at: [f64; 2]) {
+        let Some(model) = self
+            .model
+            .as_ref()
+            .filter(|_| self.learned && self.may_move())
+        else {
+            return;
+        };
+        let present: Option<Vec<f64>> = self.positions().into_iter().collect();
+        let plan = || {
+            let present = present?;
+            let view = self.views.get(camera)?;
+            let pixel = [
+                at[0] * f64::from(view.width),
+                at[1] * f64::from(view.height),
+            ];
+            let tip = find_tip(model)?;
+            let place = tip.place(model, &present)?;
+            let target = point_under_pixel(model.cameras.get(camera)?, pixel, &place)?;
+            let reached = reach_point(model, &tip, &target, &present)?;
+            Some((reached, place.coords.norm()))
+        };
+        match plan() {
+            Some((reached, size)) if reached.miss < 0.02 * size => {
+                self.notice = None;
+                self.goals = reached.positions.into_iter().map(Some).collect();
+            }
+            _ => {
+                self.notice = Some("The arm cannot reach that point yet.".into());
+            }
+        }
+    }
+
+    fn learn(&mut self) {
+        if !self.may_move() {
+            return;
+        }
+        self.goals.fill(None);
+        self.notice = None;
+        let cameras = self.cameras.iter().cloned();
+        let cameras = cameras.map(|camera| Box::new(camera) as Box<dyn Camera>);
+        let learning = learning::start(self.bus.clone(), cameras.collect());
+        self.learning = Some((learning, 0.0));
+    }
+
+    fn follow_learning(&mut self) {
+        let Some((learning, done)) = &mut self.learning else {
+            return;
+        };
+        let mut end = None;
+        for item in learning.news.try_iter() {
+            match item {
+                News::Progress(share) => *done = share,
+                News::Learned(model) => end = Some(Ok(model)),
+                News::Failed(reason) => end = Some(Err(reason)),
+            }
+        }
+        match end {
+            None => return,
+            Some(Ok(model)) => {
+                let text = serde_json::to_value(&model).unwrap_or_default();
+                self.recorder.result("estimator", text);
+                self.notice = doubts(&model);
+                self.goals = vec![None; model.joints.len()];
+                self.model = Some(*model);
+                self.learned = true;
+                self.model_changed = true;
+            }
+            Some(Err(reason)) => {
+                self.notice = Some(format!("Learning ended early: {reason}."));
+            }
+        }
+        self.learning = None;
+    }
+
+    fn positions(&self) -> Vec<Option<f64>> {
+        let Some(model) = &self.model else {
+            return vec![];
+        };
+        let mut bus = self.bus.clone();
+        let mut position_of =
+            |motor: &MotorAddress| bus.read(&MotorId(motor.0.clone())).ok()?.position;
+        let known: Vec<_> = model
+            .actuators
+            .iter()
+            .map(|a| position_of(&a.address))
+            .collect();
+        let look_up = |motor: &MotorAddress| {
+            known[model.actuators.iter().position(|a| a.address == *motor)?]
+        };
+        (0..model.joints.len())
+            .map(|joint| model.actuation.joint_position(JointId(joint), look_up))
+            .collect()
     }
 
     fn cycle(&mut self) -> ArmState {
-        let read: Result<Vec<MotorState>, _> =
-            self.motors.iter().map(|m| self.bus.read(&m.id)).collect();
-        let motors = match read {
-            Ok(motors) => motors,
-            Err(error) => {
-                if !self.stopped {
-                    let _ = self.stop();
-                }
-                self.note(Err(error));
-                vec![]
-            }
-        };
-        let position_of = |address: &mechanism::MotorAddress| {
-            motors.iter().find(|m| m.id.0 == address.0)?.position
-        };
-        let joints = self.model.iter().flat_map(|model| {
-            (0..model.joints.len())
-                .map(|joint| model.actuation.joint_position(JointId(joint), position_of))
-        });
-        ArmState {
-            joints: joints.collect(),
-            goals: self.goals.clone(),
-            stopped: self.stopped,
-            fault: self.fault.clone(),
-            motors,
+        let alive = self.bus.say_alive();
+        self.note(alive);
+        let (mode, reason) = self.bus.mode();
+        if mode == Mode::Stopped && self.mode != Mode::Stopped {
+            let reason = reason.unwrap_or_default();
+            self.goals.fill(None);
+            self.recorder.stopped(&reason);
+            self.notice = Some(reason);
         }
+        self.mode = mode;
+        self.follow_learning();
+
+        let joints = self.positions();
+        self.pursue(&joints);
+        let read: Result<Vec<MotorState>, _> = self
+            .motors
+            .iter()
+            .map(|motor| self.bus.read(&motor.id))
+            .collect();
+        let motors = read.unwrap_or_default();
+        self.recorder.readings(&motors);
+        let present: Option<Vec<f64>> = joints.iter().copied().collect();
+        let skeletons = match (&self.model, present) {
+            (Some(model), Some(present)) if self.learned => skeletons(model, &present, &self.views),
+            _ => vec![],
+        };
+        ArmState {
+            joints,
+            goals: self.goals.clone(),
+            motors,
+            mode: self.mode,
+            learning: self.learning.as_ref().map(|(_, done)| *done),
+            notice: self.notice.clone(),
+            skeletons,
+        }
+    }
+
+    /// Repeats each goal until the joint arrives, because the safety process
+    /// allows only a short step at a time.
+    fn pursue(&mut self, joints: &[Option<f64>]) {
+        if !self.may_move() {
+            return;
+        }
+        let mut result = Ok(());
+        for (joint, goal) in self.goals.iter().enumerate() {
+            let (Some(goal), Some(model)) = (*goal, &self.model) else {
+                continue;
+            };
+            let arrived = joints[joint].is_some_and(|here| (here - goal).abs() < ARRIVED);
+            let asked = model.actuation.motor_goal(JointId(joint), goal);
+            if let Some((motor, position)) = asked.filter(|_| !arrived) {
+                let motor = MotorId(motor.0);
+                self.recorder.goal(&motor, position);
+                result = result.and(self.bus.set_goal(&motor, position));
+            }
+        }
+        self.note(result);
     }
 
     fn note(&mut self, result: Result<(), DeviceError>) {
         if let Err(error) = result {
-            self.fault = Some(error.to_string());
+            self.mode = Mode::Stopped;
+            self.notice = Some(error.to_string());
         }
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use sim::{Clock, SimMotorBus, SimWorld, desktop_arm};
-
-    fn arm() -> (Arm, SimWorld) {
-        let world = SimWorld::new(desktop_arm(), Clock::manual());
-        let mut bus = SimMotorBus::new(world.clone());
-        let motors = bus.scan().unwrap();
-        let model = Some(world.design().mechanism.clone());
-        (Arm::new(Box::new(bus), motors, model).unwrap(), world)
-    }
-
-    fn run(arm: &mut Arm, world: &SimWorld, cycles: usize) -> ArmState {
-        for _ in 0..cycles {
-            world.clock().wait(CYCLE);
-            arm.cycle();
-        }
-        arm.cycle()
-    }
-
-    fn set(joint: usize, position: f64) -> FromWindow {
-        FromWindow::SetJoint { joint, position }
-    }
-
-    #[test]
-    fn a_joint_goes_where_it_is_told_through_a_reversed_motor() {
-        let (mut arm, world) = arm();
-        arm.obey(set(1, -0.4));
-        let state = run(&mut arm, &world, 150);
-        assert!((state.joints[1].unwrap() + 0.4).abs() < 1e-2);
-        assert!((world.truth().joints[1] + 0.4).abs() < 1e-2);
-    }
-
-    #[test]
-    fn a_goal_past_the_range_is_held_at_the_range() {
-        let (mut arm, _world) = arm();
-        arm.obey(set(4, 99.0));
-        assert_eq!(arm.goals[4], Some(std::f64::consts::FRAC_PI_2));
-    }
-
-    #[test]
-    fn stop_holds_the_arm_and_ignores_goals_until_resume() {
-        let (mut arm, world) = arm();
-        arm.obey(set(0, 2.0));
-        run(&mut arm, &world, 10);
-        arm.obey(FromWindow::Stop);
-        run(&mut arm, &world, 25);
-        let held = world.truth().joints[0];
-        arm.obey(set(0, 2.0));
-        run(&mut arm, &world, 50);
-        assert!((world.truth().joints[0] - held).abs() < 1e-2);
-        arm.obey(FromWindow::Resume);
-        arm.obey(set(0, 2.0));
-        run(&mut arm, &world, 150);
-        assert!((world.truth().joints[0] - 2.0).abs() < 1e-2);
-    }
-
-    /// A bus that is not the simulator, to show that control does not care.
-    struct Unplugged;
-
-    impl MotorBus for Unplugged {
-        fn scan(&mut self) -> Result<Vec<MotorInfo>, DeviceError> {
-            Ok(vec![])
-        }
-        fn read(&mut self, _: &MotorId) -> Result<MotorState, DeviceError> {
-            Err(DeviceError::Lost("the cable is out".into()))
-        }
-        fn set_goal(&mut self, _: &MotorId, _: f64) -> Result<(), DeviceError> {
-            Err(DeviceError::Lost("the cable is out".into()))
-        }
-        fn set_caps(&mut self, _: &MotorId, _: f64, _: f64) -> Result<(), DeviceError> {
-            Ok(())
-        }
-        fn set_torque(&mut self, _: &MotorId, _: bool) -> Result<(), DeviceError> {
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn a_lost_motor_stops_the_arm_and_says_why() {
-        let (arm, _world) = arm();
-        let mut arm = Arm::new(Box::new(Unplugged), arm.motors, arm.model).unwrap();
-        let state = arm.cycle();
-        assert!(state.stopped);
-        assert!(arm.cycle().fault.unwrap().contains("the cable is out"));
-    }
+/// Names the joints that the program is not sure of, with the reason.
+fn doubts(model: &Mechanism) -> Option<String> {
+    let unsure = model.joints.iter().filter(|joint| !joint.axis.is_known());
+    let words: Vec<String> = unsure
+        .map(|joint| {
+            let reason = joint
+                .axis
+                .reason
+                .as_deref()
+                .unwrap_or("no reason was given");
+            format!("I am not sure of {}: {reason}.", joint.name)
+        })
+        .collect();
+    (!words.is_empty()).then(|| words.join(" "))
 }

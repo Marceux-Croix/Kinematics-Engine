@@ -1,6 +1,6 @@
 //! Turns a finished fit into a mechanism with uncertainties.
 
-use crate::{Fit, model::CAMERA_SIZE};
+use crate::{Fit, Observations, model::CAMERA_SIZE};
 use mechanism::{
     ActuationTerm, Actuator, CameraModel, Drive, Joint, JointId, JointKind, Learned, Link, LinkId,
     Mechanism, MotorAddress,
@@ -8,9 +8,10 @@ use mechanism::{
 use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
 
 /// The root frame has its origin on the first joint's axis and z along it. Joint
-/// positions equal motor movement since the reference pose. Lengths have no unit
-/// until the user gives one known length.
-pub fn to_mechanism(fit: &Fit, motors: &[MotorAddress]) -> Mechanism {
+/// positions equal motor movement since the reference pose, and each range covers
+/// only positions that the arm has already visited. Lengths have no unit until
+/// the user gives one known length.
+pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> Mechanism {
     let root = root_frame(fit);
     let to_root = root.inverse();
     let anchors: Vec<Point3<f64>> = (0..fit.screws.len()).map(|m| anchor(fit, m)).collect();
@@ -40,11 +41,20 @@ pub fn to_mechanism(fit: &Fit, motors: &[MotorAddress]) -> Mechanism {
             Some(reason) => Learned::unknown(axis, reason),
             None => Learned::estimated(axis, tilt.max(fit.disagreement[motor])),
         };
+        let points: Vec<_> = points.collect();
+        let next = (0..motors.len()).filter(|&m| fit.structure.parent[m] == Some(motor));
+        let ends: Vec<Point3<f64>> = next
+            .map(|m| frame_of(motor).inverse_transform_point(&anchors[m]))
+            .collect();
         mechanism.links.push(Link {
             name: format!("link {}", motor + 1),
-            points: points.collect(),
-            shape: vec![],
+            shape: rough_shape(&points, ends),
+            points,
         });
+        mechanism
+            .actuation
+            .joint_offsets
+            .insert(JointId(motor), -seen.motors[0][motor]);
         mechanism.joints.push(Joint {
             name: format!("joint {}", motor + 1),
             parent: LinkId(parent.map_or(0, |parent| parent + 1)),
@@ -52,7 +62,7 @@ pub fn to_mechanism(fit: &Fit, motors: &[MotorAddress]) -> Mechanism {
             kind: Learned::estimated(JointKind::Rotating, 0.0),
             origin: Learned::estimated(origin, shift),
             axis,
-            range: Learned::unknown([0.0, 0.0], "the limits are not measured yet"),
+            range: Learned::unknown(visited(seen, motor), "the limits are not measured yet"),
             drive: Drive::Active,
         });
         mechanism.actuators.push(Actuator {
@@ -76,6 +86,42 @@ pub fn to_mechanism(fit: &Fit, motors: &[MotorAddress]) -> Mechanism {
         })
         .collect();
     mechanism
+}
+
+/// Lowest and highest joint position in the pictures.
+fn visited(seen: &Observations, motor: usize) -> [f64; 2] {
+    (0..seen.motors.len())
+        .map(|pose| seen.moved(pose, motor))
+        .fold([0.0, 0.0], |[low, high], at| [low.min(at), high.max(at)])
+}
+
+/// Capsules from the joint to each next joint, or to the farthest point when no
+/// joint follows. The radius is the usual distance of the points.
+fn rough_shape(
+    points: &[Learned<Point3<f64>>],
+    mut ends: Vec<Point3<f64>>,
+) -> Vec<(Point3<f64>, Point3<f64>, f64)> {
+    let start = Point3::origin();
+    if points.is_empty() {
+        return vec![];
+    }
+    if ends.is_empty() {
+        let middle = points.iter().map(|p| p.value.coords).sum::<Vector3<f64>>();
+        let along = middle.normalize();
+        let reach = points.iter().map(|p| p.value.coords.dot(&along));
+        ends.push((along * reach.fold(0.0, f64::max)).into());
+    }
+    ends.into_iter()
+        .map(|end| {
+            let along = (end - start).try_normalize(1e-9).unwrap_or(Vector3::z());
+            let mut away: Vec<f64> = points
+                .iter()
+                .map(|p| (p.value.coords - along * p.value.coords.dot(&along)).norm())
+                .collect();
+            away.sort_by(f64::total_cmp);
+            (start, end, away[away.len() / 2])
+        })
+        .collect()
 }
 
 fn root_frame(fit: &Fit) -> Isometry3<f64> {

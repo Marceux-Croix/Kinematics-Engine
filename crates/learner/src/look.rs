@@ -13,6 +13,8 @@ pub enum LearnError {
     NoMotors,
     #[error("motor {0} did not come to rest")]
     NotStill(MotorId),
+    #[error("the arm was held for too long")]
+    Held,
 }
 
 pub struct Eyes<'a> {
@@ -30,28 +32,49 @@ const LONGEST_MOVE: usize = 500;
 /// Readings this close together for `STILL_CYCLES` in a row mean "still".
 const STILL: f64 = 2e-4;
 const STILL_CYCLES: usize = 8;
+/// Farther than this from its goal, a motor at rest is being held.
+const ARRIVED: f64 = 0.03;
+/// The arm may be held for two minutes, which is time for a person to look.
+const HELD_PAUSE: Duration = Duration::from_millis(500);
+const HELD_TRIES: usize = 170;
 
 impl Eyes<'_> {
+    /// Moves every motor and waits until the arm is still. When the arm was held
+    /// on the way, for example by a safety stop, this waits until it may move
+    /// again and then goes on.
     pub fn move_to(&mut self, goals: &[f64]) -> Result<(), LearnError> {
-        for (motor, goal) in self.motors.iter().zip(goals) {
-            self.bus.set_goal(motor, *goal)?;
+        for _ in 0..HELD_TRIES {
+            for (motor, goal) in self.motors.iter().zip(goals) {
+                self.bus.set_goal(motor, *goal)?;
+            }
+            let rest = self.wait_until_still()?;
+            if rest.iter().zip(goals).all(|(a, b)| (a - b).abs() < ARRIVED) {
+                return Ok(());
+            }
+            (self.wait)(HELD_PAUSE);
         }
+        Err(LearnError::Held)
+    }
+
+    fn wait_until_still(&mut self) -> Result<Vec<f64>, LearnError> {
         let mut before = self.positions()?;
         let mut calm = 0;
+        let mut restless = 0;
         for _ in 0..LONGEST_MOVE {
             (self.wait)(CYCLE);
             let now = self.positions()?;
-            let restless = before
+            let moved = before
                 .iter()
                 .zip(&now)
                 .position(|(a, b)| (a - b).abs() > STILL);
-            calm = if restless.is_some() { 0 } else { calm + 1 };
+            restless = moved.unwrap_or(restless);
+            calm = if moved.is_some() { 0 } else { calm + 1 };
             if calm == STILL_CYCLES {
-                return Ok(());
+                return Ok(now);
             }
             before = now;
         }
-        Err(LearnError::NotStill(self.motors[0].clone()))
+        Err(LearnError::NotStill(self.motors[restless].clone()))
     }
 
     pub fn positions(&mut self) -> Result<Vec<f64>, LearnError> {

@@ -57,8 +57,33 @@ header {
   opacity: 0.85;
 }
 
-#stop.resume {
-  background: var(--ink);
+#action {
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--motion);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.words {
+  margin-right: auto;
+}
+
+#notice {
+  margin: 0;
+  max-width: 70ch;
+  color: var(--quiet);
+}
+
+#notice:empty {
+  display: none;
+}
+
+.clickable canvas {
+  cursor: crosshair;
 }
 
 :focus-visible {

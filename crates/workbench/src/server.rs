@@ -73,12 +73,9 @@ async fn talk(socket: WebSocket, shared: Shared) {
     let (mut to_window, mut from_window) = socket.split();
     let (queue, mut queued) = mpsc::channel::<Message>(4);
 
-    let hello = ToWindow::Hello {
-        model: shared.control.model.clone(),
-        motors: shared.control.motors.clone(),
-        cameras: shared.pictures.cameras.clone(),
-    };
-    if to_window.send(text(&hello)).await.is_err() {
+    let mut hello = shared.control.hello.clone();
+    let first = ToWindow::Hello(hello.borrow_and_update().clone());
+    if to_window.send(text(&first)).await.is_err() {
         return;
     }
 
@@ -87,6 +84,13 @@ async fn talk(socket: WebSocket, shared: Shared) {
     let states = queue.clone();
     let send_states = async move {
         while state.changed().await.is_ok() {
+            // A new model goes first, so that no state arrives for an unknown one.
+            if hello.has_changed().unwrap_or(false) {
+                let model = ToWindow::Hello(hello.borrow_and_update().clone());
+                if states.send(text(&model)).await.is_err() {
+                    return;
+                }
+            }
             let message = text(&ToWindow::State(state.borrow_and_update().clone()));
             if states.send(message).await.is_err() {
                 return;

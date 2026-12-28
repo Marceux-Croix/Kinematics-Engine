@@ -1,0 +1,134 @@
+//! Finds joint positions that bring the tip to a point (damped least squares).
+
+use crate::Tip;
+use mechanism::{JointKind, Mechanism, link_poses};
+use nalgebra::{DMatrix, DVector, Point3, Vector3};
+
+#[derive(Clone, Debug)]
+pub struct Reached {
+    pub positions: Vec<f64>,
+    /// Distance that remains between the tip and the target.
+    pub miss: f64,
+}
+
+const STEPS: usize = 200;
+/// Largest change of one joint in one step.
+const LARGEST: f64 = 0.15;
+
+/// A miss below this fraction of the arm's reach counts as arrived.
+const ARRIVED: f64 = 1e-3;
+/// Other starts to try when the present pose leads nowhere.
+const OTHER_STARTS: usize = 12;
+
+/// Moves only joints that a motor drives, and keeps each inside its range. The
+/// present pose is tried first. The answer is the nearest that the search finds,
+/// so check `miss`.
+pub fn reach_point(
+    mechanism: &Mechanism,
+    tip: &Tip,
+    target: &Point3<f64>,
+    present: &[f64],
+) -> Option<Reached> {
+    let size = tip.place(mechanism, present)?.coords.norm();
+    let mut best = search(mechanism, tip, target, present)?;
+    for attempt in 1..=OTHER_STARTS {
+        if best.miss < ARRIVED * size {
+            break;
+        }
+        let start: Vec<f64> = mechanism
+            .joints
+            .iter()
+            .zip(1..)
+            .map(|(joint, number)| {
+                let [low, high] = joint.range.value;
+                low + (high - low) * spread(attempt, number)
+            })
+            .collect();
+        let found = search(mechanism, tip, target, &start)?;
+        if found.miss < best.miss {
+            best = found;
+        }
+    }
+    Some(best)
+}
+
+/// Values from 0 to 1 that cover the space evenly and are always the same.
+fn spread(attempt: usize, number: usize) -> f64 {
+    let golden = 0.618_033_988_75_f64;
+    (0.5 + attempt as f64 * golden.powi(number as i32)).fract()
+}
+
+fn search(
+    mechanism: &Mechanism,
+    tip: &Tip,
+    target: &Point3<f64>,
+    start: &[f64],
+) -> Option<Reached> {
+    let mut positions = start.to_vec();
+    let mut best: Option<Reached> = None;
+    let mut damping = 0.05;
+    for _ in 0..STEPS {
+        let place = tip.place(mechanism, &positions)?;
+        let error = target - place;
+        let miss = error.norm();
+        if best.as_ref().is_none_or(|best| miss < best.miss) {
+            best = Some(Reached {
+                positions: positions.clone(),
+                miss,
+            });
+            damping = (damping * 0.7_f64).max(1e-4);
+        } else {
+            damping = (damping * 3.0).min(1.0);
+        }
+        if miss < 1e-6 {
+            break;
+        }
+        let effect = tip_by_joint(mechanism, tip, &place, &positions)?;
+        let square = &effect * effect.transpose();
+        let scale = square.trace().max(1e-12);
+        let damped = square + DMatrix::identity(3, 3) * (damping * scale);
+        let pull = damped
+            .cholesky()?
+            .solve(&DVector::from_column_slice(error.as_slice()));
+        let change = effect.transpose() * pull;
+        let shrink = (LARGEST / change.amax().max(LARGEST)).min(1.0);
+        for (index, joint) in mechanism.joints.iter().enumerate() {
+            let [low, high] = joint.range.value;
+            positions[index] = (positions[index] + shrink * change[index]).clamp(low, high);
+        }
+    }
+    best
+}
+
+/// How the tip moves with each joint. Joints with no motor have no effect.
+fn tip_by_joint(
+    mechanism: &Mechanism,
+    tip: &Tip,
+    place: &Point3<f64>,
+    positions: &[f64],
+) -> Option<DMatrix<f64>> {
+    let poses = link_poses(mechanism, positions).ok()?;
+    let mut carriers = vec![false; mechanism.links.len()];
+    let mut link = tip.link;
+    carriers[link.0] = true;
+    while let Some(joint) = mechanism.joints.iter().find(|joint| joint.child == link) {
+        link = joint.parent;
+        carriers[link.0] = true;
+    }
+    let mut effect = DMatrix::zeros(3, mechanism.joints.len());
+    for (index, joint) in mechanism.joints.iter().enumerate() {
+        let driven = mechanism.actuation.terms.iter().any(|t| t.joint.0 == index);
+        if !carriers[joint.child.0] || !driven {
+            continue;
+        }
+        let frame = poses[joint.child.0];
+        let axis = frame * joint.axis.value.normalize();
+        let column: Vector3<f64> = match joint.kind.value {
+            JointKind::Rotating => axis.cross(&(place - Point3::from(frame.translation.vector))),
+            JointKind::Sliding => axis,
+            JointKind::Fixed => Vector3::zeros(),
+        };
+        effect.set_column(index, &column);
+    }
+    Some(effect)
+}

@@ -9,7 +9,11 @@
   </head>
   <body>
     <header>
-      <p id="status" role="status">Connecting</p>
+      <div class="words">
+        <p id="status" role="status">Connecting</p>
+        <p id="notice" role="alert"></p>
+      </div>
+      <button id="action" type="button" hidden></button>
       <button id="stop" type="button">Stop <kbd>space</kbd></button>
     </header>
     <main>

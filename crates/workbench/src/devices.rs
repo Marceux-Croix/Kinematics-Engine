@@ -1,58 +1,57 @@
-//! Turns start options into device backends. This is the only place that names a
-//! backend. To add a real one, add its name to a `match` here.
+//! Turns start options into devices. Motors are opened by the safety process and
+//! cameras here. To add a real camera, add its name to the `match` here.
 
 use anyhow::{Context, bail};
-use device::{Camera, MotorBus};
+use device::Camera;
 use mechanism::Mechanism;
 use nalgebra::Point3;
-use sim::{ArmDesign, Clock, SimCamera, SimMotorBus, SimWorld, desktop_arm, random_arm, webcam};
+use safety::GuardedBus;
+use sim::{SimCamera, SimWorld, WebcamFaults, design_by_name, webcam};
+use std::{net::UdpSocket, process::Command};
 
 pub struct Devices {
-    pub motors: Box<dyn MotorBus>,
+    pub motors: GuardedBus,
     pub cameras: Vec<Box<dyn Camera>>,
     /// A model to display before anything is learned. Only a simulator has one.
     pub known_model: Option<Mechanism>,
 }
 
 pub fn open(motors: &str, cameras: &[String]) -> anyhow::Result<Devices> {
-    let (backend, detail) = motors.split_once(':').unwrap_or((motors, ""));
-    let (motors, known_model, world): (Box<dyn MotorBus>, _, _) = match backend {
-        "sim" => {
-            let world = SimWorld::new(sim_design(detail)?, Clock::real());
-            let model = world.design().mechanism.clone();
-            (
-                Box::new(SimMotorBus::new(world.clone())),
-                Some(model),
-                Some(world),
-            )
+    let mut safety = Command::new(safety_program()?);
+    safety.args(["--motors", motors]);
+    let world = match motors.split_once(':').unwrap_or((motors, "")) {
+        ("sim", detail) => {
+            let viewer = UdpSocket::bind("127.0.0.1:0")?;
+            safety.args(["--sim-view", &viewer.local_addr()?.to_string()]);
+            Some(SimWorld::shown_on(design_by_name(detail)?, viewer)?)
         }
-        other => bail!("there is no motor backend named {other:?}; try \"sim:desktop\""),
+        _ => None,
     };
     let cameras = cameras
         .iter()
         .map(|name| open_camera(name, world.as_ref()))
         .collect::<anyhow::Result<_>>()?;
     Ok(Devices {
-        motors,
+        motors: GuardedBus::start(safety)?,
         cameras,
-        known_model,
+        known_model: world.map(|world| world.design().mechanism.clone()),
     })
 }
 
-fn sim_design(detail: &str) -> anyhow::Result<ArmDesign> {
-    let parts: Vec<&str> = detail.split(':').collect();
-    match parts[..] {
-        ["" | "desktop"] => Ok(desktop_arm()),
-        ["random", seed, joints] => {
-            let joints = joints.parse().context("the joint count is not a number")?;
-            if !(1..=12).contains(&joints) {
-                bail!("a random arm has 1 to 12 joints, not {joints}");
-            }
-            let seed = seed.parse().context("the seed is not a number")?;
-            Ok(random_arm(seed, joints))
-        }
-        _ => bail!("there is no simulated arm named {detail:?}"),
+/// The safety process lies in the same folder as this program.
+fn safety_program() -> anyhow::Result<std::path::PathBuf> {
+    let mut path = std::env::current_exe()?;
+    if path.parent().is_some_and(|folder| folder.ends_with("deps")) {
+        path.pop();
     }
+    path.set_file_name(format!("safety-process{}", std::env::consts::EXE_SUFFIX));
+    if !path.exists() {
+        bail!(
+            "{} is missing; run `cargo build --workspace`",
+            path.display()
+        );
+    }
+    Ok(path)
 }
 
 fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Box<dyn Camera>> {
@@ -60,14 +59,23 @@ fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Box<dyn C
     match backend {
         "sim" => {
             let world = world.context("a simulated camera needs simulated motors")?;
-            let eye = match detail {
-                "" | "front" => Point3::new(0.75, -0.45, 0.45),
-                "side" => Point3::new(-0.25, -0.85, 0.40),
+            let (place, poor) = match detail.strip_suffix("-poor") {
+                Some(place) => (place, true),
+                None => (detail, false),
+            };
+            let eye = match place {
+                "front" => Point3::new(0.62, -0.42, 0.45),
+                "side" => Point3::new(-0.20, -0.75, 0.38),
                 other => bail!("there is no simulated camera named {other:?}"),
             };
-            let size = [480, 270];
-            let model = webcam(detail, eye, Point3::new(0.0, 0.0, 0.2), 55.0, size);
-            Ok(Box::new(SimCamera::new(world.clone(), model, size)))
+            let size = [1280, 720];
+            let model = webcam(place, eye, Point3::new(0.0, 0.0, 0.24), 58.0, size);
+            let camera = SimCamera::new(world.clone(), model, size);
+            Ok(Box::new(if poor {
+                camera.with_faults(WebcamFaults::poor(place.len() as u64))
+            } else {
+                camera
+            }))
         }
         other => bail!("there is no camera backend named {other:?}; try \"sim:front\""),
     }
@@ -78,21 +86,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn motors_and_cameras_are_chosen_independently() {
-        let cameras =
-            |names: &[&str]| -> Vec<String> { names.iter().map(|name| name.to_string()).collect() };
-        let devices = open("sim:random:3:5", &cameras(&["sim:side"])).unwrap();
-        assert_eq!(devices.cameras.len(), 1);
-        assert_eq!(devices.known_model.unwrap().joints.len(), 5);
-        assert!(open("sim", &[]).unwrap().cameras.is_empty());
-    }
-
-    #[test]
-    fn an_unknown_backend_is_named_in_the_error() {
-        let error = open("quantum:1", &[]).err().unwrap().to_string();
-        assert!(error.contains("quantum"));
-        let camera = [String::from("telescope")];
-        let error = open("sim", &camera).err().unwrap().to_string();
-        assert!(error.contains("telescope"));
+    fn an_unknown_camera_is_named_in_the_error() {
+        for name in ["telescope", "sim:roof"] {
+            let world = SimWorld::new(design_by_name("desktop").unwrap(), sim::Clock::manual());
+            let error = open_camera(name, Some(&world)).err().unwrap().to_string();
+            assert!(error.contains(name.trim_start_matches("sim:")), "{error}");
+        }
     }
 }

@@ -147,7 +147,7 @@ fn axes_are_found_with_no_lens_data() {
         let names: Vec<_> = (0..5)
             .map(|i| mechanism::MotorAddress(i.to_string()))
             .collect();
-        let joints = to_mechanism(&fit, &names).joints;
+        let joints = to_mechanism(&fit, &case.seen, &names).joints;
         let expected = joints
             .iter()
             .filter_map(|j| Some(j.axis.deviation?.to_degrees()));
@@ -259,7 +259,7 @@ fn survey_of_unseen_arms() {
         let names: Vec<_> = (0..joints)
             .map(|i| mechanism::MotorAddress(i.to_string()))
             .collect();
-        let learned = to_mechanism(&fit, &names).joints;
+        let learned = to_mechanism(&fit, &case.seen, &names).joints;
         let solved: Vec<_> = (0..joints).filter(|&m| fit.solved[m]).collect();
         for (&motor, error) in solved.iter().zip(axis_errors(&case, &fit)) {
             let axis = &learned[motor].axis;

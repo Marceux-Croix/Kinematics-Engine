@@ -31,13 +31,15 @@ impl Default for Plan {
 }
 
 /// Moves the arm around its present pose and returns what the cameras saw.
-/// `tracker` makes one tracker for each camera.
+/// `tracker` makes one tracker for each camera. `progress` hears how much is done,
+/// from 0 to 1.
 pub fn watch_arm(
     bus: &mut dyn MotorBus,
     cameras: &mut [Box<dyn Camera>],
     wait: &mut dyn FnMut(Duration),
     plan: &Plan,
     tracker: &dyn Fn() -> Box<dyn Tracker>,
+    progress: &mut dyn FnMut(f64),
 ) -> Result<Observations, LearnError> {
     let found = bus.scan()?;
     let motors: Vec<MotorId> = found
@@ -79,7 +81,10 @@ pub fn watch_arm(
         }
     }
 
-    for target in targets(&start, plan) {
+    let targets = targets(&start, plan);
+    let count = targets.len();
+    for (index, target) in targets.into_iter().enumerate() {
+        progress(index as f64 / count as f64);
         let farthest = target.iter().zip(&start).map(|(a, b)| (a - b).abs());
         let steps = (farthest.fold(0.0, f64::max) / plan.step).ceil().max(1.0) as usize;
         trackers.iter_mut().for_each(|tracker| tracker.restart());

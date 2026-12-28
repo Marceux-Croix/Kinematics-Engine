@@ -46,6 +46,7 @@ fn learn(design: ArmDesign, cameras: usize, poor: Option<u64>) -> Outcome {
         &mut |time| clock.wait(time),
         &Plan::default(),
         &|| Box::<ClassicTracker>::default(),
+        &mut |_| {},
     )
     .unwrap();
     println!("{} points", seen.tracks.len());

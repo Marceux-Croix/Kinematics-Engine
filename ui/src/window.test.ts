@@ -2,7 +2,15 @@ import { PerspectiveCamera, Vector2, Vector3 } from "three";
 import { describe, expect, test } from "vitest";
 import { dragJoint } from "./drag";
 import { linkPoses } from "./kinematics";
-import { unpackPicture, type Joint, type Learned, type Mechanism, type Triple } from "./protocol";
+import {
+  unpackPicture,
+  type ArmState,
+  type Joint,
+  type Learned,
+  type Mechanism,
+  type Triple,
+} from "./protocol";
+import { describeState } from "./words";
 
 const known = <T>(value: T): Learned<T> => ({ value, deviation: 0, status: "verified" });
 
@@ -67,4 +75,37 @@ test("a picture message is unpacked", () => {
   const picture = unpackPicture(data);
   expect([picture.camera, picture.width, picture.height]).toEqual([1, 2, 1]);
   expect([...picture.rgb]).toEqual([10, 20, 30, 40, 50, 60]);
+});
+
+describe("words for the user", () => {
+  const ready: ArmState = {
+    type: "state",
+    joints: [0],
+    goals: [null],
+    mode: "ready",
+    learning: null,
+    notice: null,
+    skeletons: [],
+  };
+
+  test("a locked arm asks for the safety check and nothing else", () => {
+    const words = describeState({ ...ready, mode: "locked" }, false);
+    expect(words.action?.command).toEqual({ type: "area_is_clear" });
+    expect(words.notice).toContain("power switch");
+  });
+
+  test("a stop shows its reason", () => {
+    const words = describeState({ ...ready, mode: "stopped", notice: "Motor 3 is too hot." }, true);
+    expect(words.notice).toContain("Motor 3 is too hot.");
+  });
+
+  test("learning offers no second action", () => {
+    const words = describeState({ ...ready, learning: 0.42 }, false);
+    expect(words.status).toContain("42%");
+    expect(words.action).toBeNull();
+  });
+
+  test("movement is shown", () => {
+    expect(describeState({ ...ready, goals: [0.5] }, false).status).toBe("Moving");
+  });
 });

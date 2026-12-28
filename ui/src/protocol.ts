@@ -37,21 +37,31 @@ export interface CameraInfo {
 export interface Hello {
   type: "hello";
   model: Mechanism | null;
+  /** Whether the program learned the model by itself. */
+  learned: boolean;
   cameras: CameraInfo[];
 }
+
+export type Line = [[number, number], [number, number]];
 
 export interface ArmState {
   type: "state";
   joints: (number | null)[];
   goals: (number | null)[];
-  stopped: boolean;
-  fault: string | null;
+  mode: "locked" | "ready" | "stopped";
+  /** Share of the learning that is done, while the arm learns. */
+  learning: number | null;
+  notice: string | null;
+  /** For each camera, the learned links in fractions of the picture. */
+  skeletons: Line[][];
 }
 
 export type Command =
   | { type: "set_joint"; joint: number; position: number }
+  | { type: "click"; camera: number; at: [number, number] }
+  | { type: "learn" }
   | { type: "stop" }
-  | { type: "resume" };
+  | { type: "area_is_clear" };
 
 export interface Picture {
   camera: number;
