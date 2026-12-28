@@ -1197,6 +1197,7 @@ dependencies = [
  "device",
  "futures-util",
  "mechanism",
+ "nalgebra",
  "serde",
  "serde_json",
  "sim",

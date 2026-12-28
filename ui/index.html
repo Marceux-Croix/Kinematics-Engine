@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kinematics Engine workbench</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <p id="status" role="status">Connecting</p>
+      <button id="stop" type="button">Stop <kbd>space</kbd></button>
+    </header>
+    <main>
+      <section id="view" aria-label="Arm">
+        <p id="hint">Drag a part of the arm to turn its joint. Drag the background to look around.</p>
+      </section>
+      <aside>
+        <h2>Joints</h2>
+        <ol id="joints"></ol>
+        <h2>Cameras</h2>
+        <div id="pictures"></div>
+      </aside>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
