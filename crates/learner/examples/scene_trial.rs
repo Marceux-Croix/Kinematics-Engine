@@ -5,6 +5,9 @@
 //! and height are angles in degrees about the middle of the arm, the distance is in
 //! lengths of the arm, and the view angle of the lens is in degrees.
 //!
+//! When the variable `SECOND` holds an angle, a second webcam of the same kind looks from
+//! there, turned by that angle about the arm.
+//!
 //! When the variable `SEEN` names a folder, what the camera saw is kept there. A second
 //! run with the same words solves it again without making the pictures.
 
@@ -69,6 +72,13 @@ fn learn(
     let camera = SimCamera::new(world.clone(), model.clone(), SIZE);
     let mut cameras: Vec<Box<dyn Camera>> =
         vec![Box::new(camera.with_faults(WebcamFaults::poor(seed)))];
+    if let Ok(turned) = env::var("SECOND") {
+        let turned: f64 = turned.parse().expect("an angle in degrees");
+        let beside = [place[0] + turned, place[1], place[2]];
+        let model = webcam_around(&world, beside, view, SIZE);
+        let camera = SimCamera::new(world.clone(), model, SIZE);
+        cameras.push(Box::new(camera.with_faults(WebcamFaults::poor(seed + 100))));
+    }
     let plan = Plan::default();
     let clock = world.clock().clone();
     let start = truth_from_below(&world, plan.take_up);

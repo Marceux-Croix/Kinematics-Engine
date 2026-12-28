@@ -71,9 +71,44 @@ fn common_motion(start: [f32; 2], near: &[&Pair]) -> Option<Patch> {
     })
 }
 
+/// Neighbors that must keep their distance to a point.
+const SUPPORT: usize = 2;
+/// A distance may change by this share, when the surface turns, and by some pixels.
+const TURNED: f32 = 0.25;
+const LOOSE: f32 = 1.5;
+
+/// Whether each point still keeps its distance to some of its nearest neighbors. One
+/// that does not has slipped to something else. A point with few neighbors is believed.
+pub(crate) fn supported(followed: &[Pair]) -> Vec<bool> {
+    let distance = |a: &[f32; 2], b: &[f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+    let keeps = |(index, (then, now)): (usize, &Pair)| {
+        let others = followed.iter().enumerate();
+        let mut near: Vec<(f32, f32)> = others
+            .filter(|(other, _)| *other != index)
+            .map(|(_, (t, n))| (distance(then, t), distance(now, n)))
+            .filter(|(before, _)| *before < FARTHEST)
+            .collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        near.truncate(NEIGHBORS);
+        let agree = near
+            .iter()
+            .filter(|(before, after)| (after - before).abs() < TURNED * before + LOOSE);
+        near.len() < FEWEST || agree.count() >= SUPPORT
+    };
+    followed.iter().enumerate().map(keeps).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_point_that_leaves_its_neighbors_is_not_supported() {
+        let start = [[0.0, 9.0], [8.0, 1.0], [-7.0, 3.0], [2.0, -9.0], [9.0, 9.0]];
+        let mut followed: Vec<Pair> = start.map(|[x, y]| ([x, y], [x + 30.0, y])).to_vec();
+        followed.push(([1.0, 1.0], [12.0, 1.0]));
+        assert_eq!(supported(&followed), [true, true, true, true, true, false]);
+    }
 
     #[test]
     fn a_lost_point_is_placed_by_its_neighbors() {

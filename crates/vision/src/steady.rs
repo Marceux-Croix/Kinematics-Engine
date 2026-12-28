@@ -21,6 +21,8 @@ const POINTS: usize = 80;
 const SPACING: f32 = 25.0;
 /// With fewer points than this in the background, nothing can be said.
 const FEWEST: usize = 12;
+/// When fewer of them than this are found again, the camera looks elsewhere.
+const FEWEST_AGAIN: usize = 5;
 /// On a plain wall, the best corners are noise, and noise is never found again. The
 /// corners of a mark that differs from the wall by about 15 of 255 steps pass.
 const CLEAR: f32 = 2000.0;
@@ -65,7 +67,7 @@ impl Steady {
             .zip(&places)
             .filter_map(|(now, then)| now.map(|now| (now[0] - then[0]).hypot(now[1] - then[1])))
             .collect();
-        if shifts.len() < FEWEST.max(self.still.len() / 4) {
+        if shifts.len() < FEWEST_AGAIN.max(self.still.len() / 4) {
             return Some(f64::INFINITY);
         }
         shifts.sort_by(f64::total_cmp);
@@ -196,6 +198,35 @@ mod tests {
         let steady = Steady::new(wall_behind_bar(160, 200), |x, _| (150..500).contains(&x));
         let shift = steady.shift(&wall_behind_bar(290, 200)).unwrap();
         assert!(shift < 0.5, "{shift}");
+    }
+
+    /// A wall with a few marks, of which the first ones are hidden.
+    fn wall_with_marks(count: usize, hidden: usize) -> Gray {
+        let mut wall = Gray {
+            width: 640,
+            height: 480,
+            values: vec![180.0; 640 * 480],
+        };
+        for index in hidden * 81..count * 81 {
+            let (mark, spot) = (index / 81, index % 81);
+            let (x, y) = (
+                60 + 130 * (mark % 5) + spot % 9,
+                60 + 120 * (mark / 5) + spot / 9,
+            );
+            wall.values[y * 640 + x] = 90.0;
+        }
+        wall
+    }
+
+    #[test]
+    fn a_few_lost_marks_are_not_a_shift() {
+        let steady = Steady::new(wall_with_marks(13, 0), |_, _| false);
+        let marks = steady.still.len();
+        assert!(marks >= FEWEST);
+        let shift = steady.shift(&wall_with_marks(13, 6)).unwrap();
+        assert!(shift < 0.5, "{shift} with {marks} marks");
+        let elsewhere = steady.shift(&wall_with_marks(13, 13)).unwrap();
+        assert!(elsewhere > 100.0);
     }
 
     /// Only the edges of a dark arm change visibly when it moves a little.

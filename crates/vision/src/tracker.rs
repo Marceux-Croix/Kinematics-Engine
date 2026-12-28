@@ -4,7 +4,7 @@ use crate::{
     Gray,
     corners::find_corners,
     flow::{Patch, follow},
-    neighbors::guess,
+    neighbors::{guess, supported},
     search::shift,
 };
 
@@ -29,6 +29,8 @@ pub const VISIBLE_CHANGE: f32 = 14.0;
 /// A point is lost when following it back misses its start by this many pixels.
 const ROUND_TRIP: f32 = 0.7;
 const ALIKE: f32 = 0.80;
+/// A point that comes back without the help of neighbors must match this well.
+const CLEARLY_ALIKE: f32 = 0.93;
 
 #[derive(Default)]
 pub struct ClassicTracker {
@@ -41,6 +43,8 @@ struct Point {
     start: [f32; 2],
     /// The patch of the first picture, as it lies in the last picture.
     now: Option<Patch>,
+    /// Where it was last seen.
+    seen: Patch,
     /// How far it moved between the last two pictures.
     speed: [f32; 2],
 }
@@ -65,6 +69,7 @@ impl Tracker for ClassicTracker {
             .map(|start| Point {
                 start,
                 now: Some(Patch::at(start)),
+                seen: Patch::at(start),
                 speed: [0.0, 0.0],
             })
             .collect();
@@ -92,7 +97,12 @@ impl Tracker for ClassicTracker {
                 point.speed = [0, 1].map(|axis| now.place[axis] - before.place[axis]);
             }
         }
+        self.drop_slipped();
         self.find_lost(&new);
+        self.drop_slipped();
+        for point in &mut self.points {
+            point.seen = point.now.unwrap_or(point.seen);
+        }
         self.last = new;
         let places = self.points.iter();
         places.map(|point| Some(center(point.now?.place))).collect()
@@ -102,14 +112,26 @@ impl Tracker for ClassicTracker {
         self.last.clone_from(&self.first);
         for point in &mut self.points {
             point.now = Some(Patch::at(point.start));
+            point.seen = Patch::at(point.start);
             point.speed = [0.0, 0.0];
         }
     }
 }
 
 impl ClassicTracker {
-    /// Looks for lost points where their neighbors say that they are. Points that
-    /// are found this way help to find the next ones.
+    /// Lets go of points that no longer move with the points around them.
+    fn drop_slipped(&mut self) {
+        let followed = |point: &Point| Some((point.start, point.now?.place));
+        let pairs: Vec<_> = self.points.iter().filter_map(followed).collect();
+        let kept = supported(&pairs);
+        let points = self.points.iter_mut().filter(|point| point.now.is_some());
+        for (point, _) in points.zip(kept).filter(|(_, kept)| !kept) {
+            point.now = None;
+        }
+    }
+
+    /// Looks for lost points where their neighbors say that they are, or else where they
+    /// were last. Points that are found this way help to find the next ones.
     fn find_lost(&mut self, new: &[Gray]) {
         const ROUNDS: usize = 3;
         for _ in 0..ROUNDS {
@@ -120,8 +142,11 @@ impl ClassicTracker {
                 .collect();
             let mut found = 0;
             for point in self.points.iter_mut().filter(|point| point.now.is_none()) {
-                let near = guess(point.start, &followed);
-                point.now = near.and_then(|near| match_first(&self.first, new, point.start, near));
+                let (near, alike) = match guess(point.start, &followed) {
+                    Some(near) => (near, ALIKE),
+                    None => (point.seen, CLEARLY_ALIKE),
+                };
+                point.now = match_first(&self.first, new, point.start, near, alike);
                 found += usize::from(point.now.is_some());
                 point.speed = [0.0, 0.0];
             }
@@ -132,11 +157,17 @@ impl ClassicTracker {
     }
 }
 
-/// Matches a point with the first picture, near a guess.
-fn match_first(first: &[Gray], new: &[Gray], start: [f32; 2], guess: Patch) -> Option<Patch> {
+/// Matches a point with the first picture, near a guess, when it is at least so much alike.
+fn match_first(
+    first: &[Gray],
+    new: &[Gray],
+    start: [f32; 2],
+    guess: Patch,
+    least: f32,
+) -> Option<Patch> {
     let (patch, alike) = follow(&first[..1], &new[..1], start, guess)?;
     let drift = (patch.place[0] - guess.place[0]).hypot(patch.place[1] - guess.place[1]);
-    (alike > ALIKE && drift < 3.0).then_some(patch)
+    (alike > least && drift < 3.0).then_some(patch)
 }
 
 /// Follows a point from the last picture, checks it by going back, then matches
@@ -158,7 +189,7 @@ fn step(
         place: moved.place,
         shape: multiply(moved.shape, before.shape),
     };
-    match_first(first, new, start, guess)
+    match_first(first, new, start, guess, ALIKE)
 }
 
 fn multiply(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
