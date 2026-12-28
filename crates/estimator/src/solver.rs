@@ -15,6 +15,8 @@ pub(crate) struct Options {
     pub robust: f64,
     /// Prior strength on distortion, which few pictures can determine.
     pub lens_prior: f64,
+    /// Prior strength on gear ratios, toward one to one.
+    pub gear_prior: f64,
     pub free: Free,
 }
 
@@ -101,7 +103,23 @@ pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f
         .flat_map(|lens| lens.radial)
         .map(|k| options.lens_prior * k * k)
         .sum();
-    pixels + lenses
+    let gears: f64 = (0..fit.ratios.len())
+        .filter(|&motor| fit.geared[motor])
+        .map(|motor| options.gear_prior * fit.ratios[motor].ln().powi(2))
+        .sum();
+    pixels + lenses + gears
+}
+
+/// The cost for comparing two answers. A point on the arm that an answer leaves
+/// out costs as much as a point that it explains badly, so that no answer looks
+/// better by throwing evidence away.
+pub(crate) fn fair_cost(fit: &Fit, seen: &Observations, options: &Options) -> f64 {
+    let left_out = (0..seen.tracks.len())
+        .filter(|&track| fit.structure.link_of_track[track].is_some() && !fit.uses(track));
+    let sightings: usize = left_out
+        .map(|track| seen.tracks[track].pixels.iter().flatten().count())
+        .sum();
+    total_cost(fit, seen, options) + sightings as f64 * huber(3.0 * options.robust, options.robust)
 }
 
 fn huber(error: f64, limit: f64) -> f64 {
@@ -170,6 +188,15 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
             for index in 0..LENS_SIZE {
                 normal.shared[(start + index, start + index)] += HOLD;
             }
+        }
+    }
+    for motor in 0..fit.screws.len() {
+        let index = fit.screw_start(motor) + 4;
+        if fit.geared[motor] {
+            normal.shared[(index, index)] += options.gear_prior;
+            normal.gradient[index] += options.gear_prior * fit.ratios[motor].ln();
+        } else {
+            normal.shared[(index, index)] += HOLD;
         }
     }
     for motor in (0..fit.screws.len()).filter(|&motor| !fit.solved[motor]) {

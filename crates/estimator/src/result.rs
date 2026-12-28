@@ -8,7 +8,7 @@ use mechanism::{
 use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
 
 /// The root frame has its origin on the first joint's axis and z along it. Joint
-/// positions equal motor movement since the reference pose, and each range covers
+/// positions count from the reference pose, and each range covers
 /// only positions that the arm has already visited. Lengths have no unit until
 /// the user gives one known length.
 pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> Mechanism {
@@ -54,7 +54,7 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
         mechanism
             .actuation
             .joint_offsets
-            .insert(JointId(motor), -seen.motors[0][motor]);
+            .insert(JointId(motor), -fit.ratios[motor] * seen.motors[0][motor]);
         mechanism.joints.push(Joint {
             name: format!("joint {}", motor + 1),
             parent: LinkId(parent.map_or(0, |parent| parent + 1)),
@@ -62,7 +62,7 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
             kind: Learned::estimated(JointKind::Rotating, 0.0),
             origin: Learned::estimated(origin, shift),
             axis,
-            range: Learned::unknown(visited(seen, motor), "the limits are not measured yet"),
+            range: Learned::unknown(visited(fit, seen, motor), "the limits are not measured yet"),
             drive: Drive::Active,
         });
         mechanism.actuators.push(Actuator {
@@ -75,7 +75,7 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
         mechanism.actuation.terms.push(ActuationTerm {
             motor: address.clone(),
             joint: JointId(motor),
-            ratio: 1.0,
+            ratio: fit.ratios[motor],
         });
     }
     mechanism.cameras = (0..fit.lenses.len())
@@ -89,9 +89,9 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
 }
 
 /// Lowest and highest joint position in the pictures.
-fn visited(seen: &Observations, motor: usize) -> [f64; 2] {
+fn visited(fit: &Fit, seen: &Observations, motor: usize) -> [f64; 2] {
     (0..seen.motors.len())
-        .map(|pose| seen.moved(pose, motor))
+        .map(|pose| fit.ratios[motor] * seen.moved(pose, motor))
         .fold([0.0, 0.0], |[low, high], at| [low.min(at), high.max(at)])
 }
 

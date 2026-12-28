@@ -1,6 +1,6 @@
 //! Learns simulated arms from pictures alone, and compares with the truth.
 
-use device::Camera;
+use device::{Camera, MotorBus};
 use estimator::{Fit, Observations, find_structure, fit, to_mechanism};
 use learner::{Plan, watch_arm};
 use mechanism::CameraModel;
@@ -73,6 +73,31 @@ fn tip_error(
 }
 
 fn learn(design: ArmDesign, cameras: usize, poor: Option<u64>) -> Outcome {
+    learn_with(design, cameras, poor, &Plan::default())
+}
+
+/// The true pose at the start, with the play in the gears taken up as the
+/// learning routine does it. The arm goes back to its first goals.
+fn truth_from_below(world: &SimWorld, margin: f64) -> Truth {
+    let mut bus = SimMotorBus::new(world.clone());
+    let motors = bus.scan().unwrap();
+    let start: Vec<f64> = motors
+        .iter()
+        .map(|m| bus.read(&m.id).unwrap().position.unwrap())
+        .collect();
+    for offset in [-margin, 0.0] {
+        for (motor, position) in motors.iter().zip(&start) {
+            bus.set_goal(&motor.id, position + offset).unwrap();
+        }
+        for _ in 0..100 {
+            world.clock().wait(std::time::Duration::from_millis(20));
+            world.truth();
+        }
+    }
+    world.truth()
+}
+
+fn learn_with(design: ArmDesign, cameras: usize, poor: Option<u64>, plan: &Plan) -> Outcome {
     let world = SimWorld::new(design, Clock::manual());
     let target = Point3::new(0.0, 0.0, 0.24);
     let eyes = [
@@ -91,13 +116,13 @@ fn learn(design: ArmDesign, cameras: usize, poor: Option<u64>) -> Outcome {
             None => camera,
         }));
     }
-    let start = world.truth();
     let clock = world.clock().clone();
+    let start = truth_from_below(&world, plan.take_up);
     let seen = watch_arm(
         &mut SimMotorBus::new(world.clone()),
         &mut cameras,
         &mut |time| clock.wait(time),
-        &Plan::default(),
+        plan,
         &|| Box::<ClassicTracker>::default(),
         &mut |_| {},
     )
@@ -136,14 +161,21 @@ fn learn(design: ArmDesign, cameras: usize, poor: Option<u64>) -> Outcome {
         }
     }
     let focal = fit.lenses[0].focal / models[0].lens.value.focal;
+    let on_arm = fit.structure.link_of_track.iter().flatten().count();
+    let kept = fit.points.iter().flatten().count();
+    println!(
+        "  {kept} of {on_arm} points kept, ratios {:.3?}",
+        fit.ratios
+    );
     println!("  focal x{focal:.3}, {:.2} px", fit.pixel_error);
     outcome.tip_error = tip_error(&world, &models[0], &start, &fit, &seen);
     println!("  tip error {:.2}% of reach", 100.0 * outcome.tip_error);
     errors.sort_by(f64::total_cmp);
     outcome.known = errors.len();
     outcome.misled = errors.iter().filter(|error| **error > 5.0).count();
-    if let Some(middle) = errors.get(errors.len() / 2) {
-        outcome.middle = *middle;
+    if !errors.is_empty() {
+        let half = errors.len() / 2;
+        outcome.middle = (errors[half] + errors[(errors.len() - 1) / 2]) / 2.0;
     }
     outcome
 }
@@ -190,4 +222,48 @@ fn a_bare_arm_gives_no_false_certainty() {
     let Outcome { known, middle, .. } = outcome;
     println!("{known} of 6 joints known, middle {middle:.2} deg");
     assert_eq!(outcome.misled, 0);
+}
+
+/// Gears with 1.7 degrees of play. The test shows that arriving from one side is
+/// what makes them harmless.
+#[test]
+fn loose_gears_do_no_harm() {
+    let loose = || ArmDesign {
+        slack: 0.03,
+        ..desktop_arm()
+    };
+    let outcome = learn(loose(), 1, None);
+    assert!(outcome.middle < 0.5 && outcome.known >= 5);
+    assert!(outcome.tip_error < 0.02);
+}
+
+#[test]
+#[ignore = "shows what happens without the precaution"]
+fn loose_gears_without_the_precaution() {
+    let loose = ArmDesign {
+        slack: 0.03,
+        ..desktop_arm()
+    };
+    let plan = Plan {
+        take_up: 0.0,
+        ..Plan::default()
+    };
+    learn_with(loose, 1, None, &plan);
+}
+
+/// Random arms that nobody looked at while the program was written.
+#[test]
+#[ignore = "takes several minutes"]
+fn survey_of_random_arms_from_a_poor_webcam() {
+    let mut middles = vec![];
+    let (mut known, mut misled) = (0, 0);
+    for seed in 200..206 {
+        println!("arm {seed}");
+        let outcome = learn(random_arm(seed, 5), 1, Some(seed));
+        middles.push(outcome.middle);
+        known += outcome.known;
+        misled += outcome.misled;
+    }
+    println!("{known} of 30 joints known, {misled} wrong but certain, middles {middles:.2?}");
+    assert_eq!(misled, 0);
 }

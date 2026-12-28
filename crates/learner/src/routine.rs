@@ -13,6 +13,9 @@ pub struct Plan {
     /// Largest move between two looks. The tracker must bridge it.
     pub step: f64,
     pub mixed_moves: usize,
+    /// Each pose is reached from this far below, in radians. It must be more than
+    /// the play in the gears.
+    pub take_up: f64,
     /// Pictures averaged for each look.
     pub pictures: usize,
     pub seed: u64,
@@ -24,6 +27,7 @@ impl Default for Plan {
             reach: 0.45,
             step: 0.09,
             mixed_moves: 14,
+            take_up: 0.05,
             pictures: 4,
             seed: 1,
         }
@@ -68,9 +72,10 @@ pub fn watch_arm(
     };
 
     let start = eyes.positions()?;
+    eyes.move_from_below(&start, plan.take_up)?;
     let first = eyes.look()?;
-    let moving = show_movement(&mut eyes, &start, plan.step)?;
     seen.motors.push(eyes.positions()?);
+    let moving = show_movement(&mut eyes, &start, plan.step)?;
     for (camera, picture) in first.into_iter().enumerate() {
         let moved: Vec<Gray> = moving.iter().map(|views| views[camera].clone()).collect();
         for place in trackers[camera].start(picture, &moved) {
@@ -95,7 +100,7 @@ pub fn watch_arm(
                 .zip(&target)
                 .map(|(a, b)| a + (b - a) * part)
                 .collect();
-            eyes.move_to(&goal)?;
+            eyes.move_from_below(&goal, plan.take_up)?;
             seen.motors.push(eyes.positions()?);
             let mut places = vec![];
             for (tracker, picture) in trackers.iter_mut().zip(eyes.look()?) {

@@ -4,6 +4,17 @@ use crate::arm::{ArmDesign, Segment, chain};
 use nalgebra::{Isometry3, Translation3, UnitQuaternion, Vector3};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 
+/// A random arm whose motors turn their joints through gears, from half to twice
+/// as far as the motor turns.
+pub fn random_geared_arm(seed: u64, joints: usize) -> ArmDesign {
+    let mut design = random_arm(seed, joints);
+    let mut rng = StdRng::seed_from_u64(seed ^ 0x6EA2);
+    for term in &mut design.mechanism.actuation.terms {
+        term.ratio *= 2.0_f64.powf(rng.random_range(-1.0..1.0));
+    }
+    design
+}
+
 /// The same seed always gives the same arm. Neighboring axes are at least 25
 /// degrees apart about half the time and parallel the other half, as on real arms.
 pub fn random_arm(seed: u64, joints: usize) -> ArmDesign {

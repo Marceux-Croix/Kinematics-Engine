@@ -1,10 +1,7 @@
 //! The difference between seen and predicted pixels, and how it changes with
 //! each unknown.
 
-use crate::{
-    Fit, Observations,
-    model::{CAMERA_SIZE, SCREW_SIZE},
-};
+use crate::{Fit, Observations, model::CAMERA_SIZE};
 use nalgebra::{Isometry3, Matrix2x3, Point3, Vector2, Vector3};
 
 /// One seen pixel, linearized about the present fit.
@@ -30,7 +27,7 @@ impl Motions {
         let chains: Vec<_> = (0..motors).map(|m| fit.structure.chain(m)).collect();
         let joints: Vec<Vec<_>> = (0..seen.motors.len())
             .map(|pose| {
-                let turn = |m: usize| fit.screws[m].motion(seen.moved(pose, m));
+                let turn = |m: usize| fit.screws[m].motion(fit.ratios[m] * seen.moved(pose, m));
                 (0..motors).map(turn).collect()
             })
             .collect();
@@ -128,9 +125,15 @@ pub(crate) fn row(
             let shift = side - turn.rotation * side;
             let start = fit.screw_start(joint) + index;
             shared.push((start, to_pixel * (before.rotation * tilt)));
-            let start = start + SCREW_SIZE / 2;
+            let start = start + 2;
             shared.push((start, to_pixel * (before.rotation * shift)));
         }
+        let turned = fit.ratios[joint] * seen.moved(pose, joint);
+        let sweep = screw.direction.cross(&(far - screw.through)) * turned;
+        shared.push((
+            fit.screw_start(joint) + 4,
+            to_pixel * (before.rotation * sweep),
+        ));
     }
     Some(Row {
         track,

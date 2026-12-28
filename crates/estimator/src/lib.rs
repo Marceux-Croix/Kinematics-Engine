@@ -3,6 +3,7 @@
 
 mod agreement;
 mod align;
+mod gears;
 mod init;
 mod mirror;
 mod model;

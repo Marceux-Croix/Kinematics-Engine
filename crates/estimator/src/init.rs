@@ -10,10 +10,11 @@ use crate::{
     Fit, Observations, Screw, Structure, Track,
     agreement::disagreement,
     align::same_frame,
+    gears::{cost_with_gears, with_gears, without_gears},
     mirror::settle_mirrors,
     order::improve_order,
     residuals::{Motions, row},
-    solver::{Free, Options, covariance, solve, total_cost, track_cost},
+    solver::{Free, Options, covariance, fair_cost, solve, total_cost, track_cost},
     structure::responses_to,
 };
 use mechanism::Lens;
@@ -35,10 +36,44 @@ pub enum FitError {
 
 /// `noise` is the usual tracking error in pixels.
 pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit, FitError> {
-    let mut best = fit_camera(seen, structure, noise, 0)?;
+    let fine = options(noise, 60, 0.5, Free::Everything);
+    let direct = solve_all(seen, structure, noise, false);
+    let released = direct.as_ref().ok().map(|fit| with_gears(fit, seen, &fine));
+    let mut best = match (direct, released) {
+        (Ok(direct), Some(None)) => direct,
+        // Wrong ratios also spoil the start, so the search runs again with gears.
+        (direct, released) => {
+            let again = solve_all(seen, structure, noise, true).ok();
+            let pruned = again.as_ref().and_then(|fit| with_gears(fit, seen, &fine));
+            let plain = again.as_ref().map(|fit| without_gears(fit, seen, &fine));
+            let all = [direct.ok(), released.flatten(), again, pruned, plain];
+            all.into_iter()
+                .flatten()
+                .map(|fit| (cost_with_gears(&fit, seen, &fine, noise), fit))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .ok_or(FitError::NoAnswer)?
+                .1
+        }
+    };
+    best = settle_mirrors(best, seen, &fine);
+    best.disagreement = disagreement(&best, seen, &fine);
+    let depth = mean_depth(&best);
+    best.rescale(1.0 / depth);
+    best.covariance = Some(covariance(&best, seen, &fine));
+    Ok(best)
+}
+
+/// The whole search, with every joint driven directly or every joint geared.
+fn solve_all(
+    seen: &Observations,
+    structure: &Structure,
+    noise: f64,
+    geared: bool,
+) -> Result<Fit, FitError> {
+    let mut best = fit_camera(seen, structure, noise, 0, geared)?;
     for camera in 1..seen.picture_sizes.len() {
         // A camera that sees too little cannot help, but the others still can.
-        if let Ok(other) = fit_camera(seen, structure, noise, camera) {
+        if let Ok(other) = fit_camera(seen, structure, noise, camera, geared) {
             best = join(best, other, camera);
         }
     }
@@ -52,13 +87,7 @@ pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit
     }
     give_up_on_unseen_joints(&mut best);
     let fine = options(noise, 60, 0.5, Free::Everything);
-    best = solve(best, seen, &fine);
-    best = settle_mirrors(best, seen, &fine);
-    best.disagreement = disagreement(&best, seen, &fine);
-    let depth = mean_depth(&best);
-    best.rescale(1.0 / depth);
-    best.covariance = Some(covariance(&best, seen, &fine));
-    Ok(best)
+    Ok(solve(best, seen, &fine))
 }
 
 fn options(noise: f64, iterations: usize, looseness: f64, free: Free) -> Options {
@@ -66,6 +95,7 @@ fn options(noise: f64, iterations: usize, looseness: f64, free: Free) -> Options
         iterations,
         robust: 4.0 * looseness * noise,
         lens_prior: 30.0 * noise * noise * looseness,
+        gear_prior: 4.0 * noise * noise,
         free,
     }
 }
@@ -75,18 +105,19 @@ fn fit_camera(
     structure: &Structure,
     noise: f64,
     camera: usize,
+    geared: bool,
 ) -> Result<Fit, FitError> {
     let alone = only_camera(seen, camera);
     let final_check = options(noise, 25, 1.0, Free::Everything);
     let mut failure = FitError::NothingMoved;
     let mut best: Option<(f64, Fit)> = None;
     for guess in FOCAL_GUESSES {
-        match build_up(&alone, structure, noise, camera, guess) {
+        match build_up(&alone, structure, noise, camera, (guess, geared)) {
             Ok(mut start) => {
                 improve_order(&mut start, &alone, noise);
                 add_left_out_joints(&mut start, &alone, noise);
                 let fit = solve(start, &alone, &final_check);
-                let cost = total_cost(&fit, &alone, &final_check);
+                let cost = fair_cost(&fit, &alone, &final_check);
                 if best.as_ref().is_none_or(|(lowest, _)| cost < *lowest) {
                     best = Some((cost, fit));
                 }
@@ -148,7 +179,7 @@ fn build_up(
     structure: &Structure,
     noise: f64,
     camera: usize,
-    focal_guess: f64,
+    (focal_guess, geared): (f64, bool),
 ) -> Result<Fit, FitError> {
     let lenses = seen.picture_sizes.iter().map(|size| Lens {
         focal: focal_guess * size[0],
@@ -164,6 +195,8 @@ fn build_up(
         lenses: lenses.collect(),
         to_camera: vec![Isometry3::identity(); seen.picture_sizes.len()],
         screws: vec![nowhere; structure.parent.len()],
+        ratios: vec![1.0; structure.parent.len()],
+        geared: vec![geared; structure.parent.len()],
         solved: vec![true; structure.parent.len()],
         rivals: vec![None; structure.parent.len()],
         points: vec![None; seen.tracks.len()],

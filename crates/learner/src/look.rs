@@ -77,6 +77,16 @@ impl Eyes<'_> {
         Err(LearnError::NotStill(self.motors[restless].clone()))
     }
 
+    /// Arrives at a pose from below in every joint, so that loose gears always
+    /// rest on the same side.
+    pub fn move_from_below(&mut self, goals: &[f64], margin: f64) -> Result<(), LearnError> {
+        if margin > 0.0 {
+            let below: Vec<f64> = goals.iter().map(|goal| goal - margin).collect();
+            self.move_to(&below)?;
+        }
+        self.move_to(goals)
+    }
+
     pub fn positions(&mut self) -> Result<Vec<f64>, LearnError> {
         let read = |motor| -> Result<f64, LearnError> {
             let state = self.bus.read(motor)?;

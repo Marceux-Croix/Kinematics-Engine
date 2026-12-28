@@ -19,6 +19,6 @@ pub use by_name::{UnknownArm, design_by_name};
 pub use camera::{SimCamera, webcam};
 pub use clock::Clock;
 pub use faults::WebcamFaults;
-pub use random::random_arm;
+pub use random::{random_arm, random_geared_arm};
 pub use tracks::{SurfacePoint, see_points, surface_points};
 pub use world::{SimWorld, Truth};

@@ -33,5 +33,8 @@ opt-level = 3
 [profile.dev.package.sim]
 opt-level = 3
 
+[profile.dev.package.motion]
+opt-level = 3
+
 [profile.dev.package.vision]
 opt-level = 3

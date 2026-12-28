@@ -1,0 +1,224 @@
+//! Finds contact between the arm's own links, the table and marked boxes. Links
+//! are capsules: a line segment with a radius.
+
+use mechanism::{Mechanism, link_poses};
+use nalgebra::{Point3, Vector3};
+
+/// A box that the user marked, in the root frame, with sides along its axes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Block {
+    pub low: Point3<f64>,
+    pub high: Point3<f64>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Surroundings {
+    pub blocks: Vec<Block>,
+    /// Height of the table along the root z axis.
+    pub table: Option<f64>,
+}
+
+/// Checks poses of one mechanism.
+pub struct ContactChecker<'a> {
+    mechanism: &'a Mechanism,
+    surroundings: &'a Surroundings,
+    /// Free space to keep around every link.
+    clearance: f64,
+    /// Pairs of links that can touch. Neighbors always touch at their joint.
+    pairs: Vec<[usize; 2]>,
+    /// Links that may not touch the table. The base stands on it.
+    above_table: Vec<usize>,
+}
+
+struct Capsule {
+    link: usize,
+    start: Point3<f64>,
+    end: Point3<f64>,
+    radius: f64,
+}
+
+impl<'a> ContactChecker<'a> {
+    pub fn new(mechanism: &'a Mechanism, surroundings: &'a Surroundings, clearance: f64) -> Self {
+        let links = mechanism.links.len();
+        let neighbors = |a: usize, b: usize| {
+            mechanism.joints.iter().any(|joint| {
+                let ends = [joint.parent.0, joint.child.0];
+                ends == [a, b] || ends == [b, a]
+            })
+        };
+        // Links that overlap at the zero pose, such as short wrist parts, are
+        // built that way and are not a collision.
+        let rest = place(mechanism, &vec![0.0; mechanism.joints.len()]);
+        let built_in = |a: usize, b: usize| pairs_of(&rest, a, b).any(|(a, b)| gap(a, b) <= 0.0);
+        let pairs = (0..links)
+            .flat_map(|a| (a + 1..links).map(move |b| [a, b]))
+            .filter(|&[a, b]| !neighbors(a, b) && !built_in(a, b))
+            .collect();
+        let child = |link: usize| mechanism.joints.iter().any(|joint| joint.child.0 == link);
+        let carried_by_moving = |link: usize| {
+            mechanism
+                .joints
+                .iter()
+                .any(|joint| joint.child.0 == link && child(joint.parent.0))
+        };
+        Self {
+            mechanism,
+            surroundings,
+            clearance,
+            pairs,
+            above_table: (0..links).filter(|&link| carried_by_moving(link)).collect(),
+        }
+    }
+
+    /// The smallest free distance at a pose. Zero or less means contact.
+    pub fn free_distance(&self, positions: &[f64]) -> f64 {
+        let capsules = place(self.mechanism, positions);
+        let own = self
+            .pairs
+            .iter()
+            .flat_map(|&[a, b]| pairs_of(&capsules, a, b))
+            .map(|(a, b)| gap(a, b));
+        let moving = || capsules.iter().filter(|capsule| capsule.link > 0);
+        let blocks = moving().flat_map(|capsule| {
+            let blocks = self.surroundings.blocks.iter();
+            blocks.map(|block| block_gap(capsule, block))
+        });
+        let table = self.surroundings.table.into_iter().flat_map(|height| {
+            let above = moving().filter(|capsule| self.above_table.contains(&capsule.link));
+            above.map(move |c| c.start.z.min(c.end.z) - c.radius - height)
+        });
+        own.chain(blocks).chain(table).fold(f64::INFINITY, f64::min) - self.clearance
+    }
+
+    pub fn is_free(&self, positions: &[f64]) -> bool {
+        self.free_distance(positions) > 0.0
+    }
+
+    /// Whether the straight move between two poses is free, checked at steps of
+    /// at most `step` radians.
+    pub fn is_move_free(&self, from: &[f64], to: &[f64], step: f64) -> bool {
+        let farthest = from
+            .iter()
+            .zip(to)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f64::max);
+        let steps = (farthest / step).ceil().max(1.0) as usize;
+        (0..=steps).all(|index| {
+            let part = index as f64 / steps as f64;
+            let pose: Vec<f64> = from
+                .iter()
+                .zip(to)
+                .map(|(a, b)| a + (b - a) * part)
+                .collect();
+            self.is_free(&pose)
+        })
+    }
+}
+
+fn place(mechanism: &Mechanism, positions: &[f64]) -> Vec<Capsule> {
+    let Ok(poses) = link_poses(mechanism, positions) else {
+        return vec![];
+    };
+    let links = mechanism.links.iter().zip(poses).enumerate();
+    links
+        .flat_map(|(link, (body, pose))| {
+            body.shape.iter().map(move |(start, end, radius)| Capsule {
+                link,
+                start: pose * start,
+                end: pose * end,
+                radius: *radius,
+            })
+        })
+        .collect()
+}
+
+fn pairs_of(all: &[Capsule], a: usize, b: usize) -> impl Iterator<Item = (&Capsule, &Capsule)> {
+    let first = all.iter().filter(move |capsule| capsule.link == a);
+    first.flat_map(move |one| {
+        let second = all.iter().filter(move |capsule| capsule.link == b);
+        second.map(move |other| (one, other))
+    })
+}
+
+fn gap(a: &Capsule, b: &Capsule) -> f64 {
+    segment_distance(&a.start, &a.end, &b.start, &b.end) - a.radius - b.radius
+}
+
+/// Shortest distance between two line segments.
+fn segment_distance(a: &Point3<f64>, b: &Point3<f64>, c: &Point3<f64>, d: &Point3<f64>) -> f64 {
+    let (ab, cd, ca) = (b - a, d - c, a - c);
+    let (e, f) = (ab.norm_squared().max(1e-18), cd.norm_squared().max(1e-18));
+    let (g, h, i) = (ab.dot(&cd), ab.dot(&ca), cd.dot(&ca));
+    let denominator = e * f - g * g;
+    let mut s = if denominator > 1e-12 * e * f {
+        ((g * i - h * f) / denominator).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let t = ((g * s + i) / f).clamp(0.0, 1.0);
+    s = ((g * t - h) / e).clamp(0.0, 1.0);
+    ((a + ab * s) - (c + cd * t)).norm()
+}
+
+/// Distance from a point to a box is convex along a line, so a narrowing search
+/// finds the nearest place on the capsule's segment.
+fn block_gap(capsule: &Capsule, block: &Block) -> f64 {
+    let along = capsule.end - capsule.start;
+    let distance = |at: f64| {
+        let point = capsule.start + along * at;
+        Vector3::from_fn(|axis, _| {
+            (block.low[axis] - point[axis])
+                .max(point[axis] - block.high[axis])
+                .max(0.0)
+        })
+        .norm()
+    };
+    let (mut low, mut high) = (0.0, 1.0);
+    for _ in 0..40 {
+        let third = (high - low) / 3.0;
+        if distance(low + third) < distance(high - third) {
+            high -= third;
+        } else {
+            low += third;
+        }
+    }
+    distance(0.5 * (low + high))
+        .min(distance(0.0))
+        .min(distance(1.0))
+        - capsule.radius
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn capsule(start: [f64; 3], end: [f64; 3], radius: f64) -> Capsule {
+        Capsule {
+            link: 1,
+            start: start.into(),
+            end: end.into(),
+            radius,
+        }
+    }
+
+    #[test]
+    fn gaps_have_the_expected_size() {
+        let a = capsule([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.1);
+        let b = capsule([0.5, 1.0, -1.0], [0.5, 1.0, 1.0], 0.2);
+        assert!((gap(&a, &b) - 0.7).abs() < 1e-12);
+        let parallel = capsule([0.0, 0.5, 0.0], [1.0, 0.5, 0.0], 0.1);
+        assert!((gap(&a, &parallel) - 0.3).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_capsule_that_passes_over_a_box_is_measured_at_its_nearest_place() {
+        let block = Block {
+            low: [-0.1, -0.1, 0.0].into(),
+            high: [0.1, 0.1, 0.2].into(),
+        };
+        let over = capsule([-1.0, 0.0, 0.5], [1.0, 0.0, 0.5], 0.05);
+        assert!((block_gap(&over, &block) - 0.25).abs() < 1e-6);
+        let through = capsule([-1.0, 0.0, 0.1], [1.0, 0.0, 0.1], 0.05);
+        assert!(block_gap(&through, &block) < 0.0);
+    }
+}

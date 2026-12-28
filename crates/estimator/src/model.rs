@@ -10,7 +10,9 @@ use nalgebra::{DMatrix, Isometry3, Point3, Translation3, UnitQuaternion, Vector3
 pub(crate) const LENS_SIZE: usize = 3;
 const PLACE_SIZE: usize = 6;
 pub(crate) const CAMERA_SIZE: usize = LENS_SIZE + PLACE_SIZE;
-pub(crate) const SCREW_SIZE: usize = 4;
+/// Numbers per joint: two for the axis direction, two for its place and one for
+/// the gear ratio (as a logarithm).
+pub(crate) const SCREW_SIZE: usize = 5;
 
 #[derive(Clone, Debug)]
 pub struct Fit {
@@ -19,6 +21,11 @@ pub struct Fit {
     /// Takes a point from the first camera's frame to each camera's frame.
     pub to_camera: Vec<Isometry3<f64>>,
     pub screws: Vec<Screw>,
+    /// Joint movement for each unit of motor movement. Always positive; the axis
+    /// direction carries the sense of rotation.
+    pub ratios: Vec<f64>,
+    /// Whether each ratio is free. Otherwise the motor drives its joint directly.
+    pub geared: Vec<bool>,
     /// Whether each joint was seen well enough to solve. The screw of an unsolved
     /// joint means nothing.
     pub solved: Vec<bool>,
@@ -87,6 +94,7 @@ impl Fit {
         for (motor, screw) in next.screws.iter_mut().enumerate() {
             let start = self.screw_start(motor);
             *screw = screw.adjusted([0, 1, 2, 3].map(|i| shared[start + i]));
+            next.ratios[motor] *= shared[start + 4].clamp(-0.3, 0.3).exp();
         }
         for (point, change) in next.points.iter_mut().zip(points) {
             if let (Some(point), Some(change)) = (point, change) {

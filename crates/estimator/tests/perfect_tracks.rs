@@ -5,7 +5,7 @@ use estimator::{Fit, Observations, Track, find_structure, fit, to_mechanism};
 use mechanism::{CameraModel, link_poses};
 use nalgebra::{Point3, Vector3};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
-use sim::{ArmDesign, random_arm, see_points, surface_points, webcam};
+use sim::{ArmDesign, random_arm, random_geared_arm, see_points, surface_points, webcam};
 
 const SIZE: [f64; 2] = [1280.0, 720.0];
 
@@ -19,7 +19,11 @@ struct Case {
 
 /// One reference pose, six small moves of each joint alone, then mixed poses.
 fn watch(seed: u64, joints: usize, cameras: usize, noise: f64) -> Case {
-    let design = random_arm(seed, joints);
+    watch_design(random_arm(seed, joints), seed, cameras, noise)
+}
+
+fn watch_design(design: ArmDesign, seed: u64, cameras: usize, noise: f64) -> Case {
+    let joints = design.mechanism.joints.len();
     let mut rng = StdRng::seed_from_u64(seed ^ 0xABCD);
     let view = rng.random_range(45.0..75.0);
     let size = SIZE.map(|side| side as u32);
@@ -223,6 +227,37 @@ fn joint_order_is_right_for_hard_arms() {
             );
         }
     }
+}
+
+#[test]
+fn gear_ratios_are_learned() {
+    let (mut worst, mut known) = (0.0_f64, 0);
+    for seed in 0..6 {
+        let design = random_geared_arm(seed, 5);
+        let truth: Vec<f64> = design
+            .mechanism
+            .actuation
+            .terms
+            .iter()
+            .map(|t| t.ratio.abs())
+            .collect();
+        let case = watch_design(design, seed, 1, 0.3);
+        let fit = fit(&case.seen, &find_structure(&case.seen, 0.3), 0.3).unwrap();
+        for motor in (0..5).filter(|&motor| fit.doubt(motor).is_none()) {
+            let error = fit.ratios[motor] / truth[motor] - 1.0;
+            println!(
+                "arm {seed} joint {}: true ratio {:.3}, error {:.2}%",
+                motor + 1,
+                truth[motor],
+                100.0 * error
+            );
+            worst = worst.max(error.abs());
+            known += 1;
+        }
+        println!("  axes {:.2?}", axis_errors(&case, &fit));
+    }
+    assert!(known >= 25, "only {known} of 30 joints are known");
+    assert!(worst < 0.03, "worst ratio error {worst:.3}");
 }
 
 #[test]
