@@ -39,7 +39,7 @@ impl SharedCamera {
 
     /// A picture that is good enough to show. While the learning takes pictures,
     /// its newest one is used, so that the window does not slow it down.
-    fn to_show(&mut self) -> Result<Frame, DeviceError> {
+    fn newest_or_capture(&mut self) -> Result<Frame, DeviceError> {
         let newest = self.newest.lock().expect("no panic while locked").clone();
         match newest {
             Some((taken, frame)) if taken.elapsed() < FRESH => Ok(frame),
@@ -98,7 +98,7 @@ pub fn start(cameras: Vec<Box<dyn Camera>>) -> Pictures {
                 loop {
                     let start = Instant::now();
                     if watching.load(Ordering::SeqCst) > 0
-                        && let Ok(frame) = camera.to_show()
+                        && let Ok(frame) = camera.newest_or_capture()
                     {
                         publish.send_replace(pack(index as u16, &frame));
                     }

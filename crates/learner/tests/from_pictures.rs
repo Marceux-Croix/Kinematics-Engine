@@ -1,10 +1,12 @@
 //! Learns simulated arms from pictures alone, and compares with the truth.
 
 use device::Camera;
-use estimator::{find_structure, fit};
+use estimator::{Fit, Observations, find_structure, fit, to_mechanism};
 use learner::{Plan, watch_arm};
 use mechanism::CameraModel;
+use motion::find_tip;
 use nalgebra::{Point3, Vector3};
+use rand::{RngExt, SeedableRng, rngs::StdRng};
 use sim::*;
 use vision::ClassicTracker;
 
@@ -17,6 +19,57 @@ struct Outcome {
     known: usize,
     /// Joints that are wrong by more than 5 degrees but reported as certain.
     misled: usize,
+    /// Usual error of the predicted tip position, as a share of the arm's reach.
+    tip_error: f64,
+}
+
+/// Moves the arm to poses that the fit has not seen, and compares where the
+/// learned model puts its tip with where that spot on the arm really is.
+fn tip_error(
+    world: &SimWorld,
+    camera: &CameraModel,
+    start: &Truth,
+    fit: &Fit,
+    seen: &Observations,
+) -> f64 {
+    let design = &world.design().mechanism;
+    let names: Vec<_> = design.actuators.iter().map(|a| a.address.clone()).collect();
+    let learned = to_mechanism(fit, seen, &names);
+    let Some(tip) = find_tip(&learned) else {
+        return f64::INFINITY;
+    };
+    // One known length gives the size: the distance from the lens to joint 2.
+    let eye = camera.pose.value.translation.vector;
+    let frame = start.link_poses[2];
+    let axis = frame * design.joints[1].axis.value;
+    let true_distance = (frame.translation.vector - eye).cross(&axis).norm();
+    let screw = fit.screws[1];
+    let learned_distance = screw.through.coords.cross(&screw.direction).norm();
+    let size = true_distance / learned_distance;
+    let to_world = |point: Point3<f64>| -> Point3<f64> {
+        let in_camera = learned.cameras[0].pose.value.inverse() * point;
+        camera.pose.value * Point3::from(in_camera.coords * size)
+    };
+
+    let joints = learned.joints.len();
+    let spot = start.link_poses[joints].inverse()
+        * to_world(tip.place(&learned, &vec![0.0; joints]).unwrap());
+    let reach: f64 = design.links[1..].iter().map(|link| link.shape[0].1.z).sum();
+    let mut rng = StdRng::seed_from_u64(99);
+    let mut errors: Vec<f64> = (0..20)
+        .map(|_| {
+            let moves: Vec<f64> = (0..joints).map(|_| rng.random_range(-0.45..0.45)).collect();
+            let ratio = |joint: usize| design.actuation.terms[joint].ratio;
+            let truth: Vec<f64> = (0..joints)
+                .map(|j| start.joints[j] + ratio(j) * moves[j])
+                .collect();
+            let real = mechanism::link_poses(design, &truth).unwrap()[joints] * spot;
+            let predicted = to_world(tip.place(&learned, &moves).unwrap());
+            (predicted - real).norm() / reach
+        })
+        .collect();
+    errors.sort_by(f64::total_cmp);
+    errors[errors.len() / 2]
 }
 
 fn learn(design: ArmDesign, cameras: usize, poor: Option<u64>) -> Outcome {
@@ -54,6 +107,7 @@ fn learn(design: ArmDesign, cameras: usize, poor: Option<u64>) -> Outcome {
         middle: f64::INFINITY,
         known: 0,
         misled: 0,
+        tip_error: f64::INFINITY,
     };
     let fit = match fit(&seen, &find_structure(&seen, NOISE), NOISE) {
         Ok(fit) => fit,
@@ -83,6 +137,8 @@ fn learn(design: ArmDesign, cameras: usize, poor: Option<u64>) -> Outcome {
     }
     let focal = fit.lenses[0].focal / models[0].lens.value.focal;
     println!("  focal x{focal:.3}, {:.2} px", fit.pixel_error);
+    outcome.tip_error = tip_error(&world, &models[0], &start, &fit, &seen);
+    println!("  tip error {:.2}% of reach", 100.0 * outcome.tip_error);
     errors.sort_by(f64::total_cmp);
     outcome.known = errors.len();
     outcome.misled = errors.iter().filter(|error| **error > 5.0).count();
@@ -103,24 +159,28 @@ fn arm_with(surface: Surface) -> ArmDesign {
 fn learns_from_clean_pictures() {
     let outcome = learn(desktop_arm(), 1, None);
     assert!(outcome.middle < 1.5 && outcome.known == 6);
+    assert!(outcome.tip_error < 0.05);
 }
 
 #[test]
 fn learns_from_a_poor_webcam() {
     let outcome = learn(desktop_arm(), 1, Some(1));
     assert!(outcome.middle < 1.5 && outcome.known >= 5);
+    assert!(outcome.tip_error < 0.05);
 }
 
 #[test]
 fn learns_from_two_poor_webcams() {
     let outcome = learn(desktop_arm(), 2, Some(1));
     assert!(outcome.middle < 1.5 && outcome.known >= 5);
+    assert!(outcome.tip_error < 0.05);
 }
 
 #[test]
 fn learns_a_stickered_arm_from_a_poor_webcam() {
     let outcome = learn(arm_with(Surface::Stickered), 1, Some(1));
     assert!(outcome.middle < 1.5 && outcome.known >= 5);
+    assert!(outcome.tip_error < 0.05);
 }
 
 /// A bare arm may be too hard, but the program must not claim a wrong answer.

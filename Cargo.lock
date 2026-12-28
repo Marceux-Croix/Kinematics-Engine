@@ -523,6 +523,7 @@ dependencies = [
  "device",
  "estimator",
  "mechanism",
+ "motion",
  "nalgebra",
  "rand 0.10.5",
  "sim",
