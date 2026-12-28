@@ -2,7 +2,7 @@
 //! each unknown.
 
 use crate::{Fit, Observations, model::CAMERA_SIZE};
-use nalgebra::{Isometry3, Matrix2x3, Point3, Vector2, Vector3};
+use nalgebra::{Isometry3, Matrix2x3, Point2, Point3, Vector2, Vector3};
 
 /// One seen pixel, linearized about the present fit.
 pub(crate) struct Row {
@@ -63,12 +63,23 @@ pub(crate) fn error(
     track: usize,
     pose: usize,
 ) -> Option<Vector2<f64>> {
+    let pixel = seen.tracks[track].pixels[pose]?;
+    let predicted = predicted(fit, seen, motions, track, pose)?;
+    Some(Vector2::new(predicted.x - pixel[0], predicted.y - pixel[1]))
+}
+
+/// The pixel where the fit puts a point in a pose.
+pub(crate) fn predicted(
+    fit: &Fit,
+    seen: &Observations,
+    motions: &Motions,
+    track: usize,
+    pose: usize,
+) -> Option<Point2<f64>> {
     let (motor, point) = (fit.structure.link_of_track[track]?, fit.points[track]?);
     let camera = seen.tracks[track].camera;
-    let pixel = seen.tracks[track].pixels[pose]?;
     let in_camera = fit.to_camera[camera] * (motions.link(pose, motor) * point);
-    let predicted = fit.lenses[camera].project(&in_camera)?;
-    Some(Vector2::new(predicted.x - pixel[0], predicted.y - pixel[1]))
+    fit.lenses[camera].project(&in_camera)
 }
 
 pub(crate) fn row(
@@ -143,7 +154,7 @@ pub(crate) fn row(
     })
 }
 
-fn pixel_by_position(lens: &mechanism::Lens, point: &Point3<f64>) -> Matrix2x3<f64> {
+pub(crate) fn pixel_by_position(lens: &mechanism::Lens, point: &Point3<f64>) -> Matrix2x3<f64> {
     let (x, y, inverse) = (point.x / point.z, point.y / point.z, 1.0 / point.z);
     let squared = x * x + y * y;
     let [k1, k2] = lens.radial;

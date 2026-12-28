@@ -1,16 +1,24 @@
 //! The workbench: starts the safety process, opens the cameras and serves the
 //! window that shows, teaches and moves the arm.
 
+mod api;
+mod arm;
+mod bumps;
 mod control;
+mod desk;
 mod devices;
+mod knowledge;
 mod learning;
 mod overlay;
 mod pictures;
-mod protocol;
+mod planning;
 mod record;
 mod server;
 
+use arm::{Arm, Parts};
 use clap::Parser;
+use desk::Desk;
+use knowledge::Knowledge;
 use std::{net::SocketAddr, path::PathBuf};
 
 /// Shows the arm, learns it and moves it.
@@ -37,6 +45,10 @@ struct Options {
     /// Folder for the session records.
     #[arg(long, default_value = "sessions")]
     sessions: PathBuf,
+
+    /// Folder for the motion sequences.
+    #[arg(long, default_value = "sequences")]
+    sequences: PathBuf,
 }
 
 #[tokio::main]
@@ -45,12 +57,19 @@ async fn main() -> anyhow::Result<()> {
     let devices = devices::open(&options.motors, &options.camera)?;
     let pictures = pictures::start(devices.cameras);
     let recorder = record::Recorder::start(&options.sessions, &pictures.cameras, &devices.motors)?;
-    let control = control::start(
-        devices.motors,
-        pictures.shared.clone(),
-        devices.known_model,
+    let arm = Arm::new(Parts {
+        bus: devices.motors,
+        cameras: pictures.shared.clone(),
+        knowledge: Knowledge {
+            model: devices.known_model,
+            floor: devices.known_floor,
+            ..Knowledge::default()
+        },
         recorder,
-    )?;
+        desk: Desk::new(options.sequences),
+        hand: devices.hand,
+    })?;
+    let control = control::start(arm)?;
     let address = SocketAddr::from(([127, 0, 0, 1], options.port));
     println!("Open http://localhost:{} in a browser.", options.port);
     server::run(address, options.ui, control, pictures).await

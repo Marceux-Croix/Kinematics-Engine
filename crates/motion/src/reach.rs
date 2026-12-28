@@ -29,10 +29,22 @@ pub fn reach_point(
     target: &Point3<f64>,
     present: &[f64],
 ) -> Option<Reached> {
+    reach_point_where(mechanism, tip, target, present, |_| true)
+}
+
+/// Like `reach_point`, but prefers joint positions that `accept` allows.
+pub fn reach_point_where(
+    mechanism: &Mechanism,
+    tip: &Tip,
+    target: &Point3<f64>,
+    present: &[f64],
+    accept: impl Fn(&[f64]) -> bool,
+) -> Option<Reached> {
     let size = tip.place(mechanism, present)?.coords.norm();
     let mut best = search(mechanism, tip, target, present)?;
     for attempt in 1..=OTHER_STARTS {
-        if best.miss < ARRIVED * size {
+        let accepted = accept(&best.positions);
+        if best.miss < ARRIVED * size && accepted {
             break;
         }
         let start: Vec<f64> = mechanism
@@ -45,7 +57,9 @@ pub fn reach_point(
             })
             .collect();
         let found = search(mechanism, tip, target, &start)?;
-        if found.miss < best.miss {
+        let better = found.miss < best.miss || !accepted;
+        let arrives = found.miss < ARRIVED * size && accept(&found.positions);
+        if arrives || (accepted && better) {
             best = found;
         }
     }
@@ -98,6 +112,26 @@ fn search(
         }
     }
     best
+}
+
+/// Joint movement that shifts the tip by a small vector. It is damped, so that it
+/// stays small where the arm cannot follow, for example when it is stretched out.
+pub fn tip_step(
+    mechanism: &Mechanism,
+    tip: &Tip,
+    positions: &[f64],
+    shift: &Vector3<f64>,
+) -> Option<Vec<f64>> {
+    const DAMPING: f64 = 1e-3;
+    let place = tip.place(mechanism, positions)?;
+    let effect = tip_by_joint(mechanism, tip, &place, positions)?;
+    let square = &effect * effect.transpose();
+    let damping = DAMPING * square.trace().max(1e-12);
+    let damped = square + DMatrix::identity(3, 3) * damping;
+    let pull = damped
+        .cholesky()?
+        .solve(&DVector::from_column_slice(shift.as_slice()));
+    Some((effect.transpose() * pull).iter().copied().collect())
 }
 
 /// How the tip moves with each joint. Joints with no motor have no effect.

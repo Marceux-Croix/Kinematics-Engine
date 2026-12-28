@@ -1,15 +1,18 @@
 //! Turns a target into joint positions, for any mechanism in the graph.
 
 mod collision;
+mod curve;
 mod path;
 mod reach;
 mod target;
 mod timing;
 mod tip;
+mod tip_goal;
 
 pub use collision::{Block, ContactChecker, Surroundings};
 pub use path::{NoPath, find_path};
-pub use reach::{Reached, reach_point};
+pub use reach::{Reached, reach_point, reach_point_where, tip_step};
 pub use target::point_under_pixel;
 pub use timing::{Pace, Trajectory};
 pub use tip::{Tip, find_tip};
+pub use tip_goal::{NoReach, tip_goal};

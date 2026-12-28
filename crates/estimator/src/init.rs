@@ -9,7 +9,7 @@
 use crate::{
     Fit, Observations, Screw, Structure, Track,
     agreement::disagreement,
-    align::same_frame,
+    cameras::{fullest, join, put_back, with_first},
     gears::{cost_with_gears, with_gears, without_gears},
     mirror::settle_mirrors,
     order::improve_order,
@@ -36,7 +36,19 @@ pub enum FitError {
 
 /// `noise` is the usual tracking error in pixels.
 pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit, FitError> {
-    let fine = options(noise, 60, 0.5, Free::Everything);
+    let leader = fullest(seen);
+    if leader == 0 {
+        return fit_from_first(seen, structure, noise);
+    }
+    let led = fit_from_first(&with_first(seen, leader), structure, noise)?;
+    let mut fit = put_back(led, leader);
+    fit.covariance = Some(covariance(&fit, seen, &fine_options(noise)));
+    Ok(fit)
+}
+
+/// The answer in the frame of the first camera, starting from what it saw.
+fn fit_from_first(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit, FitError> {
+    let fine = fine_options(noise);
     let direct = solve_all(seen, structure, noise, false);
     let released = direct.as_ref().ok().map(|fit| with_gears(fit, seen, &fine));
     let mut best = match (direct, released) {
@@ -74,7 +86,7 @@ fn solve_all(
     for camera in 1..seen.picture_sizes.len() {
         // A camera that sees too little cannot help, but the others still can.
         if let Ok(other) = fit_camera(seen, structure, noise, camera, geared) {
-            best = join(best, other, camera);
+            best = join(best, other, seen, camera);
         }
     }
     place_missing_points(&mut best, seen);
@@ -86,8 +98,17 @@ fn solve_all(
         }
     }
     give_up_on_unseen_joints(&mut best);
-    let fine = options(noise, 60, 0.5, Free::Everything);
-    Ok(solve(best, seen, &fine))
+    Ok(solve(best, seen, &fine_options(noise)))
+}
+
+/// Settings for the last solution, when the answer is nearly right.
+pub(crate) fn fine_options(noise: f64) -> Options {
+    options(noise, 60, 0.5, Free::Everything)
+}
+
+/// Solves again with more data, starting from an earlier answer to part of it.
+pub fn refine(fit: &Fit, seen: &Observations, noise: f64) -> Fit {
+    solve(fit.clone(), seen, &fine_options(noise))
 }
 
 fn options(noise: f64, iterations: usize, looseness: f64, free: Free) -> Options {
@@ -434,23 +455,4 @@ fn mean_depth(fit: &Fit) -> f64 {
     let used = (0..fit.points.len()).filter(|&track| fit.uses(track));
     let depths: Vec<f64> = used.filter_map(|t| Some(fit.points[t]?.z)).collect();
     depths.iter().sum::<f64>() / depths.len() as f64
-}
-
-/// Moves the answer of another camera into the frame of the first.
-fn join(mut first: Fit, mut other: Fit, camera: usize) -> Fit {
-    let shared = |screws: &[Screw]| -> Vec<Screw> {
-        let both = first.solved.iter().zip(&other.solved);
-        let both = screws.iter().zip(both.map(|(a, b)| *a && *b));
-        both.filter(|(_, both)| *both)
-            .map(|(screw, _)| *screw)
-            .collect()
-    };
-    let (scale, place) = same_frame(&shared(&other.screws), &shared(&first.screws));
-    other.rescale(scale);
-    first.lenses[camera] = other.lenses[camera];
-    first.to_camera[camera] = place.inverse();
-    for (point, theirs) in first.points.iter_mut().zip(other.points) {
-        *point = point.or(theirs.map(|theirs| place * theirs));
-    }
-    first
 }

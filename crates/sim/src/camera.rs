@@ -4,6 +4,7 @@ use crate::{SimWorld, WebcamFaults, render::Renderer};
 use device::{Camera, CameraInfo, DeviceError, Frame};
 use mechanism::{CameraModel, Learned, Lens};
 use nalgebra::{Isometry3, Point3, Rotation3, Vector3};
+use std::sync::{Arc, Mutex};
 
 pub struct SimCamera {
     world: SimWorld,
@@ -11,6 +12,18 @@ pub struct SimCamera {
     renderer: Renderer,
     size: [u32; 2],
     faults: Option<WebcamFaults>,
+    bump: Bump,
+}
+
+/// Knocks a simulated camera out of its place.
+#[derive(Clone, Default)]
+pub struct Bump(Arc<Mutex<Option<Isometry3<f64>>>>);
+
+impl Bump {
+    /// Moves the camera, as seen from the camera itself, before its next picture.
+    pub fn by(&self, change: Isometry3<f64>) {
+        *self.0.lock().expect("no panic while locked") = Some(change);
+    }
 }
 
 /// A webcam at `eye` that looks at `target`, with a horizontal view angle.
@@ -47,6 +60,7 @@ impl SimCamera {
             renderer,
             size,
             faults: None,
+            bump: Bump::default(),
         }
     }
 
@@ -56,6 +70,11 @@ impl SimCamera {
             faults: Some(faults),
             ..self
         }
+    }
+
+    /// A handle that can knock this camera later.
+    pub fn bump(&self) -> Bump {
+        self.bump.clone()
     }
 
     /// The true lens and pose, for tests and displays only.
@@ -74,6 +93,11 @@ impl Camera for SimCamera {
     }
 
     fn capture(&mut self) -> Result<Frame, DeviceError> {
+        let bump = self.bump.0.lock().expect("no panic while locked").take();
+        if let Some(change) = bump {
+            self.model.pose.value *= change;
+            self.renderer = Renderer::new(&self.model, self.size);
+        }
         let poses = self.world.truth().link_poses;
         let mut frame = Frame {
             width: self.size[0],

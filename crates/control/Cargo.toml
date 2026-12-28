@@ -1,0 +1,17 @@
+[package]
+name = "control"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+mechanism = { workspace = true }
+motion = { workspace = true }
+nalgebra = "0.35.0"
+sequence = { workspace = true }
+
+[dev-dependencies]
+device = { workspace = true }
+safety = { workspace = true }
+sim = { workspace = true }

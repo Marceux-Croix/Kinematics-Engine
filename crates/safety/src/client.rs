@@ -104,6 +104,15 @@ impl GuardedBus {
         self.ask(&Request::Stop)
     }
 
+    /// Lets a person move the arm by hand. Call this only when a person asked.
+    pub fn guide(&self) -> Result<(), DeviceError> {
+        self.ask(&Request::Guide)
+    }
+
+    pub fn end_guide(&self) -> Result<(), DeviceError> {
+        self.ask(&Request::EndGuide)
+    }
+
     pub fn mode(&self) -> (Mode, Option<String>) {
         let latest = self.shared.latest();
         (latest.mode, latest.reason.clone())

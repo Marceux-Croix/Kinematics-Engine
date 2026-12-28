@@ -1,0 +1,16 @@
+[package]
+name = "protocol"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+device = { workspace = true }
+mechanism = { workspace = true }
+safety = { workspace = true }
+sequence = { workspace = true }
+serde = { version = "1.0.230", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1.0.157"

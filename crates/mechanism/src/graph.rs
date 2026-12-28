@@ -77,6 +77,14 @@ pub struct Actuator {
     pub speed_limit: Option<f64>,
 }
 
+/// The joint that opens and closes the gripper, with its two positions.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Gripper {
+    pub joint: JointId,
+    pub open: f64,
+    pub closed: f64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Mechanism {
     pub links: Vec<Link>,
@@ -87,6 +95,8 @@ pub struct Mechanism {
     pub cameras: Vec<CameraModel>,
     /// Millimeters in one length unit. Unknown until the user gives one length.
     pub millimeters_per_unit: Option<Learned<f64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gripper: Option<Gripper>,
 }
 
 #[derive(Debug, Error, PartialEq)]
@@ -150,6 +160,9 @@ impl Mechanism {
         let driven = self.actuation.terms.iter().map(|term| &term.joint);
         if let Some(joint) = offsets.chain(driven).find(|j| j.0 >= self.joints.len()) {
             return Err(GraphError::MissingJoint(joint.0));
+        }
+        if let Some(gripper) = self.gripper.filter(|g| g.joint.0 >= self.joints.len()) {
+            return Err(GraphError::MissingJoint(gripper.joint.0));
         }
         for term in &self.actuation.terms {
             if !self.actuators.iter().any(|a| a.address == term.motor) {

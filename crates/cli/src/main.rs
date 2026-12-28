@@ -1,0 +1,185 @@
+//! The command line for a running workbench. It sends the same commands as the
+//! window.
+
+mod connection;
+mod words;
+
+use anyhow::bail;
+use clap::{Parser, Subcommand};
+use connection::Connection;
+use protocol::Command;
+use std::path::PathBuf;
+
+/// Controls the arm of a running workbench.
+#[derive(Parser)]
+#[command(name = "arm")]
+struct Options {
+    /// Port of the workbench on this computer.
+    #[arg(long, default_value_t = 8740)]
+    port: u16,
+
+    #[command(subcommand)]
+    task: Task,
+}
+
+#[derive(Subcommand)]
+enum Task {
+    /// Shows what the arm does now.
+    Status,
+    /// Confirms that nobody is near the arm. Only a person may say this.
+    AreaIsClear,
+    /// Stops the arm at once.
+    Stop,
+    /// Learns the arm and its limits.
+    Learn,
+    /// Finds a camera again that was moved.
+    LookAgain,
+    /// Turns one joint. Joints are numbered from 1.
+    Joint {
+        joint: usize,
+        #[arg(allow_negative_numbers = true)]
+        degrees: f64,
+    },
+    /// Moves the tip to a place, in the units of the model.
+    #[command(allow_negative_numbers = true)]
+    Tip { x: f64, y: f64, z: f64 },
+    /// Opens or closes the gripper.
+    Gripper {
+        #[arg(value_parser = ["open", "close"])]
+        how: String,
+    },
+    /// Gives the arm its size: the distance between the axes of two joints.
+    Length {
+        first: usize,
+        second: usize,
+        millimeters: f64,
+    },
+    /// Works with motion sequences.
+    #[command(subcommand)]
+    Sequence(SequenceTask),
+    /// Writes the learned arm to a URDF file.
+    Export { file: PathBuf },
+    /// Sends any command as JSON, for example '{"type":"stop"}'.
+    Send { json: String },
+}
+
+#[derive(Subcommand)]
+enum SequenceTask {
+    /// Lists the saved sequences.
+    List,
+    /// Opens a saved sequence.
+    Open {
+        name: String,
+    },
+    /// Adds the present position as a step.
+    Add {
+        name: Option<String>,
+    },
+    Save,
+    /// Checks every step, and moves nothing.
+    Check,
+    /// Runs the open sequence.
+    Run {
+        /// Confirms that nobody is near the arm.
+        #[arg(long)]
+        area_is_clear: bool,
+    },
+    Pause,
+    Resume,
+}
+
+fn main() -> anyhow::Result<()> {
+    let options = Options::parse();
+    let workbench = Connection::to(options.port);
+    let index = |joint: usize| match joint.checked_sub(1) {
+        Some(index) => Ok(index),
+        None => bail!("joints are numbered from 1"),
+    };
+    let command = match options.task {
+        Task::Status => {
+            print!("{}", words::describe(&workbench.state()?));
+            return Ok(());
+        }
+        Task::Export { file } => {
+            std::fs::write(&file, workbench.urdf()?)?;
+            println!("Wrote {}.", file.display());
+            return Ok(());
+        }
+        Task::Sequence(SequenceTask::List) => {
+            for name in workbench.hello()?.saved {
+                println!("{name}");
+            }
+            return Ok(());
+        }
+        Task::AreaIsClear => Command::AreaIsClear,
+        Task::Stop => Command::Stop,
+        Task::Learn => Command::Learn,
+        Task::LookAgain => Command::LookAgain,
+        Task::Joint { joint, degrees } => Command::SetJoint {
+            joint: index(joint)?,
+            position: degrees.to_radians(),
+        },
+        Task::Tip { x, y, z } => Command::MoveTip { place: [x, y, z] },
+        Task::Gripper { how } => Command::Gripper {
+            open: how == "open",
+        },
+        Task::Length {
+            first,
+            second,
+            millimeters,
+        } => Command::SetLength {
+            joints: [index(first)?, index(second)?],
+            millimeters,
+        },
+        Task::Sequence(task) => sequence_command(task),
+        Task::Send { json } => serde_json::from_str(&json)?,
+    };
+    let waits = !matches!(command, Command::Stop | Command::Pause { .. });
+    let answer = workbench.ask(&command)?;
+    if !answer.ok {
+        bail!("{}", answer.reason.unwrap_or_default());
+    }
+    if waits {
+        let end = workbench.wait_until_rest(|state| {
+            if let Some(done) = state.learning {
+                eprint!("\rLearning: {:.0}%  ", 100.0 * done);
+            }
+        })?;
+        if let Some(notice) = end.notice {
+            println!("{notice}");
+        }
+    }
+    Ok(())
+}
+
+fn sequence_command(task: SequenceTask) -> Command {
+    match task {
+        SequenceTask::List => unreachable!("answered before"),
+        SequenceTask::Open { name } => Command::OpenSequence { name },
+        SequenceTask::Add { name } => Command::AddStep { name, tip: false },
+        SequenceTask::Save => Command::SaveSequence,
+        SequenceTask::Check => Command::CheckSequence,
+        SequenceTask::Run { area_is_clear } => Command::RunSequence { area_is_clear },
+        SequenceTask::Pause => Command::Pause { paused: true },
+        SequenceTask::Resume => Command::Pause { paused: false },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn the_options_are_consistent() {
+        Options::command().debug_assert();
+    }
+
+    #[test]
+    fn negative_numbers_are_values_and_not_options() {
+        let parsed = Options::try_parse_from(["arm", "joint", "2", "-30"]).unwrap();
+        assert!(matches!(parsed.task, Task::Joint { joint: 2, degrees } if degrees == -30.0));
+        let parsed = Options::try_parse_from(["arm", "tip", "0.1", "-0.2", "0.3"]).unwrap();
+        assert!(matches!(parsed.task, Task::Tip { y, .. } if y == -0.2));
+    }
+}

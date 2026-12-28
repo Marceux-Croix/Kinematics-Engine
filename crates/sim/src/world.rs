@@ -13,12 +13,20 @@ use std::{
 
 const STEP: f64 = 0.002;
 /// A longer pause than this, such as a sleeping laptop, is not simulated.
+const HOLD: Duration = Duration::from_millis(300);
+/// Push of a hand for each radian of distance, as a fraction of rated torque, and
+/// the most that it pushes.
+const HAND_STIFFNESS: f64 = 4.0;
+const HAND_STRENGTH: f64 = 0.5;
 const LONGEST_CATCH_UP: f64 = 0.5;
 
 struct State {
     servos: Vec<Servo>,
     joints: Vec<f64>,
     simulated_to: Duration,
+    /// Where a hand pulls each joint, and until when it does.
+    hands: Vec<Option<f64>>,
+    hands_until: Duration,
 }
 
 /// A handle to one simulated world. Clones share the same arm.
@@ -29,6 +37,8 @@ pub struct SimWorld {
     state: Arc<Mutex<State>>,
     /// Where the true pose comes from when the arm runs in another process.
     shown: Option<Arc<Mutex<UdpSocket>>>,
+    /// The other process, once it has shown itself.
+    shower: Arc<Mutex<Option<SocketAddr>>>,
 }
 
 /// What is really true in the simulator. The learning code must never use it.
@@ -42,7 +52,7 @@ impl SimWorld {
         let joints: Vec<f64> = (0..design.mechanism.joints.len())
             .map(|index| if index == 1 || index == 2 { 0.5 } else { 0.0 })
             .collect();
-        let servos = joints
+        let servos: Vec<Servo> = joints
             .iter()
             .enumerate()
             .map(|(index, position)| Servo::at(to_motor(&design, index, *position)))
@@ -52,11 +62,14 @@ impl SimWorld {
             design: Arc::new(design),
             clock,
             state: Arc::new(Mutex::new(State {
+                hands: vec![None; servos.len()],
+                hands_until: Duration::ZERO,
                 servos,
                 joints,
                 simulated_to,
             })),
             shown: None,
+            shower: Arc::default(),
         }
     }
 
@@ -65,6 +78,7 @@ impl SimWorld {
     pub fn show_to(&self, viewer: SocketAddr) -> io::Result<()> {
         let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
         socket.connect(viewer)?;
+        socket.set_nonblocking(true)?;
         let world = self.clone();
         thread::spawn(move || {
             loop {
@@ -75,6 +89,17 @@ impl SimWorld {
                     .collect();
                 // A viewer that is not there yet is no reason to stop.
                 let _ = socket.send(&packet);
+                let mut hands = [0; 8 * 64];
+                while let Ok(size) = socket.recv(&mut hands) {
+                    if size == packet.len() {
+                        let places = numbers(&hands[..size]);
+                        world.hold(
+                            &places
+                                .map(|p| (!p.is_nan()).then_some(p))
+                                .collect::<Vec<_>>(),
+                        );
+                    }
+                }
                 thread::sleep(Duration::from_millis(10));
             }
         });
@@ -97,9 +122,8 @@ impl SimWorld {
         let mut packet = [0; 8 * 64];
         while let Ok((size, sender)) = socket.recv_from(&mut packet) {
             if sender.ip().is_loopback() && size == 8 * state.joints.len() {
-                let values = packet[..size].chunks_exact(8);
-                let value = |bytes: &[u8]| f64::from_le_bytes(bytes.try_into().expect("8 bytes"));
-                state.joints = values.map(value).collect();
+                state.joints = numbers(&packet[..size]).collect();
+                *self.shower.lock().expect("no panic while locked") = Some(sender);
             }
         }
         state.joints.clone()
@@ -134,6 +158,27 @@ impl SimWorld {
         state.servos[joint.0].position = to_motor(&self.design, joint.0, position);
     }
 
+    /// Pulls joints toward places as a hand would, for a short time. Call it again
+    /// to keep pulling. The motors resist with the torque that they have.
+    pub fn hold(&self, places: &[Option<f64>]) {
+        if let Some(socket) = &self.shown {
+            let numbers = places.iter().map(|place| place.unwrap_or(f64::NAN));
+            let packet: Vec<u8> = numbers.flat_map(f64::to_le_bytes).collect();
+            if let Some(shower) = *self.shower.lock().expect("no panic while locked") {
+                let _ = socket
+                    .lock()
+                    .expect("viewer socket")
+                    .send_to(&packet, shower);
+            }
+            return;
+        }
+        let mut state = self.advance();
+        if places.len() == state.hands.len() {
+            state.hands = places.to_vec();
+            state.hands_until = self.clock.now() + HOLD;
+        }
+    }
+
     pub(crate) fn servo_index(&self, address: &str) -> Option<usize> {
         let address = MotorAddress(address.into());
         let actuators = &self.design.mechanism.actuators;
@@ -156,6 +201,15 @@ impl SimWorld {
             state.simulated_to += Duration::from_secs_f64(steps as f64 * STEP);
         }
         if steps > 0 {
+            let held = now < state.hands_until;
+            for index in 0..state.servos.len() {
+                let pull = state.hands[index].filter(|_| held).map(|place| {
+                    let ratio = self.design.mechanism.actuation.terms[index].ratio;
+                    let away = (place - state.joints[index]) * ratio.signum();
+                    (HAND_STIFFNESS * away).clamp(-HAND_STRENGTH, HAND_STRENGTH)
+                });
+                state.servos[index].push = pull.unwrap_or_default();
+            }
             let holding = holding_torques(&self.design, &state.joints);
             for _ in 0..steps {
                 step(&self.design, &mut state, &holding);
@@ -163,6 +217,11 @@ impl SimWorld {
         }
         state
     }
+}
+
+fn numbers(packet: &[u8]) -> impl Iterator<Item = f64> {
+    let value = |bytes: &[u8]| f64::from_le_bytes(bytes.try_into().expect("8 bytes"));
+    packet.chunks_exact(8).map(value)
 }
 
 fn step(design: &ArmDesign, state: &mut State, holding: &[f64]) {

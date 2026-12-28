@@ -23,7 +23,7 @@ const LEVELS: usize = 4;
 const POINTS: usize = 260;
 const SPACING: f32 = 7.0;
 /// Brightness change, in steps of 255, that counts as movement.
-const CHANGE: f32 = 14.0;
+pub const VISIBLE_CHANGE: f32 = 14.0;
 /// A point is lost when following it back misses its start by this many pixels.
 const ROUND_TRIP: f32 = 0.5;
 const ALIKE: f32 = 0.85;
@@ -46,7 +46,7 @@ impl Tracker for ClassicTracker {
         let changed: Vec<bool> = (0..first.values.len())
             .map(|index| {
                 let differs = |other: &Gray| (other.values[index] - first.values[index]).abs();
-                moving.iter().any(|other| differs(other) > CHANGE)
+                moving.iter().any(|other| differs(other) > VISIBLE_CHANGE)
             })
             .collect();
         let near_change = |x: usize, y: usize| {

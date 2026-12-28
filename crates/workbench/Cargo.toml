@@ -20,6 +20,10 @@ sim = { workspace = true }
 estimator = { workspace = true }
 learner = { workspace = true }
 motion = { workspace = true }
+control = { workspace = true }
+protocol = { workspace = true }
+sequence = { workspace = true }
+thiserror = "2.0.27"
 safety = { workspace = true }
 session-log = { workspace = true }
 vision = { workspace = true }

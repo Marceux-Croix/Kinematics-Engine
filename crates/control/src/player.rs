@@ -1,0 +1,114 @@
+//! Runs planned legs one after the other. It can pause and go on.
+
+use crate::grip::Grip;
+use sequence::{Leg, Move};
+use std::{collections::VecDeque, time::Duration};
+
+/// What runs now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Progress {
+    /// Number of the present step in its sequence.
+    pub step: usize,
+    pub paused: bool,
+}
+
+pub struct Player {
+    legs: VecDeque<Leg>,
+    /// Time since the present leg began, without pauses.
+    elapsed: Duration,
+    grip: Option<Grip>,
+    /// The gripper joint and its goal after it closed or opened. An object may keep
+    /// it from the position that the plan expects.
+    gripped: Option<(usize, f64)>,
+    paused: bool,
+    /// From 0, stopped, to 1, full speed. Pausing slows the arm down smoothly.
+    rate: f64,
+}
+
+/// A joint this close to its goal has arrived, in radians.
+const ARRIVED: f64 = 0.006;
+/// The clock of the motion waits while a joint is farther than this behind.
+const BEHIND: f64 = 0.25;
+/// Time to slow down for a pause, in seconds.
+const SLOW_DOWN: f64 = 0.4;
+
+impl Player {
+    pub fn new(legs: Vec<Leg>) -> Self {
+        Self {
+            legs: legs.into(),
+            elapsed: Duration::ZERO,
+            grip: None,
+            gripped: None,
+            paused: false,
+            rate: 1.0,
+        }
+    }
+
+    pub fn pause(&mut self, paused: bool) {
+        self.paused = paused;
+    }
+
+    pub fn progress(&self) -> Option<Progress> {
+        let leg = self.legs.front()?;
+        Some(Progress {
+            step: leg.step,
+            paused: self.paused,
+        })
+    }
+
+    /// Changes `goals` for the next cycle. Returns whether everything is done.
+    pub fn next(&mut self, goals: &mut [f64], present: &[f64], seconds: f64) -> bool {
+        let change = seconds / SLOW_DOWN;
+        self.rate = if self.paused {
+            (self.rate - change).max(0.0)
+        } else {
+            (self.rate + change).min(1.0)
+        };
+        let Some(leg) = self.legs.front() else {
+            return true;
+        };
+        let gripper = self.gripped.map(|(joint, _)| joint);
+        let behind = goals
+            .iter()
+            .zip(present)
+            .enumerate()
+            .filter(|(joint, _)| Some(*joint) != gripper)
+            .map(|(_, (goal, here))| (goal - here).abs())
+            .fold(0.0, f64::max);
+        let step = Duration::from_secs_f64(seconds * self.rate);
+        let done = match &leg.action {
+            Move::Follow(trajectory) => {
+                if behind < BEHIND {
+                    self.elapsed += step;
+                }
+                let next = trajectory.at(self.elapsed);
+                goals.copy_from_slice(&next);
+                if let Some((joint, goal)) = self.gripped {
+                    goals[joint] = goal;
+                }
+                self.elapsed >= trajectory.duration() && behind < ARRIVED
+            }
+            Move::Wait(time) => {
+                self.elapsed += step;
+                self.elapsed >= *time
+            }
+            Move::Grip { joint, position } => {
+                if self.rate > 0.0 {
+                    let grip = self.grip.get_or_insert_with(|| Grip::new(*position));
+                    let (goal, done) = grip.next(present[*joint]);
+                    goals[*joint] = goal;
+                    self.gripped = Some((*joint, goal));
+                    done
+                } else {
+                    false
+                }
+            }
+        };
+        if done {
+            self.legs.pop_front();
+            self.elapsed = Duration::ZERO;
+            self.grip = None;
+        }
+        self.legs.is_empty()
+    }
+}

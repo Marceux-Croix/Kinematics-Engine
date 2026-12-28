@@ -1,24 +1,28 @@
 //! The learning routine: small moves of one motor at a time, then mixed moves.
+//!
+//! When a camera is bumped, the pictures from before stay useful. The camera then
+//! counts as a new one from its new place, and the single moves are repeated for
+//! it.
 
-use crate::look::{Eyes, LearnError};
+use crate::{
+    explore::Explorer,
+    look::{Eyes, LearnError},
+};
 use device::{Camera, MotorBus, MotorId};
 use estimator::{Observations, Track};
-use rand::{RngExt, SeedableRng, rngs::StdRng};
-use std::time::Duration;
-use vision::{Gray, Tracker};
+use std::{collections::VecDeque, time::Duration};
+use vision::{Gray, Steady, Tracker};
 
 pub struct Plan {
     /// Farthest move of a motor from its start, in radians.
     pub reach: f64,
     /// Largest move between two looks. The tracker must bridge it.
     pub step: f64,
-    pub mixed_moves: usize,
     /// Each pose is reached from this far below, in radians. It must be more than
     /// the play in the gears.
     pub take_up: f64,
     /// Pictures averaged for each look.
     pub pictures: usize,
-    pub seed: u64,
 }
 
 impl Default for Plan {
@@ -26,27 +30,46 @@ impl Default for Plan {
         Self {
             reach: 0.45,
             step: 0.09,
-            mixed_moves: 14,
             take_up: 0.05,
             pictures: 4,
-            seed: 1,
         }
     }
 }
 
+/// Everything that the learning needs from outside.
+pub struct Tools<'a> {
+    pub bus: &'a mut dyn MotorBus,
+    pub cameras: &'a mut [Box<dyn Camera>],
+    pub wait: &'a mut dyn FnMut(Duration),
+    /// Makes one tracker for one camera.
+    pub tracker: &'a dyn Fn() -> Box<dyn Tracker>,
+    pub explorer: &'a mut dyn Explorer,
+    /// Hears how much is done, from 0 to 1.
+    pub progress: &'a mut dyn FnMut(f64),
+}
+
+/// What the cameras saw. Each place where a camera stood is one view, and counts
+/// as a camera in `seen`.
+pub struct Watched {
+    pub seen: Observations,
+    /// The present view of each camera, as an index of the cameras in `seen`.
+    pub views: Vec<usize>,
+    /// The first picture of each present view, at the reference pose.
+    pub steady: Vec<Steady>,
+}
+
+/// More background shift than this, in pixels, means that a camera was bumped.
+pub(crate) const BUMPED: f64 = 2.0;
+/// A camera that is bumped again and again cannot be used.
+const MOST_VIEWS: usize = 6;
+/// Mixed poses that the progress display expects.
+const USUAL_MIXES: usize = 10;
+
 /// Moves the arm around its present pose and returns what the cameras saw.
-/// `tracker` makes one tracker for each camera. `progress` hears how much is done,
-/// from 0 to 1.
-pub fn watch_arm(
-    bus: &mut dyn MotorBus,
-    cameras: &mut [Box<dyn Camera>],
-    wait: &mut dyn FnMut(Duration),
-    plan: &Plan,
-    tracker: &dyn Fn() -> Box<dyn Tracker>,
-    progress: &mut dyn FnMut(f64),
-) -> Result<Observations, LearnError> {
-    let found = bus.scan()?;
-    let motors: Vec<MotorId> = found
+pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
+    let motors: Vec<MotorId> = tools
+        .bus
+        .scan()?
         .into_iter()
         .filter(|motor| motor.reports_position)
         .map(|motor| motor.id)
@@ -54,98 +77,201 @@ pub fn watch_arm(
     if motors.is_empty() {
         return Err(LearnError::NoMotors);
     }
-    let picture_sizes = cameras.iter().map(|camera| {
-        let info = camera.info();
-        [f64::from(info.width), f64::from(info.height)]
-    });
-    let mut seen = Observations {
-        picture_sizes: picture_sizes.collect(),
-        ..Default::default()
-    };
-    let mut trackers: Vec<_> = cameras.iter().map(|_| tracker()).collect();
+    let count = motors.len();
     let mut eyes = Eyes {
-        bus,
-        cameras,
-        wait,
+        bus: tools.bus,
+        cameras: tools.cameras,
+        wait: tools.wait,
         motors,
         pictures: plan.pictures,
     };
-
     let start = eyes.positions()?;
-    eyes.move_from_below(&start, plan.take_up)?;
-    let first = eyes.look()?;
-    seen.motors.push(eyes.positions()?);
-    let moving = show_movement(&mut eyes, &start, plan.step)?;
-    for (camera, picture) in first.into_iter().enumerate() {
+    let mut watcher = Watcher {
+        seen: Observations::default(),
+        lanes: vec![],
+        make_tracker: tools.tracker,
+        eyes,
+        plan,
+        start,
+    };
+    watcher.begin()?;
+
+    let mut alone: VecDeque<(usize, f64)> = (0..count)
+        .flat_map(|motor| [(motor, -plan.reach), (motor, plan.reach)])
+        .collect();
+    let mut done = vec![];
+    let mut mixes = 0;
+    loop {
+        let expected = done.len() + alone.len() + USUAL_MIXES.max(mixes + 1);
+        (tools.progress)((done.len() + mixes) as f64 / expected as f64);
+        let single = alone.pop_front();
+        let target = match single {
+            Some((motor, turn)) => {
+                let mut target = watcher.start.clone();
+                target[motor] += turn;
+                target
+            }
+            None => match tools.explorer.next(&watcher.seen, plan.reach) {
+                Some(target) => target,
+                None => break,
+            },
+        };
+        if watcher.visit(&target)? {
+            // The new view has not seen any motor move alone yet.
+            alone.extend(done.drain(..));
+            alone.extend(single);
+        } else if single.is_some() {
+            done.extend(single);
+        } else {
+            mixes += 1;
+        }
+    }
+    let lanes = watcher.lanes.into_iter();
+    let (views, steady) = lanes.map(|lane| (lane.view, lane.steady)).unzip();
+    Ok(Watched {
+        seen: watcher.seen,
+        views,
+        steady,
+    })
+}
+
+struct Watcher<'a> {
+    seen: Observations,
+    /// One for each camera.
+    lanes: Vec<Lane>,
+    make_tracker: &'a dyn Fn() -> Box<dyn Tracker>,
+    eyes: Eyes<'a>,
+    plan: &'a Plan,
+    start: Vec<f64>,
+}
+
+struct Lane {
+    tracker: Box<dyn Tracker>,
+    view: usize,
+    steady: Steady,
+}
+
+impl Watcher<'_> {
+    fn begin(&mut self) -> Result<(), LearnError> {
+        self.eyes.move_from_below(&self.start, self.plan.take_up)?;
+        let first = self.eyes.look()?;
+        self.seen.motors.push(self.eyes.positions()?);
+        let moving = self.show_movement()?;
+        for (camera, picture) in first.into_iter().enumerate() {
+            let lane = self.open_view(camera, picture, &moving);
+            self.lanes.push(lane);
+        }
+        Ok(())
+    }
+
+    /// Moves each motor a little and back, and takes a picture each time.
+    fn show_movement(&mut self) -> Result<Vec<Vec<Gray>>, LearnError> {
+        let mut views = vec![];
+        for motor in 0..self.start.len() {
+            for direction in [-1.0, 1.0] {
+                let mut goal = self.start.clone();
+                goal[motor] += direction * self.plan.step;
+                self.eyes.move_to(&goal)?;
+                views.push(self.eyes.look()?);
+            }
+        }
+        self.eyes.move_to(&self.start)?;
+        Ok(views)
+    }
+
+    /// Picks the points to follow from where a camera stands now.
+    fn open_view(&mut self, camera: usize, first: Gray, moving: &[Vec<Gray>]) -> Lane {
+        let view = self.seen.picture_sizes.len();
+        let size = [first.width as f64, first.height as f64];
+        self.seen.picture_sizes.push(size);
         let moved: Vec<Gray> = moving.iter().map(|views| views[camera].clone()).collect();
-        for place in trackers[camera].start(picture, &moved) {
-            seen.tracks.push(Track {
-                camera,
-                pixels: vec![Some(place)],
+        let steady = Steady::new(first.clone(), |x, y| {
+            let index = y * first.width + x;
+            moved.iter().any(|other| {
+                (other.values[index] - first.values[index]).abs() > vision::VISIBLE_CHANGE
+            })
+        });
+        let mut tracker = (self.make_tracker)();
+        for place in tracker.start(first, &moved) {
+            let mut pixels = vec![None; self.seen.motors.len()];
+            // The arm is at the reference pose, so this is what that pose looks like.
+            pixels[0] = Some(place);
+            self.seen.tracks.push(Track {
+                camera: view,
+                pixels,
             });
         }
+        Lane {
+            tracker,
+            view,
+            steady,
+        }
     }
 
-    let targets = targets(&start, plan);
-    let count = targets.len();
-    for (index, target) in targets.into_iter().enumerate() {
-        progress(index as f64 / count as f64);
-        let farthest = target.iter().zip(&start).map(|(a, b)| (a - b).abs());
-        let steps = (farthest.fold(0.0, f64::max) / plan.step).ceil().max(1.0) as usize;
-        trackers.iter_mut().for_each(|tracker| tracker.restart());
+    /// Goes to a pose and back, and looks at each step on the way out. Returns
+    /// whether a camera was bumped meanwhile.
+    fn visit(&mut self, target: &[f64]) -> Result<bool, LearnError> {
+        let before = self.seen.motors.len();
+        let farthest = target.iter().zip(&self.start).map(|(a, b)| (a - b).abs());
+        let steps = (farthest.fold(0.0, f64::max) / self.plan.step)
+            .ceil()
+            .max(1.0) as usize;
+        self.lanes
+            .iter_mut()
+            .for_each(|lane| lane.tracker.restart());
         for step in 1..=steps {
             let part = step as f64 / steps as f64;
-            let goal: Vec<f64> = start
-                .iter()
-                .zip(&target)
-                .map(|(a, b)| a + (b - a) * part)
-                .collect();
-            eyes.move_from_below(&goal, plan.take_up)?;
-            seen.motors.push(eyes.positions()?);
-            let mut places = vec![];
-            for (tracker, picture) in trackers.iter_mut().zip(eyes.look()?) {
-                places.extend(tracker.next(picture));
+            let pairs = self.start.iter().zip(target);
+            let goal: Vec<f64> = pairs.map(|(a, b)| a + (b - a) * part).collect();
+            self.eyes.move_from_below(&goal, self.plan.take_up)?;
+            self.seen.motors.push(self.eyes.positions()?);
+            let pictures = self.eyes.look()?;
+            for track in &mut self.seen.tracks {
+                track.pixels.push(None);
             }
-            for (track, place) in seen.tracks.iter_mut().zip(places) {
-                track.pixels.push(place);
+            for (lane, picture) in self.lanes.iter_mut().zip(pictures) {
+                let places = lane.tracker.next(picture);
+                let own = self.seen.tracks.iter_mut();
+                let own = own.filter(|track| track.camera == lane.view);
+                for (track, place) in own.zip(places) {
+                    *track.pixels.last_mut().expect("just added") = place;
+                }
             }
         }
-        eyes.move_to(&start)?;
+        self.eyes.move_to(&self.start)?;
+        self.look_for_bumps(before)
     }
-    Ok(seen)
-}
 
-/// Moves each motor a little and back, and takes a picture each time.
-fn show_movement(eyes: &mut Eyes, start: &[f64], step: f64) -> Result<Vec<Vec<Gray>>, LearnError> {
-    let mut views = vec![];
-    for motor in 0..start.len() {
-        for direction in [-1.0, 1.0] {
-            let mut goal = start.to_vec();
-            goal[motor] += direction * step;
-            eyes.move_to(&goal)?;
-            views.push(eyes.look()?);
+    /// Opens a new view for each camera that no longer stands where it did, and
+    /// drops what it saw since pose `from`.
+    fn look_for_bumps(&mut self, from: usize) -> Result<bool, LearnError> {
+        let pictures = self.eyes.look()?;
+        let shifts = self.lanes.iter().zip(&pictures);
+        let bumped: Vec<usize> = shifts
+            .map(|(lane, picture)| lane.steady.shift(picture))
+            .enumerate()
+            .filter(|(_, shift)| shift.is_some_and(|shift| shift > BUMPED))
+            .map(|(camera, _)| camera)
+            .collect();
+        if bumped.is_empty() {
+            return Ok(false);
         }
+        if self.seen.picture_sizes.len() + bumped.len() > MOST_VIEWS + self.lanes.len() {
+            return Err(LearnError::CameraKeepsMoving);
+        }
+        self.eyes.move_from_below(&self.start, self.plan.take_up)?;
+        let first = self.eyes.look()?;
+        let moving = self.show_movement()?;
+        for camera in bumped {
+            let old = self.lanes[camera].view;
+            for track in &mut self.seen.tracks {
+                if track.camera == old {
+                    track.pixels[from..].fill(None);
+                }
+            }
+            let picture = first[camera].clone();
+            self.lanes[camera] = self.open_view(camera, picture, &moving);
+        }
+        Ok(true)
     }
-    eyes.move_to(start)?;
-    Ok(views)
-}
-
-/// Each motor alone in both directions, then random mixes.
-fn targets(start: &[f64], plan: &Plan) -> Vec<Vec<f64>> {
-    let mut rng = StdRng::seed_from_u64(plan.seed);
-    let alone = (0..start.len()).flat_map(|motor| {
-        [-plan.reach, plan.reach].map(|turn| {
-            let mut target = start.to_vec();
-            target[motor] += turn;
-            target
-        })
-    });
-    let mut targets: Vec<Vec<f64>> = alone.collect();
-    for _ in 0..plan.mixed_moves {
-        let mix = start
-            .iter()
-            .map(|q| q + rng.random_range(-plan.reach..plan.reach));
-        targets.push(mix.collect());
-    }
-    targets
 }

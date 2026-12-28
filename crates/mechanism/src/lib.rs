@@ -7,13 +7,17 @@ mod format;
 mod graph;
 mod kinematics;
 mod learned;
+mod scale;
+mod urdf;
 
 pub use actuation::{ActuationMap, ActuationTerm};
 pub use camera::{CameraModel, Lens};
 pub use format::{FORMAT_VERSION, FormatError, from_json, to_json};
 pub use graph::{
-    Actuator, Drive, GraphError, Joint, JointId, JointKind, Link, LinkId, LoopClosure, Mechanism,
-    MotorAddress,
+    Actuator, Drive, GraphError, Gripper, Joint, JointId, JointKind, Link, LinkId, LoopClosure,
+    Mechanism, MotorAddress,
 };
 pub use kinematics::{joint_motion, link_poses, loop_errors};
 pub use learned::{Learned, Status};
+pub use scale::ScaleError;
+pub use urdf::{UrdfError, to_urdf};

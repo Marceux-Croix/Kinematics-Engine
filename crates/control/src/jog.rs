@@ -1,0 +1,97 @@
+//! Moves while a control on the screen is held: one joint, or the tip in a
+//! straight line.
+
+use mechanism::Mechanism;
+use motion::{find_tip, tip_step};
+use nalgebra::Vector3;
+use std::time::Duration;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Jog {
+    /// Turns one joint. `speed` is from -1 to 1.
+    Joint { joint: usize, speed: f64 },
+    /// Moves the tip along a direction in the root frame. Its length is the speed,
+    /// up to 1.
+    Tip { direction: [f64; 3] },
+}
+
+/// Without a new word that the control is still held, the motion ends after this.
+const HELD_FOR: Duration = Duration::from_millis(250);
+/// Radians per second at full speed.
+const JOINT_SPEED: f64 = 0.5;
+/// Tip speed at full speed, as a share of the arm's size per second.
+const TIP_SPEED: f64 = 0.25;
+/// Time from rest to full speed, in seconds.
+const RAMP: f64 = 0.25;
+/// Time that the arm needs to follow its goal, in seconds.
+const LAG: f64 = 0.1;
+
+pub struct Jogging {
+    pub wanted: Jog,
+    last_word: Duration,
+    share: f64,
+    goals: Vec<f64>,
+}
+
+impl Jogging {
+    pub fn new(wanted: Jog, present: &[f64], now: Duration) -> Self {
+        Self {
+            wanted,
+            last_word: now,
+            share: 0.0,
+            goals: present.to_vec(),
+        }
+    }
+
+    /// The control is still held.
+    pub fn go_on(&mut self, wanted: Jog, now: Duration) {
+        self.wanted = wanted;
+        self.last_word = now;
+    }
+
+    pub fn is_released(&self, now: Duration) -> bool {
+        now.saturating_sub(self.last_word) > HELD_FOR
+    }
+
+    /// The next goals, `seconds` after the last. `None` when the arm cannot move
+    /// that way.
+    pub fn next(&mut self, model: &Mechanism, present: &[f64], seconds: f64) -> Option<Vec<f64>> {
+        self.share = (self.share + seconds / RAMP).min(1.0);
+        let time = self.share * seconds;
+        let step = match self.wanted {
+            Jog::Joint { joint, speed } => {
+                let mut step = vec![0.0; self.goals.len()];
+                *step.get_mut(joint)? = JOINT_SPEED * time * speed.clamp(-1.0, 1.0);
+                step
+            }
+            Jog::Tip { direction } => {
+                let tip = find_tip(model)?;
+                let size = tip.place(model, &self.goals)?.coords.norm();
+                let direction = Vector3::from(direction);
+                let direction = direction / direction.norm().max(1.0);
+                let shift = direction * (TIP_SPEED * size * time);
+                let step = tip_step(model, &tip, &self.goals, &shift)?;
+                // Near a stretched pose the joints would have to race.
+                let fastest = step.iter().fold(0.0_f64, |most, s| most.max(s.abs()));
+                let slower = (JOINT_SPEED * time / fastest.max(1e-12)).min(1.0);
+                step.iter().map(|s| s * slower).collect()
+            }
+        };
+        let next: Vec<f64> = self.goals.iter().zip(&step).map(|(g, s)| g + s).collect();
+        let inside = |(index, goal): (usize, &f64)| {
+            let [low, high] = model.joints[index].range.value;
+            let moves = step[index].abs() > 1e-9;
+            !moves || (low..=high).contains(goal)
+        };
+        if !next.iter().enumerate().all(inside) {
+            return None;
+        }
+        // A joint that is held back must not let the goals run away.
+        let most = 2.0 * JOINT_SPEED * LAG;
+        let keeps_up = next.iter().zip(present).all(|(g, p)| (g - p).abs() < most);
+        if keeps_up {
+            self.goals = next;
+        }
+        Some(self.goals.clone())
+    }
+}

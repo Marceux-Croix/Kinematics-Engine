@@ -16,7 +16,7 @@ mod world;
 pub use arm::{ArmDesign, Surface, desktop_arm};
 pub use bus::SimMotorBus;
 pub use by_name::{UnknownArm, design_by_name};
-pub use camera::{SimCamera, webcam};
+pub use camera::{Bump, SimCamera, webcam};
 pub use clock::Clock;
 pub use faults::WebcamFaults;
 pub use random::{random_arm, random_geared_arm};

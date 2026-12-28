@@ -17,6 +17,9 @@ vision = { path = "crates/vision" }
 learner = { path = "crates/learner" }
 motion = { path = "crates/motion" }
 safety = { path = "crates/safety" }
+sequence = { path = "crates/sequence" }
+control = { path = "crates/control" }
+protocol = { path = "crates/protocol" }
 session-log = { path = "crates/session-log" }
 
 [profile.dev]

@@ -2,7 +2,7 @@
 
 use device::{Camera, MotorBus};
 use estimator::{Fit, Observations, find_structure, fit, to_mechanism};
-use learner::{Plan, watch_arm};
+use learner::{InformedExplorer, Plan, Tools, watch_arm};
 use mechanism::CameraModel;
 use motion::find_tip;
 use nalgebra::{Point3, Vector3};
@@ -118,15 +118,16 @@ fn learn_with(design: ArmDesign, cameras: usize, poor: Option<u64>, plan: &Plan)
     }
     let clock = world.clock().clone();
     let start = truth_from_below(&world, plan.take_up);
-    let seen = watch_arm(
-        &mut SimMotorBus::new(world.clone()),
-        &mut cameras,
-        &mut |time| clock.wait(time),
-        plan,
-        &|| Box::<ClassicTracker>::default(),
-        &mut |_| {},
-    )
-    .unwrap();
+    let tools = Tools {
+        bus: &mut SimMotorBus::new(world.clone()),
+        cameras: &mut cameras,
+        wait: &mut |time| clock.wait(time),
+        tracker: &|| Box::<ClassicTracker>::default(),
+        explorer: &mut InformedExplorer::new(NOISE, 1),
+        progress: &mut |_| {},
+    };
+    let seen = watch_arm(tools, plan).unwrap().seen;
+    println!("{} poses", seen.motors.len());
     println!("{} points", seen.tracks.len());
     let mut outcome = Outcome {
         middle: f64::INFINITY,

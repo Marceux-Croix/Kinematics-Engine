@@ -15,6 +15,10 @@ pub enum LearnError {
     NotStill(MotorId),
     #[error("the arm was held for too long")]
     Held,
+    #[error("a camera moves again and again; fix it in place")]
+    CameraKeepsMoving,
+    #[error("the camera's new place was not found; learn the arm again")]
+    CameraLost,
 }
 
 pub struct Eyes<'a> {

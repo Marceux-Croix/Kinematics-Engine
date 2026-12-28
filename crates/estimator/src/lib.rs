@@ -3,21 +3,26 @@
 
 mod agreement;
 mod align;
+mod cameras;
 mod gears;
 mod init;
 mod mirror;
 mod model;
+mod next_pose;
 mod observations;
 mod order;
+mod relocate;
 mod residuals;
 mod result;
 mod screw;
 mod solver;
 mod structure;
 
-pub use init::{FitError, fit};
+pub use init::{FitError, fit, refine};
 pub use model::Fit;
+pub use next_pose::best_next;
 pub use observations::{Observations, Track};
+pub use relocate::{Sighting, relocate};
 pub use result::to_mechanism;
 pub use screw::Screw;
 pub use structure::{Structure, find_structure};

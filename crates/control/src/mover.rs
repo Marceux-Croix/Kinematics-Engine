@@ -1,0 +1,196 @@
+//! The one motion that the arm makes now, whatever asked for it.
+
+use crate::{
+    hold::may_go_on,
+    jog::{Jog, Jogging},
+    player::{Player, Progress},
+};
+use mechanism::Mechanism;
+use motion::ContactChecker;
+use sequence::Leg;
+use std::time::Duration;
+
+/// What a motion must respect.
+pub struct Scene<'a> {
+    pub model: &'a Mechanism,
+    pub checker: &'a ContactChecker<'a>,
+}
+
+#[derive(Default)]
+pub struct Mover {
+    motion: Motion,
+}
+
+#[derive(Default)]
+enum Motion {
+    #[default]
+    Rest,
+    /// Joints go where the user drags them.
+    Drag(Vec<Option<f64>>),
+    Jog(Jogging),
+    Plan {
+        player: Player,
+        /// The planned part starts after the preview.
+        wait: Duration,
+        goals: Vec<f64>,
+    },
+}
+
+/// Why a motion ended before its goal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blocked {
+    Contact,
+    EndOfRange,
+}
+
+impl Blocked {
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Contact => "The arm stopped, because it would touch something.",
+            Self::EndOfRange => "The arm cannot move farther that way.",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Cycle {
+    /// Where each joint must go now. `None` leaves it where it is.
+    pub goals: Vec<Option<f64>>,
+    pub blocked: Option<Blocked>,
+    /// A planned motion ended in this cycle.
+    pub finished: bool,
+}
+
+/// A dragged joint this close to its goal has arrived, in radians.
+const ARRIVED: f64 = 0.004;
+
+impl Mover {
+    /// Sends one joint straight to a position. Other dragged joints go on.
+    pub fn drag(&mut self, scene: &Scene, joint: usize, position: f64) {
+        let Some(range) = scene.model.joints.get(joint).map(|j| j.range.value) else {
+            return;
+        };
+        if !position.is_finite() {
+            return;
+        }
+        if !matches!(self.motion, Motion::Drag(_)) {
+            self.motion = Motion::Drag(vec![None; scene.model.joints.len()]);
+        }
+        if let Motion::Drag(goals) = &mut self.motion {
+            goals[joint] = Some(position.clamp(range[0], range[1]));
+        }
+    }
+
+    /// Must be called again and again while the control is held.
+    pub fn jog(&mut self, wanted: Jog, present: &[f64], now: Duration) {
+        match &mut self.motion {
+            Motion::Jog(jogging) => jogging.go_on(wanted, now),
+            _ => self.motion = Motion::Jog(Jogging::new(wanted, present, now)),
+        }
+    }
+
+    pub fn end_jog(&mut self) {
+        if matches!(self.motion, Motion::Jog(_)) {
+            self.motion = Motion::Rest;
+        }
+    }
+
+    /// Runs a plan that begins at the present pose.
+    pub fn run(&mut self, legs: Vec<Leg>, wait: Duration, present: &[f64]) {
+        self.motion = Motion::Plan {
+            player: Player::new(legs),
+            wait,
+            goals: present.to_vec(),
+        };
+    }
+
+    pub fn pause(&mut self, paused: bool) {
+        if let Motion::Plan { player, .. } = &mut self.motion {
+            player.pause(paused);
+        }
+    }
+
+    pub fn stop(&mut self) {
+        self.motion = Motion::Rest;
+    }
+
+    pub fn is_resting(&self) -> bool {
+        matches!(self.motion, Motion::Rest)
+    }
+
+    pub fn progress(&self) -> Option<Progress> {
+        match &self.motion {
+            Motion::Plan { player, .. } => player.progress(),
+            _ => None,
+        }
+    }
+
+    /// The goals for the next `seconds`, from the measured joint positions.
+    pub fn cycle(&mut self, scene: &Scene, present: &[f64], now: Duration, seconds: f64) -> Cycle {
+        let mut cycle = Cycle {
+            goals: vec![None; present.len()],
+            ..Cycle::default()
+        };
+        match &mut self.motion {
+            Motion::Rest => {}
+            Motion::Drag(goals) => {
+                for (goal, here) in goals.iter_mut().zip(present) {
+                    *goal = goal.filter(|goal| (goal - here).abs() > ARRIVED);
+                }
+                let wanted: Vec<f64> = goals
+                    .iter()
+                    .zip(present)
+                    .map(|(goal, here)| goal.unwrap_or(*here))
+                    .collect();
+                if may_go_on(scene.checker, present, &wanted) {
+                    cycle.goals.clone_from(goals);
+                } else {
+                    cycle.blocked = Some(Blocked::Contact);
+                }
+            }
+            Motion::Jog(jogging) => {
+                if jogging.is_released(now) {
+                    self.motion = Motion::Rest;
+                    cycle.goals = present.iter().copied().map(Some).collect();
+                } else if let Some(goals) = jogging.next(scene.model, present, seconds) {
+                    if may_go_on(scene.checker, present, &further(present, &goals)) {
+                        cycle.goals = goals.into_iter().map(Some).collect();
+                    } else {
+                        cycle.blocked = Some(Blocked::Contact);
+                    }
+                } else {
+                    cycle.blocked = Some(Blocked::EndOfRange);
+                }
+            }
+            Motion::Plan {
+                player,
+                wait,
+                goals,
+            } => {
+                if wait.is_zero() {
+                    cycle.finished = player.next(goals, present, seconds);
+                    cycle.goals = goals.iter().copied().map(Some).collect();
+                } else {
+                    *wait = wait.saturating_sub(Duration::from_secs_f64(seconds));
+                }
+            }
+        }
+        if cycle.blocked.is_some() {
+            cycle.goals = present.iter().copied().map(Some).collect();
+        }
+        if cycle.blocked.is_some() || cycle.finished {
+            self.motion = Motion::Rest;
+        }
+        cycle
+    }
+}
+
+/// Goals of a slow motion lie close to the arm, so the look ahead goes on in the
+/// same direction.
+fn further(present: &[f64], goals: &[f64]) -> Vec<f64> {
+    const TIMES: f64 = 4.0;
+    let pairs = present.iter().zip(goals);
+    pairs
+        .map(|(here, goal)| here + TIMES * (goal - here))
+        .collect()
+}

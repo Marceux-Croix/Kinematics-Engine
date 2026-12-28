@@ -59,6 +59,8 @@ const LEAD: f64 = 0.04;
 /// Cycles without progress that count as held.
 const HELD_CYCLES: usize = 15;
 const PROGRESS: f64 = 0.002;
+/// The second look at an end begins this far before it, in radians.
+const RUN_UP: f64 = 0.25;
 /// Two looks at the same end agree within this many radians.
 const SAME_PLACE: f64 = 0.03;
 
@@ -80,19 +82,25 @@ impl Prober<'_> {
         start: &[f64],
         visited: &[[f64; 2]],
     ) -> Result<Vec<[End; 2]>, LearnError> {
-        let mut ends = vec![];
-        for (index, motor) in motors.iter().enumerate() {
-            if !motor.reports_load {
-                ends.push(visited[index].map(End::NotFound));
-                continue;
-            }
-            let mut pair = visited[index].map(End::NotFound);
-            for (side, sign) in [-1.0, 1.0].into_iter().enumerate() {
-                pair[side] = self.probe_end(motors, index, start, sign)?;
-            }
-            ends.push(pair);
+        (0..motors.len())
+            .map(|index| self.probe_motor(motors, index, start, visited[index]))
+            .collect()
+    }
+
+    /// The two ends of one motor.
+    pub fn probe_motor(
+        &mut self,
+        motors: &[MotorInfo],
+        index: usize,
+        start: &[f64],
+        visited: [f64; 2],
+    ) -> Result<[End; 2], LearnError> {
+        if !motors[index].reports_load {
+            return Ok(visited.map(End::NotFound));
         }
-        Ok(ends)
+        let low = self.probe_end(motors, index, start, -1.0)?;
+        let high = self.probe_end(motors, index, start, 1.0)?;
+        Ok([low, high])
     }
 
     fn probe_end(
@@ -114,6 +122,12 @@ impl Prober<'_> {
         if !(self.is_free)(&other) {
             other = start.to_vec();
         }
+        // The second look starts a little before the first halt, to save time.
+        let mut near = other.clone();
+        near[index] = first.position() - sign * RUN_UP;
+        if sign * (near[index] - start[index]) > 0.0 && self.is_way_free(start, &near) {
+            other = near;
+        }
         let second = self.creep(motors, index, &other, sign)?;
         self.go(motors, start)?;
         Ok(match (first, second) {
@@ -124,6 +138,16 @@ impl Prober<'_> {
             (a, b) => End::NotFound(inside(
                 sign * (sign * a.position()).min(sign * b.position()),
             )),
+        })
+    }
+
+    fn is_way_free(&self, from: &[f64], to: &[f64]) -> bool {
+        const LOOKS: usize = 40;
+        (0..=LOOKS).all(|look| {
+            let part = look as f64 / LOOKS as f64;
+            let pairs = from.iter().zip(to);
+            let pose: Vec<f64> = pairs.map(|(a, b)| a + (b - a) * part).collect();
+            (self.is_free)(&pose)
         })
     }
 

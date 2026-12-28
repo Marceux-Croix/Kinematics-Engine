@@ -1,0 +1,78 @@
+//! Chooses the mixed poses that the arm visits after each motor moved alone.
+
+use estimator::{Fit, Observations, best_next, find_structure, fit, refine};
+use rand::{RngExt, SeedableRng, rngs::StdRng};
+
+/// Chooses where the arm goes next.
+pub trait Explorer {
+    /// Motor positions for the next pose, or `None` when more poses would not help.
+    /// Each motor stays within `reach` of its start.
+    fn next(&mut self, seen: &Observations, reach: f64) -> Option<Vec<f64>>;
+}
+
+/// Tries random poses on the present answer and takes the one that would shrink
+/// the errors the most.
+pub struct InformedExplorer {
+    /// Usual tracking error in pixels.
+    pub noise: f64,
+    pub candidates: usize,
+    /// Random poses at the start. The order of the joints shows only in these.
+    pub first: usize,
+    pub most: usize,
+    /// A pose that shrinks the errors by less than this share is not worth its time.
+    pub worth: f64,
+    rng: StdRng,
+    taken: usize,
+    answer: Option<Fit>,
+}
+
+impl InformedExplorer {
+    pub fn new(noise: f64, seed: u64) -> Self {
+        Self {
+            noise,
+            candidates: 16,
+            first: 4,
+            most: 14,
+            worth: 0.01,
+            rng: StdRng::seed_from_u64(seed),
+            taken: 0,
+            answer: None,
+        }
+    }
+
+    fn random_pose(&mut self, start: &[f64], reach: f64) -> Vec<f64> {
+        let rng = &mut self.rng;
+        start
+            .iter()
+            .map(|at| at + rng.random_range(-reach..reach))
+            .collect()
+    }
+}
+
+impl Explorer for InformedExplorer {
+    fn next(&mut self, seen: &Observations, reach: f64) -> Option<Vec<f64>> {
+        if self.taken == self.most {
+            return None;
+        }
+        self.taken += 1;
+        let start = seen.motors[0].clone();
+        if self.taken <= self.first {
+            return Some(self.random_pose(&start, reach));
+        }
+        let answer = match &self.answer {
+            Some(answer) => Some(refine(answer, seen, self.noise)),
+            None => fit(seen, &find_structure(seen, self.noise), self.noise).ok(),
+        };
+        // Without an answer yet, a random pose is the best that can be done.
+        let Some(answer) = answer else {
+            return Some(self.random_pose(&start, reach));
+        };
+        let mut poses: Vec<Vec<f64>> = (0..self.candidates)
+            .map(|_| self.random_pose(&start, reach))
+            .collect();
+        let best = best_next(&answer, seen, self.noise, &poses);
+        self.answer = Some(answer);
+        let (index, gain) = best?;
+        (gain > self.worth).then(|| poses.swap_remove(index))
+    }
+}

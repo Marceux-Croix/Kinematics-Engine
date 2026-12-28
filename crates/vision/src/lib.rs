@@ -3,7 +3,9 @@
 mod corners;
 mod flow;
 mod gray;
+mod steady;
 mod tracker;
 
 pub use gray::{Gray, average};
-pub use tracker::{ClassicTracker, Tracker};
+pub use steady::Steady;
+pub use tracker::{ClassicTracker, Tracker, VISIBLE_CHANGE};

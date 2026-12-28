@@ -275,6 +275,37 @@ fn a_second_camera_helps() {
     assert!(two < one);
 }
 
+/// The first camera saw only two of the joints move, for example because it was
+/// bumped and then counts as a new camera.
+#[test]
+fn a_first_camera_that_saw_little_does_not_spoil_the_answer() {
+    for seed in 0..4 {
+        let mut case = watch(seed, 5, 2, 0.5);
+        for track in case.seen.tracks.iter_mut().filter(|t| t.camera == 0) {
+            track.pixels[13..].fill(None);
+        }
+        let fit = fit(&case.seen, &find_structure(&case.seen, 0.5), 0.5).unwrap();
+        let errors = axis_errors(&case, &fit);
+        println!("arm {seed}: {errors:.2?} deg");
+        assert!(errors.len() >= 4 && median(errors) < 0.5);
+    }
+}
+
+#[test]
+fn a_camera_that_saw_nothing_has_no_known_place() {
+    let mut case = watch(1, 4, 2, 0.5);
+    for track in case.seen.tracks.iter_mut().filter(|t| t.camera == 1) {
+        track.pixels.fill(None);
+    }
+    let fit = fit(&case.seen, &find_structure(&case.seen, 0.5), 0.5).unwrap();
+    let names: Vec<_> = (0..4)
+        .map(|i| mechanism::MotorAddress(i.to_string()))
+        .collect();
+    let cameras = to_mechanism(&fit, &case.seen, &names).cameras;
+    assert!(cameras[0].pose.is_known());
+    assert!(!cameras[1].pose.is_known() && cameras[1].pose.reason.is_some());
+}
+
 /// A survey of arms that were not used to write the estimator. Run it with
 /// `cargo test -p estimator --test perfect_tracks survey -- --ignored --nocapture`.
 #[test]

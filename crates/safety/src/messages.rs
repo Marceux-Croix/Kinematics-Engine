@@ -22,6 +22,10 @@ pub enum Request {
         torque: f64,
     },
     Stop,
+    /// A person wants to move the arm by hand. Works only from `Ready`.
+    Guide,
+    /// The person is done. The arm locks until the area is confirmed clear.
+    EndGuide,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +34,9 @@ pub enum Mode {
     /// Nobody has confirmed that the area is clear. Nothing moves.
     Locked,
     Ready,
+    /// The arm holds itself up with little torque and follows a hand. Requests to
+    /// move have no effect.
+    Guiding,
     /// The arm holds still until a person confirms again.
     Stopped,
 }

@@ -3,6 +3,7 @@
 
 mod client;
 mod guard;
+mod hand;
 mod limits;
 pub mod messages;
 

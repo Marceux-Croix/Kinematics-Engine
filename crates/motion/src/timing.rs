@@ -3,6 +3,7 @@
 //! The arm comes to rest at each corner of the path, and each straight part uses
 //! one smooth curve for all joints, so the arm stays on the checked line.
 
+use crate::curve::Curve;
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug)]
@@ -30,9 +31,27 @@ pub struct Trajectory {
 
 #[derive(Clone, Debug)]
 struct Part {
-    from: Vec<f64>,
-    to: Vec<f64>,
+    way: Way,
     seconds: f64,
+}
+
+#[derive(Clone, Debug)]
+enum Way {
+    Straight { from: Vec<f64>, to: Vec<f64> },
+    Curve(Curve),
+}
+
+impl Way {
+    /// Joint positions at a share of the way, from 0 to 1.
+    fn at(&self, share: f64) -> Vec<f64> {
+        match self {
+            Self::Straight { from, to } => {
+                let pairs = from.iter().zip(to);
+                pairs.map(|(a, b)| a + (b - a) * share).collect()
+            }
+            Self::Curve(curve) => curve.at(share),
+        }
+    }
 }
 
 impl Trajectory {
@@ -40,14 +59,47 @@ impl Trajectory {
         let parts = path.windows(2).map(|pair| {
             let moves = pair[0].iter().zip(&pair[1]).map(|(a, b)| (a - b).abs());
             Part {
-                from: pair[0].clone(),
-                to: pair[1].clone(),
+                way: Way::Straight {
+                    from: pair[0].clone(),
+                    to: pair[1].clone(),
+                },
                 seconds: duration(moves.fold(0.0, f64::max), pace),
             }
         });
         Self {
             parts: parts.collect(),
         }
+    }
+
+    /// One smooth motion near all points, without a rest between them. It takes at
+    /// least `seconds`, and longer when the pace asks for it.
+    pub fn along(points: &[Vec<f64>], seconds: f64, pace: &Pace) -> Self {
+        let way = Way::Curve(Curve::near(points));
+        // The derivatives of a motion of one second tell how long it must take.
+        const LOOKS: usize = 2000;
+        let step = 1.0 / LOOKS as f64;
+        let looks: Vec<Vec<f64>> = (0..=LOOKS)
+            .map(|look| way.at(smooth(look as f64 * step)))
+            .collect();
+        let [speed, acceleration, jerk] = largest_changes(&looks, step);
+        let needed = (speed / pace.speed)
+            .max((acceleration / pace.acceleration).sqrt())
+            .max((jerk / pace.jerk).cbrt());
+        const SPARE: f64 = 1.03;
+        Self {
+            parts: vec![Part {
+                way,
+                seconds: seconds.max(SPARE * needed).max(1e-3),
+            }],
+        }
+    }
+
+    /// Joint positions at `count` times, spread evenly from start to end.
+    pub fn samples(&self, count: usize) -> Vec<Vec<f64>> {
+        let last = count.max(2) - 1;
+        (0..=last)
+            .map(|index| self.at(self.duration().mul_f64(index as f64 / last as f64)))
+            .collect()
     }
 
     pub fn duration(&self) -> Duration {
@@ -59,14 +111,28 @@ impl Trajectory {
         let mut left = time.as_secs_f64();
         for part in &self.parts {
             if left < part.seconds {
-                let share = smooth(left / part.seconds);
-                let pairs = part.from.iter().zip(&part.to);
-                return pairs.map(|(a, b)| a + (b - a) * share).collect();
+                return part.way.at(smooth(left / part.seconds));
             }
             left -= part.seconds;
         }
-        self.parts.last().map_or(vec![], |part| part.to.clone())
+        self.parts.last().map_or(vec![], |part| part.way.at(1.0))
     }
+}
+
+/// The largest first, second and third derivative of any joint.
+fn largest_changes(looks: &[Vec<f64>], step: f64) -> [f64; 3] {
+    let mut values = looks.to_vec();
+    [(); 3].map(|()| {
+        values = values
+            .windows(2)
+            .map(|pair| {
+                let changes = pair[0].iter().zip(&pair[1]);
+                changes.map(|(a, b)| (b - a) / step).collect()
+            })
+            .collect();
+        let all = values.iter().flatten();
+        all.fold(0.0_f64, |most, value| most.max(value.abs()))
+    })
 }
 
 /// From 0 to 1 with no speed and no acceleration at either end. Its highest
@@ -112,6 +178,34 @@ mod tests {
             assert!(largest(&speed) <= pace.speed * 1.001);
             assert!(largest(&acceleration) <= pace.acceleration * 1.005);
             assert!(largest(&jerk) <= pace.jerk * 1.05, "{}", largest(&jerk));
+        }
+    }
+
+    #[test]
+    fn a_shown_path_keeps_the_limits_and_its_own_time() {
+        let pace = Pace::default();
+        let points: Vec<Vec<f64>> = (0..60)
+            .map(|i| f64::from(i) * 0.1)
+            .map(|t| vec![(0.9 * t).sin(), 0.4 * (2.1 * t).cos()])
+            .collect();
+        for seconds in [0.1, 30.0] {
+            let trajectory = Trajectory::along(&points, seconds, &pace);
+            let time = trajectory.duration().as_secs_f64();
+            println!("asked {seconds} s, takes {time:.1} s");
+            assert!(time >= seconds && time < 30.1);
+            let count = 20_000;
+            let looks = trajectory.samples(count);
+            let changes = largest_changes(&looks, time / (count - 1) as f64);
+            assert!(changes[0] <= pace.speed * 1.01, "{changes:?}");
+            assert!(changes[1] <= pace.acceleration * 1.01, "{changes:?}");
+            assert!(changes[2] <= pace.jerk * 1.05, "{changes:?}");
+            for point in &points {
+                let near = looks.iter().map(|look| {
+                    let away = look.iter().zip(point).map(|(a, b)| (a - b).powi(2));
+                    away.sum::<f64>().sqrt()
+                });
+                assert!(near.fold(f64::INFINITY, f64::min) < 0.03);
+            }
         }
     }
 

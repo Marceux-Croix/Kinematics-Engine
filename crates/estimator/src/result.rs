@@ -7,6 +7,9 @@ use mechanism::{
 };
 use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
 
+/// A camera that sees fewer points of the arm than this has no known place.
+const FEWEST_POINTS: usize = 8;
+
 /// The root frame has its origin on the first joint's axis and z along it. Joint
 /// positions count from the reference pose, and each range covers
 /// only positions that the arm has already visited. Lengths have no unit until
@@ -79,10 +82,26 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
         });
     }
     mechanism.cameras = (0..fit.lenses.len())
-        .map(|camera| CameraModel {
-            name: format!("camera {}", camera + 1),
-            lens: Learned::estimated(fit.lenses[camera], focal_deviation(fit, camera)),
-            pose: Learned::estimated(to_root * fit.to_camera[camera].inverse(), 0.0),
+        .map(|camera| {
+            let pose = to_root * fit.to_camera[camera].inverse();
+            let used = (0..seen.tracks.len())
+                .filter(|&track| seen.tracks[track].camera == camera && fit.uses(track));
+            let sees_enough = used.count() >= FEWEST_POINTS;
+            let reason = "this camera sees too little of the arm";
+            let lens = fit.lenses[camera];
+            CameraModel {
+                name: format!("camera {}", camera + 1),
+                lens: if sees_enough {
+                    Learned::estimated(lens, focal_deviation(fit, camera))
+                } else {
+                    Learned::unknown(lens, reason)
+                },
+                pose: if sees_enough {
+                    Learned::estimated(pose, 0.0)
+                } else {
+                    Learned::unknown(pose, reason)
+                },
+            }
         })
         .collect();
     mechanism

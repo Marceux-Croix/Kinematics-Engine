@@ -90,6 +90,15 @@ impl<'a> ContactChecker<'a> {
         own.chain(blocks).chain(table).fold(f64::INFINITY, f64::min) - self.clearance
     }
 
+    /// Height of the lowest place on the links that may not touch the table.
+    pub fn lowest(&self, positions: &[f64]) -> Option<f64> {
+        place(self.mechanism, positions)
+            .iter()
+            .filter(|capsule| self.above_table.contains(&capsule.link))
+            .map(|c| c.start.z.min(c.end.z) - c.radius)
+            .min_by(f64::total_cmp)
+    }
+
     pub fn is_free(&self, positions: &[f64]) -> bool {
         self.free_distance(positions) > 0.0
     }

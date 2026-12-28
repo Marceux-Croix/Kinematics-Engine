@@ -2,6 +2,7 @@
 
 use crate::{
     Limits,
+    hand::Hand,
     messages::{Mode, Request},
 };
 use device::{DeviceError, MotorBus, MotorId, MotorInfo, MotorState};
@@ -33,6 +34,7 @@ struct Watched {
     since_goal: u32,
     speed: f64,
     torque: f64,
+    hand: Hand,
 }
 
 impl Guard {
@@ -50,6 +52,7 @@ impl Guard {
                 state: None,
                 strikes: 0,
                 since_goal: 0,
+                hand: Hand::default(),
             });
         }
         Ok(Self {
@@ -94,6 +97,11 @@ impl Guard {
                 self.stop("Stop was pressed.");
                 Ok(())
             }
+            Request::Guide => self.start_guiding(),
+            Request::EndGuide => {
+                self.end_guiding();
+                Ok(())
+            }
         };
         if let Err(error) = result {
             self.stop(&error.to_string());
@@ -103,10 +111,21 @@ impl Guard {
     /// Reads every motor once and stops the arm when something is wrong.
     pub fn cycle(&mut self, now: Duration) {
         let mut trouble = None;
+        let guiding = self.mode == Mode::Guiding;
         for motor in &mut self.motors {
             let fault = match self.bus.read(&motor.info.id) {
                 Ok(state) => {
-                    let fault = motor.check(&state, &self.limits);
+                    let mut fault = motor.check(&state, &self.limits);
+                    if guiding && let Some(position) = state.position {
+                        let speed = state.velocity.unwrap_or_default().abs();
+                        if speed > self.limits.guiding_speed {
+                            fault = Some("The arm moved too fast in your hand.".into());
+                        } else if let Some(goal) = motor.hand.follow(position) {
+                            let [low, high] = motor.info.range;
+                            let told = self.bus.set_goal(&motor.info.id, goal.clamp(low, high));
+                            fault = fault.or(told.err().map(|error| error.to_string()));
+                        }
+                    }
                     motor.state = Some(state);
                     fault
                 }
@@ -149,7 +168,41 @@ impl Guard {
         }
     }
 
+    /// Lets a person move the arm. Only an arm that stands still may change over.
+    fn start_guiding(&mut self) -> Result<(), DeviceError> {
+        if self.mode != Mode::Ready || self.is_moving() {
+            return Ok(());
+        }
+        for motor in &mut self.motors {
+            let id = &motor.info.id;
+            let Some(position) = self.bus.read(id)?.position else {
+                return Err(DeviceError::Lost(format!("motor {id} gives no position")));
+            };
+            motor.goal = None;
+            motor.hand = Hand::at(position);
+            self.bus.set_goal(id, position)?;
+            self.bus.set_caps(
+                id,
+                self.limits.guiding_speed.min(motor.info.max_speed),
+                self.limits.guiding_torque,
+            )?;
+        }
+        self.mode = Mode::Guiding;
+        Ok(())
+    }
+
+    fn end_guiding(&mut self) {
+        if self.mode == Mode::Guiding {
+            self.stop("Hand guiding ended.");
+            self.mode = Mode::Locked;
+            self.reason = None;
+        }
+    }
+
     fn unlock(&mut self) -> Result<(), DeviceError> {
+        if self.mode == Mode::Guiding {
+            return Ok(());
+        }
         for motor in &mut self.motors {
             motor.strikes = 0;
             self.bus

@@ -1,6 +1,7 @@
 //! Writes the session record: goals, readings, stops and results.
 
 use device::{CameraInfo, MotorBus, MotorId, MotorState};
+use mechanism::Mechanism;
 use safety::GuardedBus;
 use session_log::{Event, SessionWriter};
 use std::{
@@ -65,7 +66,8 @@ impl Recorder {
         });
     }
 
-    pub fn result(&mut self, module: &str, value: serde_json::Value) {
+    pub fn model(&mut self, module: &str, model: &Mechanism) {
+        let value = serde_json::to_value(model).unwrap_or_default();
         self.add(Event::Result {
             module: module.into(),
             value,

@@ -6,6 +6,9 @@ const ACCELERATION: f64 = 20.0;
 const POSITION_GAIN: f64 = 12.0;
 /// Fraction of rated torque per radian of position error.
 const STIFFNESS: f64 = 8.0;
+/// Speed of a servo that is pushed beyond its torque, for each fraction of rated
+/// torque.
+const SLIP: f64 = 4.0;
 /// Fraction of rated torque lost to friction while turning.
 const FRICTION: f64 = 0.06;
 
@@ -19,6 +22,8 @@ pub struct Servo {
     pub speed_cap: f64,
     pub torque_cap: f64,
     pub torque_on: bool,
+    /// Push of a hand, as a fraction of rated torque.
+    pub push: f64,
 }
 
 impl Servo {
@@ -32,6 +37,7 @@ impl Servo {
             speed_cap: 1.0,
             torque_cap: 1.0,
             torque_on: true,
+            push: 0.0,
         }
     }
 
@@ -44,8 +50,13 @@ impl Servo {
             self.cool(dt);
             return;
         }
-        let wanted =
-            (POSITION_GAIN * (self.goal - self.position)).clamp(-self.speed_cap, self.speed_cap);
+        // A push moves the servo off its goal. Beyond its torque it gives way.
+        let spare = (self.torque_cap - holding.abs()).max(0.0);
+        let excess = (self.push.abs() - spare).max(0.0) * self.push.signum();
+        let goal = self.goal + self.push / STIFFNESS;
+        let wanted = (POSITION_GAIN * (goal - self.position))
+            .clamp(-self.speed_cap, self.speed_cap)
+            + SLIP * excess;
         let change = ACCELERATION * dt;
         self.velocity += (wanted - self.velocity).clamp(-change, change);
 
@@ -59,7 +70,7 @@ impl Servo {
         let effort = if blocked {
             holding + STIFFNESS * (self.goal - self.position)
         } else {
-            holding + friction
+            holding + friction - self.push
         };
         self.load = effort.clamp(-self.torque_cap, self.torque_cap);
         self.position = next.clamp(stops[0], stops[1]);

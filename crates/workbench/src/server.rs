@@ -1,6 +1,7 @@
 //! Serves the window and its live connection, to this computer only.
 
-use crate::{control::Control, pictures::Pictures, protocol::ToWindow};
+use crate::api;
+use crate::{control::Control, pictures::Pictures};
 use axum::{
     Router,
     extract::{
@@ -12,15 +13,16 @@ use axum::{
     routing::get,
 };
 use futures_util::{SinkExt, StreamExt, stream};
+use protocol::ToWindow;
 use std::{net::SocketAddr, path::PathBuf};
 use tokio::sync::mpsc;
 use tower_http::services::ServeDir;
 
 #[derive(Clone)]
-struct Shared {
-    control: Control,
+pub struct Shared {
+    pub control: Control,
     pictures: Pictures,
-    port: u16,
+    pub port: u16,
 }
 
 pub async fn run(
@@ -37,6 +39,7 @@ pub async fn run(
     };
     let app = Router::new()
         .route("/live", get(connect))
+        .merge(api::routes(&shared))
         .with_state(shared)
         .fallback_service(ServeDir::new(ui));
     let interrupted = async {
@@ -61,7 +64,7 @@ async fn connect(
 
 /// Any web page may open a connection to this computer, so the browser's account
 /// of which page is asking decides who may move the arm.
-fn comes_from_our_window(headers: &HeaderMap, port: u16) -> bool {
+pub fn comes_from_our_window(headers: &HeaderMap, port: u16) -> bool {
     let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
     ["localhost", "127.0.0.1"]
         .iter()
@@ -74,20 +77,27 @@ async fn talk(socket: WebSocket, shared: Shared) {
     let (queue, mut queued) = mpsc::channel::<Message>(4);
 
     let mut hello = shared.control.hello.clone();
-    let first = ToWindow::Hello(hello.borrow_and_update().clone());
+    let first = ToWindow::Hello(Box::new(hello.borrow_and_update().clone()));
     if to_window.send(text(&first)).await.is_err() {
         return;
     }
 
     let has_cameras = !shared.pictures.cameras.is_empty();
     let mut state = shared.control.state.clone();
+    let mut preview = shared.control.preview.clone();
     let states = queue.clone();
     let send_states = async move {
         while state.changed().await.is_ok() {
             // A new model goes first, so that no state arrives for an unknown one.
             if hello.has_changed().unwrap_or(false) {
-                let model = ToWindow::Hello(hello.borrow_and_update().clone());
+                let model = ToWindow::Hello(Box::new(hello.borrow_and_update().clone()));
                 if states.send(text(&model)).await.is_err() {
+                    return;
+                }
+            }
+            if preview.has_changed().unwrap_or(false) {
+                let shown = ToWindow::Preview(preview.borrow_and_update().clone());
+                if states.send(text(&shown)).await.is_err() {
                     return;
                 }
             }
@@ -97,6 +107,7 @@ async fn talk(socket: WebSocket, shared: Shared) {
             }
         }
     };
+    let refusals = queue.clone();
     let send_pictures = stream::iter(shared.pictures.newest.clone()).for_each_concurrent(
         None,
         move |mut newest| {
@@ -118,12 +129,17 @@ async fn talk(socket: WebSocket, shared: Shared) {
             }
         }
     };
-    let commands = shared.control.commands.clone();
+    let control = shared.control.clone();
     let read = async move {
         while let Some(Ok(message)) = from_window.next().await {
-            if let Message::Text(text) = message
-                && let Ok(command) = serde_json::from_str(&text)
-                && commands.send(command).is_err()
+            if let Message::Text(asked) = message
+                && let Ok(command) = serde_json::from_str(&asked)
+                && let Some(answer) = control.ask(command).await
+                && let Some(reason) = answer.reason
+                && refusals
+                    .send(text(&ToWindow::Refused { reason }))
+                    .await
+                    .is_err()
             {
                 return;
             }
