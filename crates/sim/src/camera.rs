@@ -1,0 +1,75 @@
+//! A simulated webcam behind the camera interface.
+
+use crate::{SimWorld, render::Renderer};
+use device::{Camera, CameraInfo, DeviceError, Frame};
+use mechanism::{CameraModel, Learned, Lens};
+use nalgebra::{Isometry3, Point3, Rotation3, Vector3};
+
+pub struct SimCamera {
+    world: SimWorld,
+    model: CameraModel,
+    renderer: Renderer,
+    size: [u32; 2],
+}
+
+/// A webcam at `eye` that looks at `target`, with a horizontal view angle.
+pub fn webcam(
+    name: &str,
+    eye: Point3<f64>,
+    target: Point3<f64>,
+    view_degrees: f64,
+    size: [u32; 2],
+) -> CameraModel {
+    let forward = (target - eye).normalize();
+    let right = forward.cross(&Vector3::z()).normalize();
+    let down = forward.cross(&right);
+    let rotation = Rotation3::from_basis_unchecked(&[right, down, forward]);
+    let [width, height] = size.map(f64::from);
+    let lens = Lens {
+        focal: width / 2.0 / (view_degrees.to_radians() / 2.0).tan(),
+        center: [width / 2.0, height / 2.0],
+        radial: [-0.08, 0.02],
+    };
+    CameraModel {
+        name: name.into(),
+        lens: Learned::verified(lens, 0.0),
+        pose: Learned::verified(Isometry3::from_parts(eye.into(), rotation.into()), 0.0),
+    }
+}
+
+impl SimCamera {
+    pub fn new(world: SimWorld, model: CameraModel, size: [u32; 2]) -> Self {
+        let renderer = Renderer::new(&model, size);
+        Self {
+            world,
+            model,
+            renderer,
+            size,
+        }
+    }
+
+    /// The true lens and pose, for tests and displays only.
+    pub fn true_model(&self) -> &CameraModel {
+        &self.model
+    }
+}
+
+impl Camera for SimCamera {
+    fn info(&self) -> CameraInfo {
+        CameraInfo {
+            name: self.model.name.clone(),
+            width: self.size[0],
+            height: self.size[1],
+        }
+    }
+
+    fn capture(&mut self) -> Result<Frame, DeviceError> {
+        let poses = self.world.truth().link_poses;
+        Ok(Frame {
+            width: self.size[0],
+            height: self.size[1],
+            time: self.world.clock().now(),
+            rgb: self.renderer.draw(&self.world.design().mechanism, &poses),
+        })
+    }
+}

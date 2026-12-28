@@ -1,0 +1,116 @@
+//! The true design of a simulated arm. Only the simulator, tests and displays
+//! may read it.
+
+use mechanism::{
+    ActuationTerm, Actuator, Drive, Joint, JointId, JointKind, Learned, Link, LinkId, Mechanism,
+    MotorAddress,
+};
+use nalgebra::{Isometry3, Point3, Vector3};
+use std::f64::consts::{FRAC_PI_2, PI};
+
+#[derive(Clone, Debug)]
+pub struct ArmDesign {
+    /// Joint ranges are the true mechanical stops.
+    pub mechanism: Mechanism,
+    /// Mass of each link in kilograms, at the middle of its shape.
+    pub masses: Vec<f64>,
+    /// Free play between each motor and its joint, in radians.
+    pub slack: f64,
+    /// Torque that each motor can hold, in newton meters.
+    pub rated_torque: f64,
+}
+
+/// One link and the joint that carries it. The link runs along its own z axis.
+pub(crate) struct Segment {
+    pub axis: Vector3<f64>,
+    pub origin: Isometry3<f64>,
+    pub length: f64,
+    pub radius: f64,
+    pub range: [f64; 2],
+    pub ratio: f64,
+    pub offset: f64,
+}
+
+pub(crate) fn chain(base: (f64, f64), segments: Vec<Segment>) -> ArmDesign {
+    let link = |name: String, length: f64, radius: f64| Link {
+        name,
+        points: vec![],
+        shape: vec![(Point3::origin(), Point3::new(0.0, 0.0, length), radius)],
+    };
+    let mut mechanism = Mechanism {
+        links: vec![link("base".into(), base.0, base.1)],
+        millimeters_per_unit: Some(Learned::verified(1000.0, 0.0)),
+        ..Default::default()
+    };
+    let mut masses = vec![0.5];
+    for (index, segment) in segments.into_iter().enumerate() {
+        let number = index + 1;
+        let motor = MotorAddress(number.to_string());
+        let joint = JointId(index);
+        mechanism.links.push(link(
+            format!("link {number}"),
+            segment.length,
+            segment.radius,
+        ));
+        mechanism.joints.push(Joint {
+            name: format!("joint {number}"),
+            parent: LinkId(index),
+            child: LinkId(number),
+            kind: Learned::verified(JointKind::Rotating, 0.0),
+            origin: Learned::verified(segment.origin, 0.0),
+            axis: Learned::verified(segment.axis, 0.0),
+            range: Learned::verified(segment.range, 0.0),
+            drive: Drive::Active,
+        });
+        mechanism.actuators.push(Actuator {
+            address: motor.clone(),
+            reports_position: true,
+            reports_load: true,
+            torque_limit: Some(1.0),
+            speed_limit: Some(3.0),
+        });
+        mechanism.actuation.terms.push(ActuationTerm {
+            motor,
+            joint,
+            ratio: segment.ratio,
+        });
+        mechanism
+            .actuation
+            .joint_offsets
+            .insert(joint, segment.offset);
+        masses.push(600.0 * PI * segment.radius.powi(2) * segment.length);
+    }
+    debug_assert!(mechanism.validate().is_ok());
+    ArmDesign {
+        mechanism,
+        masses,
+        slack: 0.0,
+        rated_torque: 2.5,
+    }
+}
+
+/// A six-joint desktop arm with a reach of about 400 mm.
+pub fn desktop_arm() -> ArmDesign {
+    let up = |z| Isometry3::translation(0.0, 0.0, z);
+    let segment = |axis, z, length, radius, range, ratio, offset| Segment {
+        axis,
+        origin: up(z),
+        length,
+        radius,
+        range,
+        ratio,
+        offset,
+    };
+    let (y, z) = (Vector3::y(), Vector3::z());
+    chain(
+        (0.05, 0.045),
+        vec![
+            segment(z, 0.05, 0.05, 0.030, [-2.6, 2.6], 1.0, 0.0),
+            segment(y, 0.05, 0.14, 0.020, [-1.7, 1.7], -1.0, 0.2),
+            segment(y, 0.14, 0.12, 0.017, [-2.3, 2.3], 1.0, -0.3),
+            segment(z, 0.12, 0.04, 0.016, [-2.8, 2.8], 1.0, 0.0),
+            segment(y, 0.04, 0.05, 0.014, [-FRAC_PI_2, FRAC_PI_2], -1.0, 0.1),
+            segment(z, 0.05, 0.04, 0.012, [-2.8, 2.8], 1.0, 0.0),
+        ],
+    )
+}

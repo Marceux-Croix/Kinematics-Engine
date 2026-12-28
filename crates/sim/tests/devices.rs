@@ -1,0 +1,132 @@
+//! The simulated devices keep the promises of the `device` interfaces.
+
+use device::{Camera, MotorBus, MotorId, conformance};
+use mechanism::JointId;
+use nalgebra::{Point3, Vector3};
+use sim::*;
+use std::time::Duration;
+
+fn world(design: ArmDesign) -> SimWorld {
+    SimWorld::new(design, Clock::manual())
+}
+
+fn run(world: &SimWorld, seconds: f64) {
+    for _ in 0..(seconds / 0.02) as usize {
+        world.clock().wait(Duration::from_millis(20));
+        world.truth();
+    }
+}
+
+fn camera(world: &SimWorld) -> SimCamera {
+    let size = [320, 180];
+    let model = webcam(
+        "front",
+        Point3::new(0.7, -0.7, 0.5),
+        Point3::new(0.0, 0.0, 0.2),
+        60.0,
+        size,
+    );
+    SimCamera::new(world.clone(), model, size)
+}
+
+#[test]
+fn motors_pass_the_shared_checks() {
+    for design in [desktop_arm(), random_arm(1, 4), random_arm(2, 7)] {
+        let world = world(design);
+        let clock = world.clock().clone();
+        conformance::check_motor_bus(&mut SimMotorBus::new(world), |time| clock.wait(time));
+    }
+}
+
+#[test]
+fn camera_passes_the_shared_checks() {
+    let world = world(desktop_arm());
+    let clock = world.clock().clone();
+    conformance::check_camera(&mut camera(&world), |time| clock.wait(time));
+}
+
+#[test]
+fn the_picture_changes_when_a_joint_moves() {
+    let world = world(desktop_arm());
+    let mut camera = camera(&world);
+    let before = camera.capture().unwrap().rgb;
+    assert_eq!(before, camera.capture().unwrap().rgb);
+    SimMotorBus::new(world.clone())
+        .set_goal(&MotorId("2".into()), 0.6)
+        .unwrap();
+    run(&world, 2.0);
+    assert_ne!(before, camera.capture().unwrap().rgb);
+}
+
+/// Independent of the renderer: the pixel where a link's middle projects must
+/// show something other than the table.
+#[test]
+fn the_picture_agrees_with_the_projection() {
+    let world = world(desktop_arm());
+    let mut camera = camera(&world);
+    let frame = camera.capture().unwrap();
+    let truth = world.truth();
+    let middle = truth.link_poses[2] * Point3::new(0.0, 0.0, 0.07);
+    let pixel = camera.true_model().project(&middle).unwrap();
+    let color_at = |x: f64, y: f64| {
+        let start = (y as usize * 320 + x as usize) * 3;
+        frame.rgb[start..start + 3].to_vec()
+    };
+    let link = color_at(pixel.x, pixel.y);
+    let red_over_blue = f64::from(link[0]) / f64::from(link[2]);
+    assert!(
+        red_over_blue > 2.0,
+        "expected the orange link, got {link:?}"
+    );
+}
+
+#[test]
+fn a_joint_never_passes_its_true_stop() {
+    let world = world(desktop_arm());
+    let mut bus = SimMotorBus::new(world.clone());
+    bus.set_goal(&MotorId("5".into()), 3.0).unwrap();
+    run(&world, 6.0);
+    let stop = world.design().mechanism.joints[4].range.value[0];
+    assert!((world.truth().joints[4] - stop).abs() < 1e-9);
+    let load = bus.read(&MotorId("5".into())).unwrap().load.unwrap();
+    assert!(load > 0.9, "a stalled motor reports its load, got {load}");
+}
+
+#[test]
+fn a_hand_moves_a_joint_only_when_torque_is_off() {
+    let world = world(desktop_arm());
+    let mut bus = SimMotorBus::new(world.clone());
+    world.push_joint(JointId(0), 0.7);
+    assert_eq!(world.truth().joints[0], 0.0);
+    bus.set_torque(&MotorId("1".into()), false).unwrap();
+    world.push_joint(JointId(0), 0.7);
+    assert_eq!(world.truth().joints[0], 0.7);
+}
+
+#[test]
+fn slack_delays_a_reversal() {
+    let mut design = desktop_arm();
+    design.slack = 0.04;
+    let world = world(design);
+    let mut bus = SimMotorBus::new(world.clone());
+    let id = MotorId("1".into());
+    let mut settle = |goal: f64| {
+        bus.set_goal(&id, goal).unwrap();
+        run(&world, 2.0);
+        world.truth().joints[0]
+    };
+    let from_below = settle(0.3);
+    settle(0.5);
+    let from_above = settle(0.3);
+    assert!((from_above - from_below - 0.04).abs() < 2e-3);
+}
+
+#[test]
+fn random_arms_repeat_and_differ() {
+    let axes = |seed| -> Vec<Vector3<f64>> {
+        let joints = random_arm(seed, 6).mechanism.joints;
+        joints.iter().map(|joint| joint.axis.value).collect()
+    };
+    assert_eq!(axes(5), axes(5));
+    assert_ne!(axes(5), axes(6));
+}
