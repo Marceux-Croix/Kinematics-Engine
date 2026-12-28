@@ -1,0 +1,224 @@
+//! Finds how far each joint can turn. A joint creeps outward with little torque
+//! until something holds it. One firmer push follows, because a sticky spot gives
+//! way and an end of travel does not. Then it backs off and tries again with the
+//! rest of the arm in another pose. A true end is at the same place both times.
+
+use crate::look::LearnError;
+use device::{MotorBus, MotorId, MotorInfo};
+use std::time::Duration;
+
+pub struct ProbePlan {
+    /// Radians per second.
+    pub speed: f64,
+    /// Fraction of rated torque. It has to turn the joint, but not strain it.
+    pub torque: f64,
+    /// Fraction of rated torque for the firmer push. It stays below the load at
+    /// which the safety process stops the arm.
+    pub firm_torque: f64,
+    /// Kept free before a found end, in radians.
+    pub margin: f64,
+    /// Turn of the neighboring joints for the second look, in radians.
+    pub other_pose: f64,
+    /// Longest search in one direction, in radians.
+    pub farthest: f64,
+}
+
+impl Default for ProbePlan {
+    fn default() -> Self {
+        Self {
+            speed: 0.5,
+            torque: 0.35,
+            firm_torque: 0.6,
+            margin: 0.035,
+            other_pose: 0.3,
+            farthest: 3.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum End {
+    /// The joint cannot turn farther. The margin is already taken off.
+    Found(f64),
+    /// Not a proven end, only the farthest place that is safe to use.
+    NotFound(f64),
+}
+
+impl End {
+    pub fn position(&self) -> f64 {
+        match self {
+            Self::Found(position) | Self::NotFound(position) => *position,
+        }
+    }
+}
+
+const CYCLE: Duration = Duration::from_millis(20);
+/// The goal runs this far ahead of the joint, in radians. The safety process
+/// takes a larger distance for a blocked motor.
+const LEAD: f64 = 0.04;
+/// Cycles without progress that count as held.
+const HELD_CYCLES: usize = 15;
+const PROGRESS: f64 = 0.002;
+/// Two looks at the same end agree within this many radians.
+const SAME_PLACE: f64 = 0.03;
+
+pub struct Prober<'a> {
+    pub bus: &'a mut dyn MotorBus,
+    pub wait: &'a mut dyn FnMut(Duration),
+    /// Whether a pose is free of contact, from motor positions. Probing never
+    /// enters a pose for which this says no.
+    pub is_free: &'a dyn Fn(&[f64]) -> bool,
+    pub plan: ProbePlan,
+}
+
+impl Prober<'_> {
+    /// The two ends of each motor, low and high. The arm returns to `start`.
+    /// A motor without load feedback keeps the range that was visited.
+    pub fn probe_all(
+        &mut self,
+        motors: &[MotorInfo],
+        start: &[f64],
+        visited: &[[f64; 2]],
+    ) -> Result<Vec<[End; 2]>, LearnError> {
+        let mut ends = vec![];
+        for (index, motor) in motors.iter().enumerate() {
+            if !motor.reports_load {
+                ends.push(visited[index].map(End::NotFound));
+                continue;
+            }
+            let mut pair = visited[index].map(End::NotFound);
+            for (side, sign) in [-1.0, 1.0].into_iter().enumerate() {
+                pair[side] = self.probe_end(motors, index, start, sign)?;
+            }
+            ends.push(pair);
+        }
+        Ok(ends)
+    }
+
+    fn probe_end(
+        &mut self,
+        motors: &[MotorInfo],
+        index: usize,
+        start: &[f64],
+        sign: f64,
+    ) -> Result<End, LearnError> {
+        let margin = self.plan.margin;
+        let inside = |position: f64| position - sign * margin;
+        let first = self.creep(motors, index, start, sign)?;
+        let mut other = start.to_vec();
+        for neighbor in [index.wrapping_sub(1), index + 1] {
+            if let Some(position) = other.get_mut(neighbor) {
+                *position -= position.signum() * self.plan.other_pose;
+            }
+        }
+        if !(self.is_free)(&other) {
+            other = start.to_vec();
+        }
+        let second = self.creep(motors, index, &other, sign)?;
+        self.go(motors, start)?;
+        Ok(match (first, second) {
+            (Halt::Held(a), Halt::Held(b)) if (a - b).abs() < SAME_PLACE => {
+                End::Found(inside(sign * (sign * a).min(sign * b)))
+            }
+            // The joint went farther once, so the nearer halt was not the end.
+            (a, b) => End::NotFound(inside(
+                sign * (sign * a.position()).min(sign * b.position()),
+            )),
+        })
+    }
+
+    /// Moves one joint outward from `pose` until something holds it.
+    fn creep(
+        &mut self,
+        motors: &[MotorInfo],
+        index: usize,
+        pose: &[f64],
+        sign: f64,
+    ) -> Result<Halt, LearnError> {
+        self.go(motors, pose)?;
+        let motor = &motors[index];
+        let id = &motor.id;
+        self.bus.set_caps(id, self.plan.speed, self.plan.torque)?;
+        let mut farthest = self.position(id)?;
+        let last = pose[index] + sign * self.plan.farthest;
+        let mut without_progress = 0;
+        let mut firm = false;
+        let halt = loop {
+            let here = self.position(id)?;
+            let goal = here + sign * LEAD;
+            let mut next = pose.to_vec();
+            next[index] = goal;
+            let outside = goal < motor.range[0] || goal > motor.range[1];
+            if outside || sign * (goal - last) > 0.0 || !(self.is_free)(&next) {
+                break Halt::Forbidden(here);
+            }
+            self.bus.set_goal(id, goal)?;
+            (self.wait)(CYCLE);
+            if sign * (here - farthest) > PROGRESS {
+                farthest = here;
+                without_progress = 0;
+                if firm {
+                    firm = false;
+                    self.bus.set_caps(id, self.plan.speed, self.plan.torque)?;
+                }
+            } else {
+                without_progress += 1;
+            }
+            if without_progress > HELD_CYCLES {
+                if firm {
+                    break Halt::Held(here);
+                }
+                firm = true;
+                without_progress = 0;
+                self.bus
+                    .set_caps(id, self.plan.speed, self.plan.firm_torque)?;
+            }
+        };
+        // Off the end at once, so that nothing keeps pushing.
+        self.bus.set_goal(id, halt.position() - sign * LEAD)?;
+        for _ in 0..HELD_CYCLES {
+            (self.wait)(CYCLE);
+        }
+        self.bus.set_caps(id, motor.max_speed, 1.0)?;
+        Ok(halt)
+    }
+
+    /// Moves to a pose in steps that stay close to the straight line.
+    fn go(&mut self, motors: &[MotorInfo], pose: &[f64]) -> Result<(), LearnError> {
+        const LONGEST: usize = 1500;
+        for _ in 0..LONGEST {
+            let mut arrived = true;
+            for (motor, goal) in motors.iter().zip(pose) {
+                let here = self.position(&motor.id)?;
+                arrived &= (here - goal).abs() < 0.01;
+                self.bus.set_goal(&motor.id, *goal)?;
+            }
+            if arrived {
+                return Ok(());
+            }
+            (self.wait)(CYCLE);
+        }
+        Err(LearnError::Held)
+    }
+
+    fn position(&mut self, id: &MotorId) -> Result<f64, LearnError> {
+        let state = self.bus.read(id)?;
+        let lost = || device::DeviceError::Lost(format!("motor {id} gives no position"));
+        Ok(state.position.ok_or_else(lost)?)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Halt {
+    Held(f64),
+    /// The arm would touch something, or the motor's own range ends.
+    Forbidden(f64),
+}
+
+impl Halt {
+    fn position(&self) -> f64 {
+        match self {
+            Self::Held(position) | Self::Forbidden(position) => *position,
+        }
+    }
+}

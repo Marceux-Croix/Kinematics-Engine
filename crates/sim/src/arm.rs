@@ -28,6 +28,9 @@ pub struct ArmDesign {
     pub masses: Vec<f64>,
     /// Free play between each motor and its joint, in radians.
     pub slack: f64,
+    /// A place where one joint is hard to turn: joint, position and the fraction of
+    /// rated torque that gets it past.
+    pub sticky: Option<(usize, f64, f64)>,
     /// Torque that each motor can hold, in newton meters.
     pub rated_torque: f64,
 }
@@ -98,6 +101,7 @@ pub(crate) fn chain(base: (f64, f64), segments: Vec<Segment>) -> ArmDesign {
         mechanism,
         masses,
         slack: 0.0,
+        sticky: None,
         rated_torque: 2.5,
     }
 }

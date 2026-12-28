@@ -526,6 +526,7 @@ dependencies = [
  "motion",
  "nalgebra",
  "rand 0.10.5",
+ "safety",
  "sim",
  "thiserror",
  "vision",

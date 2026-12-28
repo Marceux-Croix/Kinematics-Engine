@@ -172,6 +172,21 @@ fn step(design: &ArmDesign, state: &mut State, holding: &[f64]) {
         let ends = range.map(|end| to_motor(design, index, end));
         let slack = design.slack / 2.0;
         let stops = [ends[0].min(ends[1]) - slack, ends[0].max(ends[1]) + slack];
+        let stops = match design.sticky {
+            // Gravity helps or hinders, so the arm's pose decides if it sticks.
+            Some((joint, place, torque)) if joint == index => {
+                let place = to_motor(design, index, place);
+                let force = servo.torque_cap - holding[index].abs();
+                let toward = (place - servo.position) * (servo.goal - servo.position) > 0.0;
+                let close = (place - servo.position).abs() < 0.01;
+                if close && toward && force < torque {
+                    [servo.position, servo.position]
+                } else {
+                    stops
+                }
+            }
+            _ => stops,
+        };
         servo.step(STEP, holding[index] * ratio.signum(), stops);
         if servo.torque_on {
             let driven = to_joint(design, index, servo.position);
