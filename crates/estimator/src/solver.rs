@@ -1,0 +1,290 @@
+//! Robust damped least squares (Levenberg-Marquardt). Each point touches only
+//! its own three unknowns, so points are eliminated first and the shared
+//! unknowns are solved from a small dense system (the Schur complement).
+
+use crate::{
+    Fit, Observations,
+    model::{CAMERA_SIZE, LENS_SIZE, SCREW_SIZE},
+    residuals::{Motions, Row, error, row},
+};
+use nalgebra::{DMatrix, DVector, Matrix3, Vector2, Vector3};
+
+pub(crate) struct Options {
+    pub iterations: usize,
+    /// Pixel errors above this pull with constant force instead of growing force.
+    pub robust: f64,
+    /// Prior strength on distortion, which few pictures can determine.
+    pub lens_prior: f64,
+    pub free: Free,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Free {
+    Everything,
+    EverythingButLenses,
+    /// One joint axis, with the points held in place.
+    Screw(usize),
+}
+
+/// Added to an unknown to hold it still.
+const HOLD: f64 = 1e15;
+
+const PENALTY_BEHIND: f64 = 1e4;
+
+struct Normal {
+    shared: DMatrix<f64>,
+    gradient: DVector<f64>,
+    points: Vec<PointBlock>,
+}
+
+#[derive(Clone)]
+struct PointBlock {
+    square: Matrix3<f64>,
+    gradient: Vector3<f64>,
+    /// Shared column with its coupling to the point.
+    coupling: Vec<(usize, Vector3<f64>)>,
+}
+
+pub(crate) fn solve(mut fit: Fit, seen: &Observations, options: &Options) -> Fit {
+    let mut cost = total_cost(&fit, seen, options);
+    let mut damping = 1e-3;
+    for _ in 0..options.iterations {
+        let normal = build(&fit, seen, options);
+        let mut improved = false;
+        for _ in 0..8 {
+            let Some((shared, points)) = step(&normal, damping) else {
+                damping *= 10.0;
+                continue;
+            };
+            let next = fit.apply(shared.as_slice(), &points);
+            let next_cost = total_cost(&next, seen, options);
+            if next_cost < cost {
+                improved = cost - next_cost > 1e-9 * cost;
+                (fit, cost) = (next, next_cost);
+                damping = (damping * 0.2).max(1e-12);
+                break;
+            }
+            damping *= 6.0;
+        }
+        if !improved {
+            break;
+        }
+    }
+    fit.pixel_error = median_error(&fit, seen);
+    fit
+}
+
+/// Pairs of track and pose that belong to the fit.
+fn sightings(fit: &Fit, seen: &Observations) -> impl Iterator<Item = (usize, usize)> {
+    let used: Vec<usize> = (0..seen.tracks.len())
+        .filter(|&track| fit.uses(track))
+        .collect();
+    let poses = seen.motors.len();
+    used.into_iter()
+        .flat_map(move |track| (0..poses).map(move |pose| (track, pose)))
+        .filter(|&(track, pose)| seen.tracks[track].pixels[pose].is_some())
+}
+
+pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f64 {
+    let motions = Motions::new(fit, seen);
+    let pixels: f64 = sightings(fit, seen)
+        .map(
+            |(track, pose)| match error(fit, seen, &motions, track, pose) {
+                Some(error) => huber(error.norm(), options.robust),
+                None => PENALTY_BEHIND,
+            },
+        )
+        .sum();
+    let lenses: f64 = fit
+        .lenses
+        .iter()
+        .flat_map(|lens| lens.radial)
+        .map(|k| options.lens_prior * k * k)
+        .sum();
+    pixels + lenses
+}
+
+fn huber(error: f64, limit: f64) -> f64 {
+    if error <= limit {
+        error * error
+    } else {
+        limit * (2.0 * error - limit)
+    }
+}
+
+/// Errors of one track in pixels, over the poses where it was seen.
+pub(crate) fn track_cost(
+    fit: &Fit,
+    seen: &Observations,
+    motions: &Motions,
+    track: usize,
+    limit: f64,
+) -> f64 {
+    (0..seen.motors.len())
+        .filter(|&pose| seen.tracks[track].pixels[pose].is_some())
+        .map(|pose| match error(fit, seen, motions, track, pose) {
+            Some(error) => huber(error.norm(), limit),
+            None => PENALTY_BEHIND,
+        })
+        .sum()
+}
+
+fn median_error(fit: &Fit, seen: &Observations) -> f64 {
+    let motions = Motions::new(fit, seen);
+    let mut errors: Vec<f64> = sightings(fit, seen)
+        .filter_map(|(track, pose)| error(fit, seen, &motions, track, pose))
+        .map(|error: Vector2<f64>| error.norm())
+        .collect();
+    if errors.is_empty() {
+        return f64::INFINITY;
+    }
+    let middle = errors.len() / 2;
+    *errors.select_nth_unstable_by(middle, f64::total_cmp).1
+}
+
+fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
+    let size = fit.shared_size();
+    let motions = Motions::new(fit, seen);
+    let empty = PointBlock {
+        square: Matrix3::zeros(),
+        gradient: Vector3::zeros(),
+        coupling: vec![],
+    };
+    let mut normal = Normal {
+        shared: DMatrix::zeros(size, size),
+        gradient: DVector::zeros(size),
+        points: vec![empty; seen.tracks.len()],
+    };
+    for (track, pose) in sightings(fit, seen) {
+        if let Some(row) = row(fit, seen, &motions, track, pose) {
+            normal.add(&row, (options.robust / row.error.norm()).min(1.0));
+        }
+    }
+    for (camera, lens) in fit.lenses.iter().enumerate() {
+        let start = camera * CAMERA_SIZE;
+        for (index, k) in lens.radial.iter().enumerate() {
+            normal.shared[(start + 1 + index, start + 1 + index)] += options.lens_prior;
+            normal.gradient[start + 1 + index] += options.lens_prior * k;
+        }
+        if options.free == Free::EverythingButLenses {
+            for index in 0..LENS_SIZE {
+                normal.shared[(start + index, start + index)] += HOLD;
+            }
+        }
+    }
+    for motor in (0..fit.screws.len()).filter(|&motor| !fit.solved[motor]) {
+        for index in fit.screw_start(motor)..fit.screw_start(motor) + SCREW_SIZE {
+            normal.shared[(index, index)] += HOLD;
+        }
+    }
+    if let Free::Screw(motor) = options.free {
+        let free = fit.screw_start(motor)..fit.screw_start(motor) + SCREW_SIZE;
+        for index in (0..size).filter(|index| !free.contains(index)) {
+            normal.shared[(index, index)] += HOLD;
+        }
+        for block in &mut normal.points {
+            block.square = Matrix3::zeros();
+            block.coupling.clear();
+        }
+    }
+    normal
+}
+
+impl Normal {
+    fn add(&mut self, row: &Row, weight: f64) {
+        let block = &mut self.points[row.track];
+        block.square += row.point.transpose() * row.point * weight;
+        block.gradient += row.point.transpose() * row.error * weight;
+        for &(a, effect) in &row.shared {
+            self.gradient[a] += weight * effect.dot(&row.error);
+            let pull = row.point.transpose() * effect * weight;
+            match block.coupling.iter_mut().find(|(column, _)| *column == a) {
+                Some((_, total)) => *total += pull,
+                None => block.coupling.push((a, pull)),
+            }
+            for &(b, other) in &row.shared {
+                self.shared[(a, b)] += weight * effect.dot(&other);
+            }
+        }
+    }
+}
+
+type Step = (DVector<f64>, Vec<Option<Vector3<f64>>>);
+
+fn step(normal: &Normal, damping: f64) -> Option<Step> {
+    let mut reduced = normal.shared.clone();
+    for index in 0..reduced.nrows() {
+        let diagonal = reduced[(index, index)];
+        reduced[(index, index)] += damping * diagonal + 1e-9;
+    }
+    let mut right = -&normal.gradient;
+    let inverses: Vec<Option<Matrix3<f64>>> = normal
+        .points
+        .iter()
+        .map(|block| {
+            let damped = block.square + Matrix3::from_diagonal(&block.square.diagonal()) * damping;
+            damped.try_inverse().filter(|_| block.square.trace() > 0.0)
+        })
+        .collect();
+    eliminate_points(normal, &inverses, &mut reduced, &mut right);
+    let shared = reduced.cholesky()?.solve(&right);
+    let points = normal
+        .points
+        .iter()
+        .zip(&inverses)
+        .map(|(block, inverse)| {
+            let pulled = block
+                .coupling
+                .iter()
+                .fold(block.gradient, |sum, (column, pull)| {
+                    sum + pull * shared[*column]
+                });
+            inverse.map(|inverse| -(inverse * pulled))
+        })
+        .collect();
+    Some((shared, points))
+}
+
+fn eliminate_points(
+    normal: &Normal,
+    inverses: &[Option<Matrix3<f64>>],
+    reduced: &mut DMatrix<f64>,
+    right: &mut DVector<f64>,
+) {
+    for (block, inverse) in normal.points.iter().zip(inverses) {
+        let Some(inverse) = inverse else { continue };
+        for (a, pull) in &block.coupling {
+            let weighted = inverse * pull;
+            right[*a] += weighted.dot(&block.gradient);
+            for (b, other) in &block.coupling {
+                reduced[(*a, *b)] -= weighted.dot(other);
+            }
+        }
+    }
+}
+
+/// Covariance of the shared unknowns. Directions that no picture can determine,
+/// such as overall size, are left out of the inverse.
+pub(crate) fn covariance(fit: &Fit, seen: &Observations, options: &Options) -> DMatrix<f64> {
+    let normal = build(fit, seen, options);
+    let mut reduced = normal.shared.clone();
+    let mut unused = normal.gradient.clone();
+    let inverses: Vec<_> = normal
+        .points
+        .iter()
+        .map(|block| block.square.try_inverse())
+        .collect();
+    eliminate_points(&normal, &inverses, &mut reduced, &mut unused);
+    // A median distance of a round 2D error is 1.177 standard deviations.
+    let variance = (fit.pixel_error / 1.177).powi(2).max(1e-12);
+    let eigen = reduced.symmetric_eigen();
+    let largest = eigen.eigenvalues.max();
+    let inverse = eigen.eigenvalues.map(|value| {
+        if value > 1e-11 * largest {
+            variance / value
+        } else {
+            0.0
+        }
+    });
+    &eigen.eigenvectors * DMatrix::from_diagonal(&inverse) * eigen.eigenvectors.transpose()
+}

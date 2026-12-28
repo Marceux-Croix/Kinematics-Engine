@@ -1,0 +1,15 @@
+[package]
+name = "estimator"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+mechanism = { workspace = true }
+nalgebra = "0.35.0"
+thiserror = "2.0.27"
+
+[dev-dependencies]
+sim = { workspace = true }
+rand = "0.10.5"

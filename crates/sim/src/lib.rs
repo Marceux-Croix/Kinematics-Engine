@@ -8,6 +8,7 @@ mod clock;
 mod motor;
 mod random;
 mod render;
+mod tracks;
 mod world;
 
 pub use arm::{ArmDesign, desktop_arm};
@@ -15,4 +16,5 @@ pub use bus::SimMotorBus;
 pub use camera::{SimCamera, webcam};
 pub use clock::Clock;
 pub use random::random_arm;
+pub use tracks::{SurfacePoint, see_points, surface_points};
 pub use world::{SimWorld, Truth};

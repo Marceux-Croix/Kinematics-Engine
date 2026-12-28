@@ -293,6 +293,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "estimator"
+version = "0.1.0"
+dependencies = [
+ "mechanism",
+ "nalgebra",
+ "rand 0.10.5",
+ "sim",
+ "thiserror",
+]
+
+[[package]]
 name = "form_urlencoded"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -836,6 +847,16 @@ dependencies = [
  "itoa",
  "ryu",
  "serde",
+]
+
+[[package]]
+name = "session-log"
+version = "0.1.0"
+dependencies = [
+ "device",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

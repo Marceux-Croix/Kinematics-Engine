@@ -20,7 +20,11 @@ pub fn open(motors: &str, cameras: &[String]) -> anyhow::Result<Devices> {
         "sim" => {
             let world = SimWorld::new(sim_design(detail)?, Clock::real());
             let model = world.design().mechanism.clone();
-            (Box::new(SimMotorBus::new(world.clone())), Some(model), Some(world))
+            (
+                Box::new(SimMotorBus::new(world.clone())),
+                Some(model),
+                Some(world),
+            )
         }
         other => bail!("there is no motor backend named {other:?}; try \"sim:desktop\""),
     };
@@ -75,9 +79,8 @@ mod tests {
 
     #[test]
     fn motors_and_cameras_are_chosen_independently() {
-        let cameras = |names: &[&str]| -> Vec<String> {
-            names.iter().map(|name| name.to_string()).collect()
-        };
+        let cameras =
+            |names: &[&str]| -> Vec<String> { names.iter().map(|name| name.to_string()).collect() };
         let devices = open("sim:random:3:5", &cameras(&["sim:side"])).unwrap();
         assert_eq!(devices.cameras.len(), 1);
         assert_eq!(devices.known_model.unwrap().joints.len(), 5);

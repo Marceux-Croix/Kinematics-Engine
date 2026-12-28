@@ -1,0 +1,88 @@
+//! The unknowns of the fit. Everything is expressed in the frame of the first
+//! camera, at the reference pose, in units that the camera cannot tell apart
+//! from any other scale.
+
+use crate::{Screw, Structure};
+use mechanism::Lens;
+use nalgebra::{DMatrix, Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
+
+/// Numbers per camera: focal length (as a logarithm), two for distortion.
+pub(crate) const LENS_SIZE: usize = 3;
+const PLACE_SIZE: usize = 6;
+pub(crate) const CAMERA_SIZE: usize = LENS_SIZE + PLACE_SIZE;
+pub(crate) const SCREW_SIZE: usize = 4;
+
+#[derive(Clone, Debug)]
+pub struct Fit {
+    pub structure: Structure,
+    pub lenses: Vec<Lens>,
+    /// Takes a point from the first camera's frame to each camera's frame.
+    pub to_camera: Vec<Isometry3<f64>>,
+    pub screws: Vec<Screw>,
+    /// Whether each joint was seen well enough to solve. The screw of an unsolved
+    /// joint means nothing.
+    pub solved: Vec<bool>,
+    /// Place of each track's point at the reference pose.
+    pub points: Vec<Option<Point3<f64>>>,
+    /// Usual distance between seen and predicted pixels.
+    pub pixel_error: f64,
+    /// Covariance of the camera and screw numbers, in the order of `apply`.
+    pub covariance: Option<DMatrix<f64>>,
+}
+
+impl Fit {
+    pub(crate) fn shared_size(&self) -> usize {
+        self.lenses.len() * CAMERA_SIZE + self.screws.len() * SCREW_SIZE
+    }
+
+    pub(crate) fn screw_start(&self, motor: usize) -> usize {
+        self.lenses.len() * CAMERA_SIZE + motor * SCREW_SIZE
+    }
+
+    /// Whether every joint that carries the track's point is solved.
+    pub(crate) fn uses(&self, track: usize) -> bool {
+        self.points[track].is_some()
+            && self.structure.link_of_track[track]
+                .is_some_and(|link| self.structure.chain(link).iter().all(|&m| self.solved[m]))
+    }
+
+    pub(crate) fn apply(&self, shared: &[f64], points: &[Option<Vector3<f64>>]) -> Self {
+        let mut next = self.clone();
+        for (camera, change) in shared
+            .chunks(CAMERA_SIZE)
+            .take(self.lenses.len())
+            .enumerate()
+        {
+            let lens = &mut next.lenses[camera];
+            lens.focal *= change[0].clamp(-0.5, 0.5).exp();
+            lens.radial[0] += change[1];
+            lens.radial[1] += change[2];
+            let turn = UnitQuaternion::from_scaled_axis(Vector3::from_column_slice(&change[3..6]));
+            let shift = Translation3::new(change[6], change[7], change[8]);
+            next.to_camera[camera] = shift * turn * self.to_camera[camera];
+        }
+        for (motor, screw) in next.screws.iter_mut().enumerate() {
+            let start = self.screw_start(motor);
+            *screw = screw.adjusted([0, 1, 2, 3].map(|i| shared[start + i]));
+        }
+        for (point, change) in next.points.iter_mut().zip(points) {
+            if let (Some(point), Some(change)) = (point, change) {
+                *point += change;
+            }
+        }
+        next
+    }
+
+    /// Changes the unit of length. Every picture stays the same.
+    pub(crate) fn rescale(&mut self, factor: f64) {
+        for place in &mut self.to_camera {
+            place.translation.vector *= factor;
+        }
+        for screw in &mut self.screws {
+            screw.through *= factor;
+        }
+        for point in self.points.iter_mut().flatten() {
+            *point *= factor;
+        }
+    }
+}
