@@ -4,7 +4,10 @@ use crate::{ArmDesign, Clock, motor::Servo};
 use mechanism::{JointId, MotorAddress, link_poses};
 use nalgebra::{Isometry3, Vector3, center};
 use std::{
+    io,
+    net::{Ipv4Addr, SocketAddr, UdpSocket},
     sync::{Arc, Mutex, MutexGuard},
+    thread,
     time::Duration,
 };
 
@@ -24,6 +27,8 @@ pub struct SimWorld {
     design: Arc<ArmDesign>,
     clock: Clock,
     state: Arc<Mutex<State>>,
+    /// Where the true pose comes from when the arm runs in another process.
+    shown: Option<Arc<Mutex<UdpSocket>>>,
 }
 
 /// What is really true in the simulator. The learning code must never use it.
@@ -51,7 +56,53 @@ impl SimWorld {
                 joints,
                 simulated_to,
             })),
+            shown: None,
         }
+    }
+
+    /// Sends the true joint positions to a viewer on this computer, 100 times a
+    /// second, for as long as this process runs.
+    pub fn show_to(&self, viewer: SocketAddr) -> io::Result<()> {
+        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
+        socket.connect(viewer)?;
+        let world = self.clone();
+        thread::spawn(move || {
+            loop {
+                let joints = world.truth().joints;
+                let packet: Vec<u8> = joints
+                    .iter()
+                    .flat_map(|joint| joint.to_le_bytes())
+                    .collect();
+                // A viewer that is not there yet is no reason to stop.
+                let _ = socket.send(&packet);
+                thread::sleep(Duration::from_millis(10));
+            }
+        });
+        Ok(())
+    }
+
+    /// The same arm as in another process that shows itself to `socket`. Only
+    /// simulated cameras use it; it has no motors of its own.
+    pub fn shown_on(design: ArmDesign, socket: UdpSocket) -> io::Result<Self> {
+        socket.set_nonblocking(true)?;
+        Ok(Self {
+            shown: Some(Arc::new(Mutex::new(socket))),
+            ..Self::new(design, Clock::real())
+        })
+    }
+
+    /// Takes over the newest pose that the other process sent.
+    fn receive(&self, socket: &UdpSocket) -> Vec<f64> {
+        let mut state = self.state.lock().expect("simulation state");
+        let mut packet = [0; 8 * 64];
+        while let Ok((size, sender)) = socket.recv_from(&mut packet) {
+            if sender.ip().is_loopback() && size == 8 * state.joints.len() {
+                let values = packet[..size].chunks_exact(8);
+                let value = |bytes: &[u8]| f64::from_le_bytes(bytes.try_into().expect("8 bytes"));
+                state.joints = values.map(value).collect();
+            }
+        }
+        state.joints.clone()
     }
 
     pub fn design(&self) -> &ArmDesign {
@@ -63,7 +114,10 @@ impl SimWorld {
     }
 
     pub fn truth(&self) -> Truth {
-        let joints = self.advance().joints.clone();
+        let joints = match &self.shown {
+            Some(socket) => self.receive(&socket.lock().expect("viewer socket")),
+            None => self.advance().joints.clone(),
+        };
         let link_poses = link_poses(&self.design.mechanism, &joints).expect("valid design");
         Truth { joints, link_poses }
     }

@@ -798,6 +798,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
+name = "safety"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "device",
+ "serde",
+ "serde_json",
+ "sim",
+]
+
+[[package]]
 name = "serde"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -902,6 +914,7 @@ dependencies = [
  "mechanism",
  "nalgebra",
  "rand 0.10.5",
+ "thiserror",
 ]
 
 [[package]]

@@ -35,6 +35,7 @@ pub fn check_motor_bus(bus: &mut dyn MotorBus, mut wait: impl FnMut(Duration)) {
         );
 
         let first = bus.read(id).expect("read");
+        let began = first.time;
         let start = first.position.expect("position");
         let middle = (motor.range[0] + motor.range[1]) / 2.0;
         let goal = start + 0.03_f64.copysign(middle - start);
@@ -47,11 +48,16 @@ pub fn check_motor_bus(bus: &mut dyn MotorBus, mut wait: impl FnMut(Duration)) {
         for _ in 0..100 {
             wait(STEP);
             let now = bus.read(id).expect("read");
-            assert!(now.time > before.time, "motor {id} time does not advance");
-            let moved = now.position.expect("position") - before.position.expect("position");
-            fastest = fastest.max(moved.abs() / (now.time - before.time).as_secs_f64());
+            assert!(now.time >= before.time, "motor {id} time goes backward");
+            // Two reads may see the same reading when the device is slower.
+            let passed = (now.time - before.time).as_secs_f64();
+            if passed > 0.0 {
+                let moved = now.position.expect("position") - before.position.expect("position");
+                fastest = fastest.max(moved.abs() / passed);
+            }
             before = now;
         }
+        assert!(before.time > began, "motor {id} time does not advance");
         let reached = before.position.expect("position");
         assert!((reached - goal).abs() < 0.01, "motor {id} missed its goal");
         assert!(fastest < 0.75, "motor {id} ignored its speed cap");

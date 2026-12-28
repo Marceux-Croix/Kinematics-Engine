@@ -10,3 +10,4 @@ nalgebra = "0.35.0"
 device = { workspace = true }
 mechanism = { workspace = true }
 rand = "0.10.5"
+thiserror = "2.0.27"

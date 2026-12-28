@@ -15,6 +15,7 @@ sim = { path = "crates/sim" }
 estimator = { path = "crates/estimator" }
 vision = { path = "crates/vision" }
 learner = { path = "crates/learner" }
+safety = { path = "crates/safety" }
 session-log = { path = "crates/session-log" }
 
 [profile.dev]

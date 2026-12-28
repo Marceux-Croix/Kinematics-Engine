@@ -58,10 +58,9 @@ fn parts(fit: &Fit, seen: &Observations) -> Vec<Observations> {
         for (index, track) in part.tracks.iter_mut().enumerate() {
             if let (Some(point), Some(link)) =
                 (fit.points[index], fit.structure.link_of_track[index])
+                && (point.x > middles[link].x) != side
             {
-                if (point.x > middles[link].x) != side {
-                    track.pixels.fill(None);
-                }
+                track.pixels.fill(None);
             }
         }
         part

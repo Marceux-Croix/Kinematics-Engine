@@ -3,6 +3,7 @@
 
 mod arm;
 mod bus;
+mod by_name;
 mod camera;
 mod clock;
 mod faults;
@@ -14,6 +15,7 @@ mod world;
 
 pub use arm::{ArmDesign, Surface, desktop_arm};
 pub use bus::SimMotorBus;
+pub use by_name::{UnknownArm, design_by_name};
 pub use camera::{SimCamera, webcam};
 pub use clock::Clock;
 pub use faults::WebcamFaults;
