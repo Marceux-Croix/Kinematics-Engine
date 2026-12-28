@@ -4,6 +4,7 @@
 mod explore;
 mod look;
 mod look_again;
+mod pairs;
 mod probe;
 mod routine;
 

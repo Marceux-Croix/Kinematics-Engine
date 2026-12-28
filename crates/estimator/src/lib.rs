@@ -11,6 +11,7 @@ mod model;
 mod next_pose;
 mod observations;
 mod order;
+mod path;
 mod relocate;
 mod residuals;
 mod result;

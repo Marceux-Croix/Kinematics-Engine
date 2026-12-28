@@ -24,7 +24,9 @@ impl Drawing {
                 let size = size.map(|side| side as usize);
                 let reach = world.design().reach();
                 let around = Surroundings::new(world.design().scene, reach, mesh.color());
-                Self::Shape(Raster::new(model, size, pixel_rays(model, size), around))
+                let stickers = world.design().stickers.clone();
+                let rays = pixel_rays(model, size);
+                Self::Shape(Raster::new(model, size, rays, around, stickers))
             }
             None => Self::Bars(Renderer::new(model, size, &world.design().clutter)),
         }

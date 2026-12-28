@@ -9,7 +9,7 @@ use crate::{
 use memmap2::MmapMut;
 use serde::Serialize;
 use std::{
-    io::{BufRead, BufReader, Write},
+    io::{self, BufRead, BufReader, Write},
     path::Path,
     process::{Child, ChildStdin, Command, Stdio},
     sync::mpsc,
@@ -52,6 +52,22 @@ enum Shown<'a> {
     },
 }
 
+/// Linux refuses to start a program that is still open for writing, for example just
+/// after it was copied into its folder. That passes in a moment.
+fn spawn_when_free(command: &mut Command) -> io::Result<Child> {
+    const TRIES: usize = 50;
+    const PAUSE: Duration = Duration::from_millis(20);
+    for _ in 1..TRIES {
+        match command.spawn() {
+            Err(error) if error.kind() == io::ErrorKind::ExecutableFileBusy => {
+                thread::sleep(PAUSE);
+            }
+            result => return result,
+        }
+    }
+    command.spawn()
+}
+
 impl ProcessRunner {
     pub fn start(file: &Path, arguments: &[String], patience: Duration) -> Result<Self, Fault> {
         let load = |error: std::io::Error| Fault::Load(error.to_string());
@@ -59,14 +75,14 @@ impl ProcessRunner {
         shared.as_file().set_len(ROOM).map_err(load)?;
         // The file is ours, and the plugin only reads it.
         let memory = unsafe { MmapMut::map_mut(shared.as_file()) }.map_err(load)?;
-        let mut child = Command::new(file)
+        let mut command = Command::new(file);
+        command
             .args(arguments)
             .arg(shared.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(load)?;
+            .stderr(Stdio::null());
+        let mut child = spawn_when_free(&mut command).map_err(load)?;
         let input = child.stdin.take().expect("input is piped");
         let output = BufReader::new(child.stdout.take().expect("output is piped"));
         let (tell, answers) = mpsc::channel();

@@ -26,6 +26,8 @@ use vision::{ClassicTracker, Steady, Tracker};
 
 /// Usual error of the point tracker, in pixels.
 const TRACKING_NOISE: f64 = 0.4;
+/// An explorer plugin can choose this many poses, so that it cannot go on forever.
+const MOST_PLUGIN_POSES: usize = 14;
 /// Shares of the progress display for watching the arm and for the solution.
 const WATCHING: f64 = 0.6;
 const SOLVING: f64 = 0.05;
@@ -173,12 +175,11 @@ fn learn(
         }
     };
     let mut built_in = InformedExplorer::new(TRACKING_NOISE, 1);
-    let most = built_in.most;
     let explorer_slot = plugins.slot(PluginKind::Explorer);
     let mut from_plugin = explorer_slot.map(|slot| PluginExplorer {
         slot,
         reserve: &mut built_in,
-        most,
+        most: MOST_PLUGIN_POSES,
         fault: None,
     });
     let mut own = InformedExplorer::new(TRACKING_NOISE, 1);

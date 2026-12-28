@@ -63,7 +63,7 @@ pub(crate) const BUMPED: f64 = 2.0;
 /// A camera that is bumped again and again cannot be used.
 const MOST_VIEWS: usize = 6;
 /// Mixed poses that the progress display expects.
-const USUAL_MIXES: usize = 10;
+const USUAL_MIXES: usize = 24;
 
 /// Moves the arm around its present pose and returns what the cameras saw.
 pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {

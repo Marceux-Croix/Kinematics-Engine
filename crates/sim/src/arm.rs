@@ -1,7 +1,7 @@
 //! The true design of a simulated arm. Only the simulator, tests and displays
 //! may read it.
 
-use crate::{Bar, Mesh, Scene};
+use crate::{Bar, Mesh, Scene, Sticker};
 use mechanism::{
     ActuationTerm, Actuator, Drive, Joint, JointId, JointKind, Learned, Link, LinkId, Mechanism,
     MotorAddress,
@@ -40,6 +40,8 @@ pub struct ArmDesign {
     pub clutter: Vec<Bar>,
     /// The true look of the arm. Without it, each link is drawn as rounded bars.
     pub mesh: Option<Mesh>,
+    /// Printed stickers on an arm that has its true look.
+    pub stickers: Vec<Sticker>,
     /// What is around an arm that has its true look.
     pub scene: Scene,
     /// Torque that each motor can hold, in newton meters.
@@ -128,6 +130,7 @@ pub(crate) fn chain(base: (f64, f64), segments: Vec<Segment>) -> ArmDesign {
         table: Some(0.0),
         clutter: vec![],
         mesh: None,
+        stickers: vec![],
         scene: Scene::Plain,
         rated_torque: 2.5,
     }

@@ -1,6 +1,9 @@
 //! Simulated arms by name, for start options.
 
-use crate::{ArmDesign, Surface, arm_with_gripper, cr10, desktop_arm, random_arm, so101};
+use crate::{
+    ArmDesign, Surface, arm_with_gripper, cr10, desktop_arm, gripper::with_gripper, random_arm,
+    so101, stickers::place_stickers,
+};
 use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq)]
@@ -10,6 +13,8 @@ use thiserror::Error;
 pub struct UnknownArm(String);
 
 /// "desktop", "bare", "stickered", "gripper", "so101", "cr10" or "random:<seed>:<joints>" with 1 to 12 joints.
+/// The CR10 can have a gripper, "cr10+gripper", and both real arms can have stickers, for
+/// example "so101+stickers".
 pub fn design_by_name(name: &str) -> Result<ArmDesign, UnknownArm> {
     let with = |surface| ArmDesign {
         surface,
@@ -29,9 +34,18 @@ pub fn design_by_name(name: &str) -> Result<ArmDesign, UnknownArm> {
         "stickered" => Ok(with(Surface::Stickered)),
         "gripper" => Ok(arm_with_gripper()),
         "so101" => Ok(so101()),
+        "so101+stickers" => Ok(stickered(so101())),
         "cr10" => Ok(cr10()),
+        "cr10+gripper" => Ok(with_gripper(cr10())),
+        "cr10+gripper+stickers" => Ok(stickered(with_gripper(cr10()))),
         _ => random().ok_or_else(|| UnknownArm(name.into())),
     }
+}
+
+fn stickered(mut design: ArmDesign) -> ArmDesign {
+    let mesh = design.mesh.as_ref();
+    design.stickers = mesh.map_or(vec![], |mesh| place_stickers(mesh, design.reach(), 1));
+    design
 }
 
 #[cfg(test)]

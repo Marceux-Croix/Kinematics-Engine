@@ -2,7 +2,7 @@
 //! point keeps the nearest triangle.
 
 use crate::{
-    Mesh,
+    Facet, Mesh, Sticker,
     scene::{Seen, Surroundings},
 };
 use mechanism::CameraModel;
@@ -28,6 +28,7 @@ pub(crate) struct Raster {
     camera: CameraModel,
     size: [usize; 2],
     around: Surroundings,
+    stickers: Vec<Sticker>,
     rays: Vec<Vector3<f64>>,
     /// Color and depth of each pixel without the arm.
     empty: Vec<([f32; 3], f32)>,
@@ -46,11 +47,13 @@ impl Raster {
         size: [usize; 2],
         rays: Vec<Vector3<f64>>,
         around: Surroundings,
+        stickers: Vec<Sticker>,
     ) -> Self {
         let mut raster = Self {
             camera: camera.clone(),
             size,
             around,
+            stickers,
             rays,
             empty: vec![],
         };
@@ -128,7 +131,8 @@ impl Raster {
         let mut colors = vec![[0.0; 3]; size[0] * size[1]];
         let light = LIGHT.normalize();
         let eye = self.camera.pose.value.translation.vector.cast::<f32>();
-        for (facets, pose) in mesh.0.iter().zip(poses) {
+        for (link, (facets, pose)) in mesh.0.iter().zip(poses).enumerate() {
+            let stickers: Vec<_> = self.stickers.iter().filter(|s| s.link == link).collect();
             let to_camera = self.camera.pose.value.inverse() * pose;
             let turn = pose.rotation.cast::<f32>();
             for facet in facets {
@@ -155,7 +159,13 @@ impl Raster {
                     let gloss = (side * half.dot(&normal)).max(0.0).powi(24);
                     let lit = 0.55 + 0.75 * (side * normal.dot(&light)).max(0.0);
                     depths[at] = depth;
-                    colors[at] = facet.color.map(|channel| channel * lit + 0.10 * gloss);
+                    // The shares are those of the picture, so they need the depths again.
+                    let place = printed_place(facet, &flat, shares);
+                    let own = turn.inverse() * normal * side;
+                    let printed = stickers.iter().find_map(|s| s.color(&place, &own));
+                    colors[at] = printed
+                        .unwrap_or(facet.color)
+                        .map(|channel| channel * lit + 0.10 * gloss);
                 });
             }
         }
@@ -199,6 +209,14 @@ impl Raster {
             depths: corners.map(|corner| corner.z as f32),
         })
     }
+}
+
+/// The place on the triangle, in the frame of its link.
+fn printed_place(facet: &Facet, flat: &Flat, shares: [f32; 3]) -> Point3<f32> {
+    let weights = [0, 1, 2].map(|i| shares[i] / flat.depths[i]);
+    let corners = facet.corners.iter().zip(weights);
+    let sum: Vector3<f32> = corners.map(|(corner, weight)| corner.coords * weight).sum();
+    Point3::from(sum / weights.iter().sum::<f32>())
 }
 
 /// Calls `set` for each sample inside the triangle, with its index, its depth and the

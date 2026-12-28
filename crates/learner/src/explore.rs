@@ -1,7 +1,9 @@
 //! Chooses the mixed poses that the arm visits after each motor moved alone.
 
+use crate::pairs::paired_poses;
 use estimator::{Fit, Observations, best_next, find_structure, fit, refine};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
+use std::collections::VecDeque;
 
 /// Chooses where the arm goes next.
 pub trait Explorer {
@@ -10,14 +12,13 @@ pub trait Explorer {
     fn next(&mut self, seen: &Observations, reach: f64) -> Option<Vec<f64>>;
 }
 
-/// Tries random poses on the present answer and takes the one that would shrink
-/// the errors the most.
+/// First turns each joint together with the one that it carries. Then tries random poses
+/// on the present answer and takes the one that would shrink the errors the most.
 pub struct InformedExplorer {
     /// Usual tracking error in pixels.
     pub noise: f64,
     pub candidates: usize,
-    /// Random poses at the start. The order of the joints shows only in these.
-    pub first: usize,
+    /// Most poses that are chosen by the present answer.
     pub most: usize,
     /// A pose that shrinks the errors by less than this share is not worth its time.
     pub worth: f64,
@@ -26,7 +27,10 @@ pub struct InformedExplorer {
     /// The expected error of the tip before each one, as a share of the arm's size.
     pub errors: Vec<f64>,
     rng: StdRng,
-    taken: usize,
+    /// Poses that turn two joints, once they are planned. The order of the joints shows
+    /// only when several move.
+    pairs: Option<VecDeque<Vec<f64>>>,
+    chosen: usize,
     answer: Option<Fit>,
 }
 
@@ -35,13 +39,13 @@ impl InformedExplorer {
         Self {
             noise,
             candidates: 16,
-            first: 8,
-            most: 14,
+            most: 6,
             worth: 0.01,
             gains: vec![],
             errors: vec![],
             rng: StdRng::seed_from_u64(seed),
-            taken: 0,
+            pairs: None,
+            chosen: 0,
             answer: None,
         }
     }
@@ -57,14 +61,15 @@ impl InformedExplorer {
 
 impl Explorer for InformedExplorer {
     fn next(&mut self, seen: &Observations, reach: f64) -> Option<Vec<f64>> {
-        if self.taken == self.most {
+        let plan = || paired_poses(seen, self.noise, reach).into();
+        if let Some(pose) = self.pairs.get_or_insert_with(plan).pop_front() {
+            return Some(pose);
+        }
+        if self.chosen == self.most {
             return None;
         }
-        self.taken += 1;
+        self.chosen += 1;
         let start = seen.motors[0].clone();
-        if self.taken <= self.first {
-            return Some(self.random_pose(&start, reach));
-        }
         let answer = match &self.answer {
             Some(answer) => Some(refine(answer, seen, self.noise)),
             None => fit(seen, &find_structure(seen, self.noise), self.noise).ok(),

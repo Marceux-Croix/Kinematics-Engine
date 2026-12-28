@@ -60,6 +60,22 @@ fn pictures_arrive_through_shared_memory() {
     println!("two pictures took {:?}", begun.elapsed());
 }
 
+/// Only Linux refuses to start a program that is open for writing.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_program_that_is_still_being_copied_starts_a_moment_later() {
+    let folder = plugin("good");
+    let program = folder.path().join("brightest");
+    let open = fs::OpenOptions::new().append(true).open(program).unwrap();
+    let copy = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        drop(open);
+    });
+    let mut slot = Slot::load(folder.path(), true, &[]).unwrap();
+    assert!(slot.call(&start()).is_ok());
+    copy.join().unwrap();
+}
+
 #[test]
 fn a_program_needs_the_permission_of_the_user() {
     let folder = plugin("good");

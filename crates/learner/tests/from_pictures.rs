@@ -52,13 +52,9 @@ fn learn_with(design: ArmDesign, cameras: usize, poor: Option<u64>, plan: &Plan)
     let clock = world.clock().clone();
     let start = truth_from_below(&world, plan.take_up);
     let mut explorer = InformedExplorer::new(NOISE, 1);
-    // For surveys: how many poses are random before the informed ones begin, and how
-    // many there are in all.
+    // For surveys: how many poses are chosen by the present answer.
     if let Ok(most) = std::env::var("MOST") {
         explorer.most = most.parse().unwrap();
-    }
-    if let Ok(first) = std::env::var("FIRST") {
-        explorer.first = first.parse().unwrap();
     }
     let tools = Tools {
         bus: &mut SimMotorBus::new(world.clone()),

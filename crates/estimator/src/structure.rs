@@ -5,7 +5,8 @@
 //! the order of the links. Grouping points by common motion follows Sturm,
 //! Plagemann and Burgard (2008) and the published AutoURDF method.
 
-use crate::Observations;
+use crate::{Observations, Track, path::moves_along};
+use nalgebra::Vector2;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Structure {
@@ -89,22 +90,17 @@ pub fn find_structure(seen: &Observations, noise: f64) -> Structure {
     structure
 }
 
-/// A point has moved when it is this many times the noise away from its start.
-const MOVED: f64 = 4.0;
-
-/// Whether each track moved when `motor` moved alone. `None` when it was not seen.
+/// Whether each track moved when `motor` moved alone. `None` when that is not clear.
 pub(crate) fn responses_to(seen: &Observations, motor: usize, noise: f64) -> Vec<Option<bool>> {
     let poses = seen.poses_of_motor_alone(motor);
-    seen.tracks
-        .iter()
-        .map(|track| {
-            let from = track.pixels[0]?;
-            let farthest = poses
-                .iter()
-                .filter_map(|&pose| track.pixels[pose])
-                .map(|to| (to[0] - from[0]).hypot(to[1] - from[1]))
-                .max_by(f64::total_cmp)?;
-            Some(farthest > MOVED * noise)
-        })
-        .collect()
+    let turns: Vec<f64> = poses.iter().map(|&pose| seen.moved(pose, motor)).collect();
+    let respond = |track: &Track| {
+        let from = track.pixels[0]?;
+        let path = poses.iter().zip(&turns).filter_map(|(&pose, &turn)| {
+            let to = track.pixels[pose]?;
+            Some((turn, Vector2::new(to[0] - from[0], to[1] - from[1])))
+        });
+        moves_along(&path.collect::<Vec<_>>(), noise)
+    };
+    seen.tracks.iter().map(respond).collect()
 }
