@@ -13,7 +13,7 @@ use crate::{
     gears::{cost_with_gears, with_gears, without_gears},
     mirror::settle_mirrors,
     order::improve_order,
-    residuals::{Motions, row},
+    residuals::{Motions, error, row},
     solver::{Free, Options, covariance, fair_cost, solve, total_cost, track_cost},
     structure::responses_to,
 };
@@ -415,11 +415,10 @@ fn reassign(fit: &mut Fit, seen: &Observations, noise: f64) -> usize {
                 best = (cost, other, moved);
             }
         }
-        let sightings = seen.tracks[track].pixels.iter().flatten().count() as f64;
-        usual_errors.push((track, (best.0 / sightings).sqrt()));
         changed += usize::from(best.1 != link);
         fit.structure.link_of_track[track] = Some(best.1);
         fit.points[track] = Some(best.2);
+        usual_errors.push((track, usual_error(fit, seen, &motions, track)));
     }
     // While the whole fit is still rough, its middle error is large too, so good
     // points are not dropped for the fault of the fit.
@@ -435,6 +434,20 @@ fn reassign(fit: &mut Fit, seen: &Observations, noise: f64) -> usize {
         changed += 1;
     }
     changed
+}
+
+/// The middle error of a track. The tracker can take a whole link for something else
+/// in one picture, and an average would then condemn all its points.
+fn usual_error(fit: &Fit, seen: &Observations, motions: &Motions, track: usize) -> f64 {
+    let mut errors: Vec<f64> = (0..seen.motors.len())
+        .filter(|&pose| seen.tracks[track].pixels[pose].is_some())
+        .map(|pose| error(fit, seen, motions, track, pose).map_or(f64::INFINITY, |e| e.norm()))
+        .collect();
+    errors.sort_by(f64::total_cmp);
+    errors
+        .get(errors.len() / 2)
+        .copied()
+        .unwrap_or(f64::INFINITY)
 }
 
 /// Marks joints that carry too few points as unsolved.

@@ -260,6 +260,24 @@ fn gear_ratios_are_learned() {
     assert!(worst < 0.03, "worst ratio error {worst:.3}");
 }
 
+/// The tracker can take a whole link for something else in a few pictures.
+#[test]
+fn a_few_wrong_pictures_do_not_cost_a_joint() {
+    let mut case = watch(1, 5, 1, 0.3);
+    let last = case.true_links.iter().map(|link| *link == 5);
+    for (track, _) in case.seen.tracks.iter_mut().zip(last).filter(|(_, on)| *on) {
+        for pose in [32, 41, 50] {
+            if let Some(pixel) = &mut track.pixels[pose] {
+                pixel[0] += 95.0;
+            }
+        }
+    }
+    let fit = fit(&case.seen, &find_structure(&case.seen, 0.3), 0.3).unwrap();
+    assert!(fit.solved.iter().all(|solved| *solved), "{:?}", fit.solved);
+    let errors = axis_errors(&case, &fit);
+    assert!(errors.iter().all(|error| *error < 1.5), "{errors:.2?}");
+}
+
 #[test]
 fn a_second_camera_helps() {
     let error = |cameras| {
