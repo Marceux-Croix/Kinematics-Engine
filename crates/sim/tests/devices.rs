@@ -159,3 +159,34 @@ fn a_hand_reaches_an_arm_in_another_process() {
     let moved = moved.expect("the hand and the camera wait for each other");
     assert!(moved > 0.02, "the hand did not reach the arm: {moved}");
 }
+
+#[test]
+fn the_table_holds_the_arm() {
+    let world = SimWorld::new(desktop_arm(), Clock::manual());
+    let mut bus = SimMotorBus::new(world.clone());
+    // Joint 2 bends the arm down to one side until it lies on the table.
+    let id = MotorId("2".into());
+    bus.set_caps(&id, 1.0, 0.5).unwrap();
+    bus.set_goal(&id, -1.5).unwrap();
+    for _ in 0..200 {
+        world.clock().wait(Duration::from_millis(20));
+        world.truth();
+    }
+    let truth = world.truth();
+    let tip = truth.link_poses[6] * Point3::new(0.0, 0.0, 0.04);
+    println!("tip at {:.4} m, joint 2 at {:.3}", tip.z, truth.joints[1]);
+    assert!(tip.z > 0.0 && tip.z < 0.03);
+    assert!(
+        bus.read(&id).unwrap().load.unwrap().abs() > 0.4,
+        "it does not push back"
+    );
+    bus.set_goal(&id, 0.0).unwrap();
+    for _ in 0..200 {
+        world.clock().wait(Duration::from_millis(20));
+        world.truth();
+    }
+    assert!(
+        (world.truth().joints[1] - 0.2).abs() < 0.01,
+        "it cannot leave the table"
+    );
+}

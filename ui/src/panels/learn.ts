@@ -41,11 +41,12 @@ export class LearnPanel implements Panel {
     this.plugins.forEach((list) => list.hello(message));
     this.learned = learned;
     const unsure = learned ? (model?.joints ?? []) : [];
-    this.doubts.replaceChildren(
-      ...unsure
-        .filter(({ axis }) => axis.status === "unknown")
-        .map(({ name, axis }) => make("li", {}, `${name}: not known. ${axis.reason ?? ""}`)),
+    const unknown = unsure.filter(({ axis }) => axis.status === "unknown");
+    const lines = unknown.map(({ name, axis }) =>
+      make("li", {}, `${name}: not known. ${axis.reason ?? ""}`),
     );
+    const sheet = make("a", { href: "/stickers.html", target: "_blank" }, "Print stickers");
+    this.doubts.replaceChildren(...lines, ...(lines.length > 0 ? [make("li", {}, sheet)] : []));
   }
 
   state({ learning }: ArmState): void {

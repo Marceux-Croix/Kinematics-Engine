@@ -247,7 +247,15 @@ fn step(design: &ArmDesign, state: &mut State, holding: &[f64]) {
             }
             _ => stops,
         };
-        servo.step(STEP, holding[index] * ratio.signum(), stops);
+        let holding = holding[index] * ratio.signum();
+        let before = servo.clone();
+        servo.step(STEP, holding, stops);
+        let reached = to_joint(design, index, servo.position);
+        if servo.torque_on && presses_on_table(design, &state.joints, index, reached) {
+            let here = before.position;
+            *servo = before;
+            servo.step(STEP, holding, [here, here]);
+        }
         if servo.torque_on {
             let driven = to_joint(design, index, servo.position);
             let joint = &mut state.joints[index];
@@ -256,6 +264,28 @@ fn step(design: &ArmDesign, state: &mut State, holding: &[f64]) {
                 .clamp(range[0], range[1]);
         }
     }
+}
+
+/// Whether turning one joint to `reached` pushes a link into the table. The first
+/// two links stand on it.
+fn presses_on_table(design: &ArmDesign, joints: &[f64], index: usize, reached: f64) -> bool {
+    let (Some(table), true) = (design.table, reached != joints[index]) else {
+        return false;
+    };
+    let lowest = |joints: &[f64]| {
+        let poses = link_poses(&design.mechanism, joints).expect("valid design");
+        let links = design.mechanism.links.iter().zip(poses).skip(2);
+        links
+            .map(|(link, pose)| {
+                let (start, end, radius) = link.shape[0];
+                (pose * start).z.min((pose * end).z) - radius
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    let mut next = joints.to_vec();
+    next[index] = reached;
+    let after = lowest(&next);
+    after < table && after < lowest(joints)
 }
 
 /// Torque that each joint needs against gravity, as a fraction of rated torque.

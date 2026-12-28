@@ -1,0 +1,331 @@
+//! What each command does with the arm.
+
+use super::*;
+
+impl Arm {
+    pub fn obey(&mut self, command: Command) -> Done {
+        match command {
+            Command::AreaIsClear => {
+                self.notice = None;
+                self.bus.area_is_clear().map_err(|e| e.to_string())
+            }
+            Command::Stop => self.stop(),
+            Command::Learn => self.learn(),
+            Command::LookAgain => self.look_again(),
+            Command::SetJoint { joint, position } => {
+                self.may_move()?;
+                self.with_scene(|mover, scene| mover.drag(scene, joint, position))
+            }
+            Command::Click { camera, at } => {
+                let place = self.clicked(camera, at)?;
+                self.go(Action::Tip { place })
+            }
+            Command::MoveTip { place } => self.go(Action::Tip { place }),
+            Command::JogJoint { joint, speed } => self.jog(Jog::Joint { joint, speed }),
+            Command::JogTip { direction } => self.jog(Jog::Tip { direction }),
+            Command::EndJog => {
+                if !self.mover.is_resting() {
+                    self.mover.end_jog();
+                    self.hold_here();
+                }
+                Ok(())
+            }
+            Command::Gripper { open } => self.go(Action::Gripper { open }),
+            Command::SetGripper {
+                joint,
+                open,
+                closed,
+            } => self.set_gripper(joint, open, closed),
+            Command::SetLength {
+                joints,
+                millimeters,
+            } => {
+                let model = self.knowledge.model.as_mut().ok_or(NOT_LEARNED)?;
+                self.changed = true;
+                model
+                    .set_measured(joints.map(JointId), millimeters)
+                    .map_err(|error| error.to_string())
+            }
+            Command::SetBoxes { boxes } => {
+                if !boxes
+                    .as_flattened()
+                    .as_flattened()
+                    .iter()
+                    .all(|v| v.is_finite())
+                {
+                    return Err("The corners of a box must be numbers.".into());
+                }
+                self.knowledge.boxes = boxes;
+                self.desk.problem = None;
+                self.changed = true;
+                Ok(())
+            }
+            Command::AddStep { name, tip } => self.add_step(name, tip),
+            Command::SetSequence { sequence } => {
+                self.not_running()?;
+                self.desk.replace(sequence);
+                self.changed = true;
+                Ok(())
+            }
+            Command::SaveSequence => {
+                self.changed = true;
+                self.desk.save()
+            }
+            Command::OpenSequence { name } => {
+                self.not_running()?;
+                self.changed = true;
+                self.desk.open(&name)
+            }
+            Command::CheckSequence => {
+                if !self.mover.is_resting() || self.learning.is_some() {
+                    return Err("Wait until the arm rests.".into());
+                }
+                self.plan(Purpose::Check, self.desk.sequence.clone())
+            }
+            Command::RunSequence { area_is_clear } => {
+                if !area_is_clear {
+                    return Err(LOCKED.into());
+                }
+                self.may_move()?;
+                self.plan(Purpose::Run, self.desk.sequence.clone())
+            }
+            Command::Pause { paused } => {
+                self.mover.pause(paused);
+                Ok(())
+            }
+            Command::Guide => self.guide(),
+            Command::EndGuide => self.end_guide(),
+            Command::UsePlugin { kind, name } => {
+                if self.learning.is_some() {
+                    return Err(LEARNING.into());
+                }
+                match name {
+                    Some(name) => self.plugins.take(kind, &name),
+                    None => {
+                        self.plugins.put_away(kind);
+                        Ok(())
+                    }
+                }
+            }
+            Command::SwapPlugin { kind } => self.plugins.swap(kind),
+            Command::SetControl {
+                kind,
+                control,
+                value,
+            } => self.plugins.set(kind, &control, value),
+            Command::SimulatedHand { joint, position } => {
+                let pull = self.pulls.get_mut(joint).filter(|_| self.hand.is_some());
+                *pull.ok_or("This arm has no simulated hand.")? = position;
+                Ok(())
+            }
+        }
+    }
+
+    pub(super) fn not_running(&self) -> Done {
+        if self.running == Some(Purpose::Run) {
+            return Err("Stop the sequence before you change it.".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn stop(&mut self) -> Done {
+        self.halt();
+        self.desk.drop_recording();
+        if let Some((learning, _)) = self.learning.take() {
+            learning.cancel();
+        }
+        self.bus.stop().map_err(|error| error.to_string())
+    }
+
+    /// Plans one step on its own and then does it.
+    pub(super) fn go(&mut self, action: Action) -> Done {
+        self.may_move()?;
+        let model = self.knowledge.model.as_ref().ok_or(NOT_LEARNED)?;
+        let sequence = Sequence {
+            name: String::new(),
+            model: fingerprint(model),
+            steps: vec![Step {
+                name: String::new(),
+                action,
+            }],
+        };
+        self.plan(Purpose::Move, sequence)
+    }
+
+    pub(super) fn plan(&mut self, purpose: Purpose, sequence: Sequence) -> Done {
+        if self.planner.is_busy() || self.running == Some(Purpose::Run) {
+            return Err("The arm is still busy with the last command.".into());
+        }
+        let present = self.present()?;
+        let model = self.knowledge.model.clone().ok_or(NOT_LEARNED)?;
+        self.notice = None;
+        self.planner.ask(Job {
+            purpose,
+            sequence,
+            model,
+            surroundings: self.knowledge.surroundings(),
+            present,
+        });
+        Ok(())
+    }
+
+    /// The place in space of a click, as far from the camera as the tip is now.
+    pub(super) fn clicked(&self, camera: usize, at: [f64; 2]) -> Result<[f64; 3], String> {
+        let model = self.knowledge.model.as_ref();
+        let model = model
+            .filter(|_| self.knowledge.learned)
+            .ok_or(NOT_LEARNED)?;
+        if self.bumped.contains(&camera) {
+            return Err("This camera was moved. Press Look again.".into());
+        }
+        let present = self.present()?;
+        let place = || {
+            let view = self.views.get(camera)?;
+            let pixel = [
+                at[0] * f64::from(view.width),
+                at[1] * f64::from(view.height),
+            ];
+            let eye = model
+                .cameras
+                .get(camera)
+                .filter(|eye| eye.pose.is_known())?;
+            let tip = find_tip(model)?.place(model, &present)?;
+            point_under_pixel(eye, pixel, &tip)
+        };
+        let place = place().ok_or("This camera does not see the arm well enough.")?;
+        Ok([place.x, place.y, place.z])
+    }
+
+    pub(super) fn jog(&mut self, wanted: Jog) -> Done {
+        self.may_move()?;
+        if self.running.is_some() {
+            return Err("The arm is still busy with the last command.".into());
+        }
+        if self.knowledge.model.is_none() {
+            return Err(NOT_LEARNED.into());
+        }
+        let present = self.present()?;
+        self.mover.jog(wanted, &present, self.started.elapsed());
+        Ok(())
+    }
+
+    pub(super) fn hold_here(&mut self) {
+        self.goals.clone_from(&self.joints);
+        let goals = self.goals.clone();
+        let sent = self.send(&goals);
+        self.note(sent);
+    }
+
+    pub(super) fn set_gripper(&mut self, joint: Option<usize>, open: f64, closed: f64) -> Done {
+        self.not_running()?;
+        let model = self.knowledge.model.as_mut().ok_or(NOT_LEARNED)?;
+        let gripper = match joint {
+            None => None,
+            Some(index) => {
+                let joint = model.joints.get(index).ok_or("There is no such joint.")?;
+                let [low, high] = joint.range.value;
+                let inside = |v: f64| v.is_finite() && (low..=high).contains(&v);
+                if !inside(open) || !inside(closed) {
+                    return Err("The gripper cannot turn that far.".into());
+                }
+                Some(Gripper {
+                    joint: JointId(index),
+                    open,
+                    closed,
+                })
+            }
+        };
+        model.gripper = gripper;
+        self.changed = true;
+        Ok(())
+    }
+
+    pub(super) fn add_step(&mut self, name: Option<String>, tip: bool) -> Done {
+        self.not_running()?;
+        let model = self.knowledge.model.as_ref().ok_or(NOT_LEARNED)?;
+        let present = self.present()?;
+        let action = if tip {
+            let place = find_tip(model).and_then(|tip| tip.place(model, &present));
+            let place = place.ok_or(NOT_LEARNED)?;
+            Action::Tip {
+                place: [place.x, place.y, place.z],
+            }
+        } else {
+            let motors = self.motors.iter().zip(self.motor_positions()?);
+            Action::Pose {
+                motors: motors.map(|(m, p)| (m.id.0.clone(), p)).collect(),
+            }
+        };
+        let model = fingerprint(model);
+        self.changed = true;
+        self.desk.add(name, action, &model)
+    }
+
+    pub(super) fn guide(&mut self) -> Done {
+        self.may_move()?;
+        if !self.mover.is_resting() || self.planner.is_busy() {
+            return Err("Wait until the arm rests.".into());
+        }
+        self.goals.fill(None);
+        let motors = self.motors.iter().map(|motor| motor.id.0.clone());
+        self.desk.start_recording(motors.collect());
+        self.bus.guide().map_err(|error| error.to_string())
+    }
+
+    pub(super) fn end_guide(&mut self) -> Done {
+        if !self.desk.is_recording() {
+            return Err("Nobody guides the arm.".into());
+        }
+        self.pulls.fill(None);
+        self.bus.end_guide().map_err(|error| error.to_string())?;
+        let model = self.knowledge.model.as_ref().map(fingerprint);
+        self.changed = true;
+        self.desk.end_recording(&model.unwrap_or_default())
+    }
+
+    pub(super) fn learn(&mut self) -> Done {
+        self.may_move()?;
+        self.halt();
+        self.notice = None;
+        self.watch.watch(false);
+        let cameras = self.cameras.iter().cloned();
+        let cameras = cameras.map(|camera| Box::new(camera) as Box<dyn Camera>);
+        let blocks = if self.knowledge.learned {
+            // The boxes belong to the old model.
+            self.knowledge.boxes.clear();
+            vec![]
+        } else {
+            self.knowledge.surroundings().blocks
+        };
+        let learning = learning::start(Setup {
+            bus: self.bus.clone(),
+            cameras: cameras.collect(),
+            blocks,
+            plugins: self.plugins.clone(),
+            record_pictures: self.record_pictures,
+        });
+        self.learning = Some((learning, 0.0));
+        Ok(())
+    }
+
+    pub(super) fn look_again(&mut self) -> Done {
+        self.may_move()?;
+        if self.bumped.is_empty() {
+            return Err("No camera was moved.".into());
+        }
+        let reference = self.knowledge.reference.iter();
+        let named = self.motors.iter().zip(reference);
+        let action = Action::Pose {
+            motors: named.map(|(m, p)| (m.id.0.clone(), *p)).collect(),
+        };
+        let sequence = Sequence {
+            name: String::new(),
+            model: String::new(),
+            steps: vec![Step {
+                name: String::new(),
+                action,
+            }],
+        };
+        self.plan(Purpose::LookAgain, sequence)
+    }
+}

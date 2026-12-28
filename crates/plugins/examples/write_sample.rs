@@ -9,7 +9,10 @@ use std::{env, fs, path::Path};
 fn main() -> std::io::Result<()> {
     let folder = env::args().nth(1).unwrap_or_else(|| "plugins".into());
     let samples = [
-        ("exporter", common::exporter("written by the sample exporter")),
+        (
+            "exporter",
+            common::exporter("written by the sample exporter"),
+        ),
         ("explorer", common::explorer()),
         ("tracker", common::tracker(0.0, "")),
     ];

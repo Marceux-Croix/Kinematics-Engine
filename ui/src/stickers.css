@@ -1,0 +1,21 @@
+body {
+  margin: 12mm;
+  font: 15px/1.45 system-ui, sans-serif;
+}
+
+svg {
+  display: block;
+  width: 100%;
+  margin-bottom: 8mm;
+  border: 0.3mm dashed #999;
+}
+
+@media print {
+  body {
+    margin: 0;
+  }
+
+  .how {
+    display: none;
+  }
+}

@@ -89,3 +89,50 @@ fn only_the_safety_process_opens_motors() {
             .ends_with("safety/src/main.rs")
     );
 }
+
+/// P2: everything works without a network. The window and the programs name no other
+/// computer.
+#[test]
+fn nothing_needs_a_network() {
+    let root = crates().parent().unwrap().to_path_buf();
+    let mut files: Vec<(String, String)> = sources(&crates().join("workbench/src"));
+    files.extend(sources(&crates().join("cli/src")));
+    let panels = ["ui/src", "ui/src/panels"].map(|folder| root.join(folder));
+    for folder in panels {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_file() {
+                files.push((
+                    path.display().to_string(),
+                    fs::read_to_string(&path).unwrap(),
+                ));
+            }
+        }
+    }
+    for page in ["ui/index.html", "ui/stickers.html"] {
+        files.push((page.into(), fs::read_to_string(root.join(page)).unwrap()));
+    }
+    assert!(files.len() > 30, "only {} files were checked", files.len());
+    // The name of the SVG format looks like an address, but nothing loads it.
+    let known = ["http://www.w3.org/2000/svg", "https://example.com"];
+    for (file, text) in files {
+        for (place, _) in text.match_indices("://") {
+            let start = text[..place].rfind(|c: char| !c.is_ascii_alphabetic());
+            let link = &text[start.map_or(0, |at| at + 1)..];
+            let local = [
+                "http://localhost",
+                "http://127.0.0.1",
+                "http://{",
+                "ws://${",
+            ];
+            let allowed = local
+                .iter()
+                .chain(&known)
+                .any(|good| link.starts_with(good));
+            let words: String = link.chars().take(40).collect();
+            // Tests of the server name foreign pages to refuse them.
+            let refused = file.contains("server.rs") || file.contains("api.rs");
+            assert!(allowed || refused, "{file} names {words}");
+        }
+    }
+}

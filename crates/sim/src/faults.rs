@@ -1,5 +1,6 @@
-//! Makes a clean picture look like one from a cheap webcam: soft focus that
-//! drifts, sensor noise, block compression and repeated frames.
+//! Makes a clean picture look like one from a cheap webcam: autofocus that drifts
+//! and changes the picture size with it, sensor noise, block compression and
+//! repeated frames.
 
 use device::Frame;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
@@ -10,6 +11,8 @@ pub struct WebcamFaults {
     noise: f32,
     /// Blur radius in pixels: the best focus and how far it drifts.
     blur: [f64; 2],
+    /// Autofocus changes the size of the picture by up to this share as it drifts.
+    breathing: f32,
     /// Rounding step of the compression. Larger is worse.
     compression: f64,
     /// Chance that the camera repeats its last picture.
@@ -32,6 +35,7 @@ impl WebcamFaults {
             rng,
             noise: 6.0,
             blur: [0.7, 0.4],
+            breathing: 0.002,
             compression: 14.0,
             repeat: 0.05,
             phase: 0.0,
@@ -57,6 +61,11 @@ impl WebcamFaults {
                 .step_by(3)
                 .map(|&value| f32::from(value))
                 .collect();
+            zoom(
+                &mut plane,
+                size,
+                1.0 + self.breathing * self.phase.sin() as f32,
+            );
             blur(&mut plane, size, radius as f32);
             let from = self.rng.random_range(0..GRAIN);
             let grain = self.grain.iter().cycle().skip(from);
@@ -76,6 +85,26 @@ impl WebcamFaults {
 fn bell(rng: &mut StdRng) -> f32 {
     let sum: f32 = (0..4).map(|_| rng.random_range(-1.0..1.0)).sum();
     sum * (3.0_f32 / 4.0).sqrt()
+}
+
+/// Enlarges a picture about its center.
+fn zoom(plane: &mut [f32], [width, height]: [usize; 2], factor: f32) {
+    let old = plane.to_vec();
+    let place = |index: usize, side: usize| {
+        let middle = (side as f32 - 1.0) / 2.0;
+        let from = middle + (index as f32 - middle) / factor;
+        let from = from.clamp(0.0, side as f32 - 1.001);
+        (from as usize, from.fract())
+    };
+    let columns: Vec<_> = (0..width).map(|x| place(x, width)).collect();
+    for (y, row) in plane.chunks_exact_mut(width).enumerate() {
+        let (top, down) = place(y, height);
+        let (above, below) = (&old[top * width..], &old[(top + 1) * width..]);
+        for (value, (left, right)) in row.iter_mut().zip(&columns) {
+            let mix = |line: &[f32]| line[*left] * (1.0 - right) + line[left + 1] * right;
+            *value = mix(above) * (1.0 - down) + mix(below) * down;
+        }
+    }
 }
 
 fn blur(plane: &mut [f32], [width, height]: [usize; 2], radius: f32) {

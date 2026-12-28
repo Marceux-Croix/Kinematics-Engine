@@ -1,7 +1,9 @@
 //! Plans 500 random moves around the arm itself, the table and marked boxes.
 
 use mechanism::link_poses;
-use motion::{Block, ContactChecker, NoPath, Pace, Surroundings, Trajectory, find_path};
+use motion::{
+    Block, ContactChecker, NoPath, Pace, Surroundings, Trajectory, find_path, find_tip, tip_goal,
+};
 use nalgebra::Point3;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use sim::desktop_arm;
@@ -100,6 +102,44 @@ fn five_hundred_random_moves_touch_nothing() {
     );
     assert!(around_something > 50);
     assert!(no_path < 25);
+}
+
+/// K2, from tip targets: each one is a place that some free pose reaches.
+#[test]
+fn five_hundred_tip_targets_are_reached_without_contact() {
+    let arm = desktop_arm().mechanism;
+    let around = surroundings();
+    let checker = ContactChecker::new(&arm, &around, 0.005);
+    let ranges: Vec<[f64; 2]> = arm.joints.iter().map(|joint| joint.range.value).collect();
+    let tip = find_tip(&arm).unwrap();
+    let mut rng = StdRng::seed_from_u64(11);
+    let mut here = vec![0.0, 0.0, 0.5, 0.0, 0.0, 0.0];
+    let (mut reached, mut refused) = (0, 0);
+    while reached + refused < 500 {
+        let ends = ranges.iter();
+        let pose: Vec<f64> = ends.map(|[a, b]| rng.random_range(*a..*b)).collect();
+        if !checker.is_free(&pose) {
+            continue;
+        }
+        let target = tip.place(&arm, &pose).unwrap();
+        let path = tip_goal(&arm, &checker, &target, &here)
+            .ok()
+            .and_then(|goal| find_path(&checker, &ranges, &here, &goal).ok());
+        let Some(path) = path else {
+            refused += 1;
+            continue;
+        };
+        let trajectory = Trajectory::new(&path, &Pace::default());
+        for pose in trajectory.samples(200) {
+            assert!(!touches(&pose, &around), "contact at {pose:?}");
+        }
+        here = path[path.len() - 1].clone();
+        let miss = (tip.place(&arm, &here).unwrap() - target).norm();
+        assert!(miss < 0.004, "the tip misses by {miss}");
+        reached += 1;
+    }
+    println!("{reached} reached, {refused} refused");
+    assert!(refused <= 15);
 }
 
 #[test]

@@ -31,6 +31,8 @@ pub struct ArmDesign {
     /// A place where one joint is hard to turn: joint, position and the fraction of
     /// rated torque that gets it past.
     pub sticky: Option<(usize, f64, f64)>,
+    /// Height of the table that the arm stands on. It holds the arm like a wall.
+    pub table: Option<f64>,
     /// Torque that each motor can hold, in newton meters.
     pub rated_torque: f64,
 }
@@ -102,6 +104,7 @@ pub(crate) fn chain(base: (f64, f64), segments: Vec<Segment>) -> ArmDesign {
         masses,
         slack: 0.0,
         sticky: None,
+        table: Some(0.0),
         rated_torque: 2.5,
     }
 }

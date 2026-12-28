@@ -129,19 +129,27 @@ fn probe_with(design: ArmDesign, table: Option<f64>, plan: ProbePlan) -> Vec<[(f
 #[test]
 fn proven_ends_are_within_three_degrees_and_never_past_the_stop() {
     let design = desktop_arm();
+    // Without a word about the table, the arm finds out by touching it.
+    for around in [Some(0.0), None] {
+        check_ends(design.clone(), around);
+    }
+}
+
+fn check_ends(design: ArmDesign, table: Option<f64>) {
     let truth: Vec<[f64; 2]> = design
         .mechanism
         .joints
         .iter()
         .map(|j| j.range.value)
         .collect();
-    let ends = probe(design, Some(0.0));
+    let ends = probe(design, table);
     let mut proven = 0;
     for (index, (found, truth)) in ends.iter().zip(&truth).enumerate() {
         println!("joint {}: found {found:.3?}, true {truth:.3?}", index + 1);
         for side in 0..2 {
             let (place, sure) = found[side];
             assert!(place > truth[0] && place < truth[1], "past the stop");
+            // A place where the table holds the arm must not count as proven.
             if sure {
                 proven += 1;
                 assert!((place - truth[side]).abs() < 3.0_f64.to_radians());
@@ -156,6 +164,8 @@ fn proven_ends_are_within_three_degrees_and_never_past_the_stop() {
 fn a_sticky_spot_is_not_taken_for_the_end() {
     let sticky = |torque| ArmDesign {
         sticky: Some((1, 0.9, torque)),
+        // The table would hold the arm before the end that this test is about.
+        table: None,
         ..desktop_arm()
     };
     for torque in [0.10, 0.20, 0.25, 0.30] {

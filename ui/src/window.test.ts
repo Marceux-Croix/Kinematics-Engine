@@ -13,6 +13,7 @@ import {
   type Step,
   type Triple,
 } from "./protocol";
+import { pattern } from "./pattern";
 import { change, move, remove } from "./steps";
 import { TipHandle } from "./tipHandle";
 import { describeState } from "./words";
@@ -173,4 +174,15 @@ test("the tip ball stays under the pointer", () => {
   expect(onScreen.y).toBeCloseTo(-0.1, 6);
   const depth = (point: Vector3) => point.clone().applyMatrix4(camera.matrixWorldInverse).z;
   expect(depth(place)).toBeCloseTo(depth(new Vector3(0.1, 0, 0.3)), 6);
+});
+
+test("every sticker has its own pattern", () => {
+  const strips = [1, 2, 3, 4, 5, 6, 7].map((seed) => pattern(seed, 34, 5));
+  expect(new Set(strips.map((strip) => JSON.stringify(strip))).size).toBe(7);
+  expect(pattern(3, 34, 5)).toEqual(strips[2]);
+  for (const strip of strips) {
+    const black = strip.flat().filter(Boolean).length / (34 * 5);
+    expect(black).toBeGreaterThan(0.35);
+    expect(black).toBeLessThan(0.65);
+  }
 });

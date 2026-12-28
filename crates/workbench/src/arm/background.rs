@@ -1,0 +1,156 @@
+//! Takes over the results of the work that runs beside the control loop: plans,
+//! learning and the search for a bumped camera.
+
+use super::*;
+
+impl Arm {
+    pub(super) fn follow_planner(&mut self) {
+        let Some(plan) = self.planner.finished() else {
+            return;
+        };
+        let Plan {
+            purpose,
+            start,
+            result,
+        } = plan;
+        let of_sequence = matches!(purpose, Purpose::Run | Purpose::Check);
+        let (legs, preview) = match result {
+            Ok(planned) => planned,
+            Err(problem) => {
+                if of_sequence {
+                    self.desk.problem = Some((problem.step, problem.reason.clone()));
+                    self.changed = true;
+                    self.notice = Some(format!("{}.", capital(&problem.to_string())));
+                } else {
+                    self.notice = Some(format!("{}.", capital(&problem.reason)));
+                }
+                return;
+            }
+        };
+        if of_sequence {
+            self.desk.problem = None;
+            self.changed = true;
+        }
+        let wait = match purpose {
+            Purpose::Move => Duration::from_secs_f64(preview.seconds).min(LONGEST_PREVIEW),
+            Purpose::Run | Purpose::LookAgain | Purpose::Check => Duration::ZERO,
+        };
+        if purpose != Purpose::Run {
+            self.preview = Some(preview);
+        }
+        if purpose == Purpose::Check {
+            self.notice = Some("Every step is possible.".into());
+            return;
+        }
+        let Ok(present) = self.present() else { return };
+        let moved = present
+            .iter()
+            .zip(&start)
+            .any(|(a, b)| (a - b).abs() > SAME_POSE);
+        if self.may_move().is_err() || moved {
+            self.notice = Some("The arm moved meanwhile. Ask again.".into());
+            return;
+        }
+        self.mover.run(legs, wait, &present);
+        self.running = Some(purpose);
+    }
+
+    pub(super) fn follow_learning(&mut self) {
+        let Some((learning, _)) = &self.learning else {
+            return;
+        };
+        let news: Vec<News> = learning.news.try_iter().collect();
+        for item in news {
+            match item {
+                News::Progress(share) => {
+                    if let Some((_, done)) = &mut self.learning {
+                        *done = share;
+                    }
+                }
+                News::Learned(lesson) => {
+                    self.recorder.model("estimator", &lesson.model);
+                    self.notice = doubts(&lesson.model);
+                    self.watch.learned(lesson.steady);
+                    self.knowledge = Knowledge {
+                        learned: true,
+                        boxes: vec![],
+                        floor: lesson.floor,
+                        reference: lesson.reference,
+                        model: None,
+                    };
+                    self.set_model(lesson.model);
+                    self.bumped.clear();
+                }
+                News::Limits(model, floor) => {
+                    self.recorder.model("limits", &model);
+                    self.knowledge.floor = floor;
+                    self.set_model(*model);
+                }
+                News::Remark(words) => self.notice = Some(words),
+                News::Watched(motors) => self.recorder.looks(&motors),
+                News::Picture(camera, frame) => self.recorder.picture(camera, &frame),
+                News::Done => self.learning = None,
+                News::Failed(reason) => {
+                    self.notice = Some(format!("Learning ended early: {reason}."));
+                    self.learning = None;
+                }
+            }
+        }
+    }
+
+    pub(super) fn set_model(&mut self, model: Mechanism) {
+        let count = model.joints.len();
+        self.goals = vec![None; count];
+        self.pulls = vec![None; count];
+        self.knowledge.model = Some(model);
+        self.changed = true;
+    }
+
+    pub(super) fn follow_cameras(&mut self) {
+        let resting = self.mover.is_resting() && self.mode != Mode::Guiding;
+        let idle = resting && self.learning.is_none() && !self.watch.is_looking();
+        self.watch.watch(self.knowledge.learned && idle);
+        while let Some(camera) = self.watch.news() {
+            if !self.bumped.contains(&camera) && self.learning.is_none() {
+                self.bumped.push(camera);
+                let name = &self.views[camera].name;
+                self.notice = Some(format!(
+                    "The {name} camera was moved or covered. The arm model is still good."
+                ));
+            }
+        }
+        match self.watch.found() {
+            None => {}
+            Some(Ok(cameras)) => {
+                if let Some(model) = &mut self.knowledge.model {
+                    for (index, camera) in cameras {
+                        model.cameras[index] = camera;
+                    }
+                }
+                self.bumped.clear();
+                self.changed = true;
+                self.notice = Some("The camera's new place is known.".into());
+            }
+            Some(Err(reason)) => self.notice = Some(capital(&reason)),
+        }
+    }
+}
+
+/// Names the joints that the program is not sure of, with the reason.
+fn doubts(model: &Mechanism) -> Option<String> {
+    let unsure = model.joints.iter().filter(|joint| !joint.axis.is_known());
+    let words: Vec<String> = unsure
+        .map(|joint| {
+            let Learned { reason, .. } = &joint.axis;
+            let reason = reason.as_deref().unwrap_or("no reason was given");
+            format!("I am not sure of {}: {reason}.", joint.name)
+        })
+        .collect();
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
+fn capital(words: &str) -> String {
+    let mut letters = words.chars();
+    let first = letters.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(letters).collect()
+}
