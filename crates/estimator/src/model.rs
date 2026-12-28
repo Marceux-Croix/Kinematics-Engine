@@ -43,15 +43,15 @@ pub struct Fit {
     pub covariance: Option<DMatrix<f64>>,
 }
 
-/// Parts of the data that put an axis this far apart (radians) do not agree. On six
-/// arms with marks, seen by a poor webcam, the widest gap was 0.06. On six bare arms
-/// most joints were over this limit.
-const DISAGREE: f64 = 0.08;
+/// Parts of the data that put an axis this far apart (radians) do not agree. In 77
+/// solutions of two arms with real shapes, 183 joints passed both limits. 180 of them
+/// were right to within 2 degrees and none was wrong by more than 5.
+const DISAGREE: f64 = 0.035;
 
-/// An answer that misses the pictures by more than this many times the tracking
-/// error does not explain them. On sixteen arms with marks the usual miss was 0.6
-/// times that error, and on ten bare arms at least 2 times.
-const UNEXPLAINED: f64 = 1.5;
+/// An answer that misses the pictures by more than this many times the tracking error
+/// does not explain them. Right answers for arms with real shapes missed by up to 1.9
+/// times that error, and bare arms made of plain bars by at least 2 times.
+const UNEXPLAINED: f64 = 2.0;
 
 impl Fit {
     /// Why a joint must not be trusted, in words for the user, or `None` when it
@@ -167,13 +167,13 @@ mod tests {
 
     #[test]
     fn one_joint_in_doubt_leaves_the_others_known() {
-        let fit = fit([0.05, 0.05, 0.5]);
+        let fit = fit([0.02, 0.02, 0.5]);
         assert!(fit.doubt(0).is_none() && fit.doubt(2).is_some());
     }
 
     #[test]
     fn no_joint_is_known_when_most_disagree() {
-        let fit = fit([0.05, 0.5, 0.5]);
+        let fit = fit([0.02, 0.5, 0.5]);
         assert!((0..3).all(|motor| fit.doubt(motor).is_some()));
     }
 
@@ -181,7 +181,7 @@ mod tests {
     fn no_joint_is_known_when_the_pictures_are_not_explained() {
         let fit = Fit {
             pixel_error: 0.9,
-            ..fit([0.05; 3])
+            ..fit([0.02; 3])
         };
         assert!((0..3).all(|motor| fit.doubt(motor).is_some()));
     }

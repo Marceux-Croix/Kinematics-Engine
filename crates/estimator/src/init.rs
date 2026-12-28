@@ -126,7 +126,10 @@ fn take_back_points(mut fit: Fit, seen: &Observations, noise: f64) -> Fit {
 
 /// Settings for the last solution, when the answer is nearly right.
 pub(crate) fn fine_options(noise: f64) -> Options {
-    options(noise, 60, 0.5, Free::Everything)
+    Options {
+        fades: true,
+        ..options(noise, 60, 0.5, Free::Everything)
+    }
 }
 
 /// Solves again with more data, starting from an earlier answer to part of it.
@@ -138,6 +141,7 @@ fn options(noise: f64, iterations: usize, looseness: f64, free: Free) -> Options
     Options {
         iterations,
         robust: 4.0 * looseness * noise,
+        fades: false,
         lens_prior: 30.0 * noise * noise * looseness,
         gear_prior: 4.0 * noise * noise,
         free,

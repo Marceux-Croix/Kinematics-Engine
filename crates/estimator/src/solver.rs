@@ -13,11 +13,33 @@ pub(crate) struct Options {
     pub iterations: usize,
     /// Pixel errors above this pull with constant force instead of growing force.
     pub robust: f64,
+    /// Points far off lose their pull altogether. Only an answer that is nearly right
+    /// can tell which points these are.
+    pub fades: bool,
     /// Prior strength on distortion, which few pictures can determine.
     pub lens_prior: f64,
     /// Prior strength on gear ratios, toward one to one.
     pub gear_prior: f64,
     pub free: Free,
+}
+
+impl Options {
+    fn loss(&self, error: f64) -> f64 {
+        if self.fades {
+            self.robust.powi(2) * (error / self.robust).powi(2).ln_1p()
+        } else {
+            huber(error, self.robust)
+        }
+    }
+
+    /// Pull of a point, compared with plain least squares.
+    fn weight(&self, error: f64) -> f64 {
+        if self.fades {
+            1.0 / (1.0 + (error / self.robust).powi(2))
+        } else {
+            (self.robust / error).min(1.0)
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -92,7 +114,7 @@ pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f
     let pixels: f64 = sightings(fit, seen)
         .map(
             |(track, pose)| match error(fit, seen, &motions, track, pose) {
-                Some(error) => huber(error.norm(), options.robust),
+                Some(error) => options.loss(error.norm()),
                 None => PENALTY_BEHIND,
             },
         )
@@ -119,7 +141,7 @@ pub(crate) fn fair_cost(fit: &Fit, seen: &Observations, options: &Options) -> f6
     let sightings: usize = left_out
         .map(|track| seen.tracks[track].pixels.iter().flatten().count())
         .sum();
-    total_cost(fit, seen, options) + sightings as f64 * huber(3.0 * options.robust, options.robust)
+    total_cost(fit, seen, options) + sightings as f64 * options.loss(3.0 * options.robust)
 }
 
 fn huber(error: f64, limit: f64) -> f64 {
@@ -175,7 +197,7 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
     };
     for (track, pose) in sightings(fit, seen) {
         if let Some(row) = row(fit, seen, &motions, track, pose) {
-            normal.add(&row, (options.robust / row.error.norm()).min(1.0));
+            normal.add(&row, options.weight(row.error.norm()));
         }
     }
     for (camera, lens) in fit.lenses.iter().enumerate() {
