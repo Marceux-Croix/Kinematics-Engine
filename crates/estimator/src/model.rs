@@ -22,6 +22,8 @@ pub struct Fit {
     /// Whether each joint was seen well enough to solve. The screw of an unsolved
     /// joint means nothing.
     pub solved: Vec<bool>,
+    /// For a joint with a second possible answer, the angle between the two axes.
+    pub rivals: Vec<Option<f64>>,
     /// Place of each track's point at the reference pose.
     pub points: Vec<Option<Point3<f64>>>,
     /// Usual distance between seen and predicted pixels.

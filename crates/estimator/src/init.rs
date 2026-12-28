@@ -9,6 +9,7 @@
 use crate::{
     Fit, Observations, Screw, Structure, Track,
     align::same_frame,
+    mirror::settle_mirrors,
     order::improve_order,
     residuals::{Motions, row},
     solver::{Free, Options, covariance, solve, total_cost, track_cost},
@@ -51,6 +52,7 @@ pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit
     give_up_on_unseen_joints(&mut best);
     let fine = options(noise, 60, 0.5, Free::Everything);
     best = solve(best, seen, &fine);
+    best = settle_mirrors(best, seen, &fine);
     let depth = mean_depth(&best);
     best.rescale(1.0 / depth);
     best.covariance = Some(covariance(&best, seen, &fine));
@@ -161,6 +163,7 @@ fn build_up(
         to_camera: vec![Isometry3::identity(); seen.picture_sizes.len()],
         screws: vec![nowhere; structure.parent.len()],
         solved: vec![true; structure.parent.len()],
+        rivals: vec![None; structure.parent.len()],
         points: vec![None; seen.tracks.len()],
         pixel_error: f64::INFINITY,
         covariance: None,

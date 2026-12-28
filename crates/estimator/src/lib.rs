@@ -3,6 +3,7 @@
 
 mod align;
 mod init;
+mod mirror;
 mod model;
 mod observations;
 mod order;

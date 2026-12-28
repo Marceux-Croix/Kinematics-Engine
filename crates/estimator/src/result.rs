@@ -46,7 +46,10 @@ pub fn to_mechanism(fit: &Fit, motors: &[MotorAddress]) -> Mechanism {
             child: LinkId(motor + 1),
             kind: Learned::estimated(JointKind::Rotating, 0.0),
             origin: Learned::estimated(origin, shift),
-            axis: if fit.solved[motor] {
+            axis: if fit.rivals[motor].is_some() {
+                let axis = to_root * fit.screws[motor].direction.into_inner();
+                Learned::unknown(axis, "two answers fit the pictures equally well; another camera angle would settle it")
+            } else if fit.solved[motor] {
                 Learned::estimated(to_root * fit.screws[motor].direction.into_inner(), tilt)
             } else {
                 Learned::unknown(Vector3::z(), "the camera cannot see this part well enough")

@@ -204,7 +204,18 @@ fn joint_order_is_right_for_hard_arms() {
                 motor + 1
             );
         }
-        for motor in found {
+        for (index, &motor) in found.iter().enumerate() {
+            let error = axis_errors(&case, &fit)[index];
+            println!(
+                "  joint {}: {error:.2} deg, rival {:?}",
+                motor + 1,
+                fit.rivals[motor]
+            );
+            assert!(
+                error < 3.0 || fit.rivals[motor].is_some(),
+                "arm {seed}: joint {} is wrong but reported as certain",
+                motor + 1
+            );
             assert_eq!(
                 fit.structure.parent[motor],
                 motor.checked_sub(1),
@@ -227,4 +238,72 @@ fn a_second_camera_helps() {
     let (one, two) = (error(1), error(2));
     println!("one camera {one:.3} deg, two cameras {two:.3} deg");
     assert!(two < one);
+}
+
+/// A survey of arms that were not used to write the estimator. Run it with
+/// `cargo test -p estimator --test perfect_tracks survey -- --ignored --nocapture`.
+#[test]
+#[ignore = "takes about a minute"]
+fn survey_of_unseen_arms() {
+    let mut errors = vec![];
+    let (mut joints_seen, mut unknown, mut overconfident) = (0, 0, vec![]);
+    for seed in 100..140 {
+        let joints = 3 + seed as usize % 4;
+        let case = watch(seed, joints, 1, 0.3);
+        joints_seen += joints;
+        let Ok(fit) = fit(&case.seen, &find_structure(&case.seen, 0.3), 0.3) else {
+            println!("arm {seed}: no answer");
+            unknown += joints;
+            continue;
+        };
+        let names: Vec<_> = (0..joints)
+            .map(|i| mechanism::MotorAddress(i.to_string()))
+            .collect();
+        let learned = to_mechanism(&fit, &names).joints;
+        let solved: Vec<_> = (0..joints).filter(|&m| fit.solved[m]).collect();
+        for (&motor, error) in solved.iter().zip(axis_errors(&case, &fit)) {
+            let axis = &learned[motor].axis;
+            let ordered = fit.structure.parent[motor] == motor.checked_sub(1);
+            match axis.deviation.filter(|_| axis.is_known()) {
+                Some(deviation) => {
+                    let expected = deviation.to_degrees();
+                    errors.push(error);
+                    if error > 5.0 * expected.max(0.05) || !ordered {
+                        overconfident.push((
+                            seed,
+                            motor + 1,
+                            error,
+                            expected,
+                            ordered,
+                            fit.pixel_error,
+                        ));
+                    }
+                }
+                None => unknown += 1,
+            }
+        }
+        unknown += joints - solved.len();
+    }
+    errors.sort_by(f64::total_cmp);
+    let at = |share: f64| errors[((errors.len() - 1) as f64 * share) as usize];
+    println!(
+        "{joints_seen} joints, {unknown} unknown, {} reported",
+        errors.len()
+    );
+    println!(
+        "axis error: middle {:.3}, 90% {:.3}, worst {:.2} deg",
+        at(0.5),
+        at(0.9),
+        at(1.0)
+    );
+    for (seed, joint, error, expected, ordered, pixels) in &overconfident {
+        println!(
+            "overconfident: arm {seed} joint {joint}: {error:.2} deg, expected {expected:.2}, right order {ordered}, {pixels:.2} px"
+        );
+    }
+    assert!(at(0.5) < 0.5);
+    assert!(
+        overconfident.len() * 50 <= joints_seen,
+        "too many joints are wrong but reported as certain"
+    );
 }
