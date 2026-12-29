@@ -2,7 +2,8 @@
 
 import { ON_PICTURE, ON_PICTURE_EDGE } from "./colors";
 import { make } from "./elements";
-import type { CameraInfo, Line, Picture } from "./protocol";
+import type { CameraInfo, Line, Picture, TipMark } from "./protocol";
+import { ballAt, type TipChoice } from "./tipChoice";
 
 interface View {
   element: HTMLElement;
@@ -15,10 +16,14 @@ export class Pictures {
   private views: View[] = [];
   private shown = "";
   private skeletons: Line[][] = [];
+  private tips: TipMark[] = [];
   private isClickable = false;
 
   /** `onClick` gets the place as fractions of the picture's width and height. */
-  constructor(private readonly onClick: (camera: number, at: [number, number]) => void) {}
+  constructor(
+    private readonly onClick: (camera: number, at: [number, number]) => void,
+    private readonly choice: TipChoice,
+  ) {}
 
   /** Returns the new elements, or null when the cameras are the same as before. */
   setCameras(cameras: CameraInfo[]): HTMLElement[] | null {
@@ -27,9 +32,33 @@ export class Pictures {
     this.shown = text;
     this.views = cameras.map(({ name, width, height }, index) => {
       const canvas = make("canvas", { width, height });
-      canvas.addEventListener("click", ({ offsetX, offsetY }) => {
-        if (!this.isClickable) return;
-        this.onClick(index, [offsetX / canvas.clientWidth, offsetY / canvas.clientHeight]);
+      // A press on a ball chooses its tip. Let go elsewhere, it moves there.
+      let isDown = false;
+      let pressed: number | null = null;
+      const place = ({ offsetX, offsetY }: PointerEvent): [number, number] => [
+        offsetX / canvas.clientWidth,
+        offsetY / canvas.clientHeight,
+      ];
+      const ball = (at: [number, number]) =>
+        ballAt(this.tips, index, at, [canvas.clientWidth, canvas.clientHeight]);
+      canvas.addEventListener("pointerdown", (event) => {
+        isDown = this.isClickable && event.button === 0;
+        if (!isDown) return;
+        pressed = ball(place(event));
+        if (pressed !== null) this.choice.choose(pressed);
+        canvas.setPointerCapture(event.pointerId);
+      });
+      canvas.addEventListener("pointerup", (event) => {
+        if (!isDown) return;
+        isDown = false;
+        const at = place(event);
+        const stayed = pressed !== null && ball(at) === pressed;
+        pressed = null;
+        if (this.isClickable && !stayed) this.onClick(index, at);
+      });
+      canvas.addEventListener("pointercancel", () => {
+        isDown = false;
+        pressed = null;
       });
       const element = make(
         "figure",
@@ -52,6 +81,10 @@ export class Pictures {
   setSkeletons(skeletons: Line[][]): void {
     this.skeletons = skeletons;
     this.views.forEach((view, camera) => this.draw(view, camera));
+  }
+
+  setTips(tips: TipMark[]): void {
+    this.tips = tips;
   }
 
   show({ camera, width, height, rgb }: Picture): void {
@@ -103,5 +136,26 @@ export class Pictures {
       context.arc(...from!, width * 0.8, 0, 2 * Math.PI);
       context.fill();
     }
+    if (this.isClickable) this.drawBalls(context, canvas, camera, width);
+  }
+
+  private drawBalls(
+    context: CanvasRenderingContext2D,
+    canvas: HTMLCanvasElement,
+    camera: number,
+    width: number,
+  ): void {
+    this.tips.forEach(({ seen }, tip) => {
+      const at = seen[camera];
+      if (!at) return;
+      const isChosen = this.choice.of(this.tips.length) === tip;
+      context.beginPath();
+      context.arc(at[0] * canvas.width, at[1] * canvas.height, width * 2.6, 0, 2 * Math.PI);
+      context.fillStyle = isChosen ? ON_PICTURE : ON_PICTURE_EDGE;
+      context.strokeStyle = isChosen ? "#fff" : ON_PICTURE;
+      context.lineWidth = width * 0.8;
+      context.fill();
+      context.stroke();
+    });
   }
 }

@@ -23,7 +23,8 @@ import { linkPoses } from "./kinematics";
 import type { ArmState, Hello, Mechanism, Preview, Triple } from "./protocol";
 import { RangeRings } from "./rangeRings";
 import { SurroundingsMesh } from "./surroundings";
-import { TipHandle } from "./tipHandle";
+import { TipChoice } from "./tipChoice";
+import { TipHandles } from "./tipHandles";
 import { upOf } from "./upright";
 
 /** A goal closer than this to the arm is not drawn. */
@@ -38,7 +39,7 @@ interface Listeners {
   drag(joint: number, position: number): void;
   /** The held joint, or null after it was let go. */
   hold(joint: number | null, before: number | null): void;
-  tip(place: Triple): void;
+  tip(place: Triple, tip: number): void;
 }
 
 export class ArmView {
@@ -62,13 +63,15 @@ export class ArmView {
   private dragged: number[] = [];
   private busy = false;
   private readonly preview = new Ghost();
-  private readonly tip = new TipHandle();
+  private readonly tips: TipHandles;
   private readonly surroundings = new SurroundingsMesh();
 
   constructor(
     private readonly container: HTMLElement,
     private readonly on: Listeners,
+    choice: TipChoice,
   ) {
+    this.tips = new TipHandles(this.scene, choice);
     this.scene.background = new Color(PAGE);
     this.camera.up.set(0, 0, 1);
     this.renderer.shadowMap.enabled = true;
@@ -76,7 +79,7 @@ export class ArmView {
     this.sun.shadow.mapSize.set(1024, 1024);
     this.sun.shadow.radius = 6;
     this.scene.add(this.sky, this.sun, this.sun.target);
-    this.scene.add(this.tip.ball, this.surroundings.group);
+    this.scene.add(this.surroundings.group);
 
     const canvas = this.renderer.domElement;
     container.prepend(canvas);
@@ -86,7 +89,8 @@ export class ArmView {
     this.orbit = this.orbitAround();
     canvas.addEventListener("pointermove", (event) => this.move(event));
     canvas.addEventListener("pointerup", () => {
-      if (this.tip.isHeld) this.on.tip(this.tip.drop());
+      const dropped = this.tips.drop();
+      if (dropped) this.on.tip(dropped.place, dropped.tip);
       this.orbit.enabled = true;
       this.release();
     });
@@ -186,15 +190,16 @@ export class ArmView {
     shadow.camera.updateProjectionMatrix();
   }
 
-  update({ joints, goals, tip, mode, learning, busy }: ArmState): void {
+  update({ joints, goals, tips, mode, learning, busy }: ArmState): void {
     const positions = joints.map((position) => position ?? 0);
     this.positions = positions;
     this.busy = busy;
     if (this.model && this.mustTurn) this.lookAt(this.model);
     this.arm?.place(positions);
     this.rings?.place(positions);
-    this.tip.follow(mode === "ready" && learning === null && !busy ? tip : null);
-    const wanted = this.grab
+    this.tips.follow(mode === "ready" && learning === null && !busy ? tips : []);
+    // Only the program can solve the passive joints of a closed loop.
+    const wanted = this.grab && !this.model?.loops?.length
       ? this.dragged
       : (this.preview.at(performance.now(), this.busy) ??
         positions.map((position, joint) => goals[joint] ?? position));
@@ -209,10 +214,7 @@ export class ArmView {
 
   /** Lets go of the machine, for example because the user pressed Stop. */
   release(): void {
-    if (this.tip.isHeld) {
-      this.tip.cancel();
-      this.orbit.enabled = true;
-    }
+    if (this.tips.cancel()) this.orbit.enabled = true;
     if (!this.grab) return;
     const { joint } = this.grab;
     this.grab = null;
@@ -223,16 +225,18 @@ export class ArmView {
   }
 
   private press(event: PointerEvent): void {
-    if (this.isOnTip(event)) {
+    this.raycaster.setFromCamera(this.pointer(event), this.camera);
+    if (this.tips.grab(this.raycaster, this.camera)) {
       this.orbit.enabled = false;
-      this.tip.grab(this.camera);
+      this.draw();
       this.renderer.domElement.setPointerCapture(event.pointerId);
       return;
     }
     const hit = this.pick(event);
     if (!hit || !this.model) return;
     const joint = this.model.joints.findIndex(({ child }) => child === hit.link);
-    if (joint < 0 || this.model.joints[joint]!.kind.value === "fixed") return;
+    const held = this.model.joints[joint];
+    if (!held || held.kind.value === "fixed" || held.drive === "passive") return;
     this.orbit.enabled = false;
     const pose = linkPoses(this.model, this.positions)[hit.link]!;
     this.grab = { joint, point: hit.point.applyMatrix4(pose.invert()) };
@@ -244,9 +248,9 @@ export class ArmView {
   }
 
   private move(event: PointerEvent): void {
-    if (this.tip.isHeld) {
+    if (this.tips.isHeld) {
       this.raycaster.setFromCamera(this.pointer(event), this.camera);
-      this.tip.drag(this.raycaster);
+      this.tips.drag(this.raycaster);
       this.draw();
       return;
     }
@@ -269,9 +273,8 @@ export class ArmView {
   }
 
   private isOnTip(event: PointerEvent): boolean {
-    if (!this.tip.ball.visible) return false;
     this.raycaster.setFromCamera(this.pointer(event), this.camera);
-    return this.raycaster.intersectObject(this.tip.ball).length > 0;
+    return this.tips.at(this.raycaster) !== null;
   }
 
   private pick(event: PointerEvent) {
@@ -301,7 +304,7 @@ export class ArmView {
   }
 
   private draw(): void {
-    this.tip.resize(this.camera);
+    this.tips.resize(this.camera);
     this.renderer.render(this.scene, this.camera);
   }
 }

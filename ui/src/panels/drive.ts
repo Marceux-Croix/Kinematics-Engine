@@ -5,6 +5,7 @@ import { button, drawer, make } from "../elements";
 import { JointList } from "../jointList";
 import type { ArmState, Hello, Send } from "../protocol";
 import { tipPad } from "../tipPad";
+import type { TipChoice } from "../tipChoice";
 import { directions, upOf } from "../upright";
 import { LOOK_AGAIN, type MainAction, type Panel } from "./panel";
 
@@ -20,7 +21,9 @@ export class DrivePanel implements Panel {
   private readonly others: HTMLDetailsElement;
   private ways = directions(upOf(null));
 
-  constructor(send: Send) {
+  private tipCount = 0;
+
+  constructor(send: Send, choice: TipChoice) {
     const letGo = () => send({ type: "end_jog" });
     this.joints = new JointList({
       slide: (joint, position) => send({ type: "set_joint", joint, position }),
@@ -44,7 +47,11 @@ export class DrivePanel implements Panel {
         "div",
         { className: "block" },
         make("h2", {}, "Tip, while held"),
-        tipPad((direction) => send({ type: "jog_tip", direction: this.ways[direction] }), letGo),
+        tipPad(
+          (direction) =>
+            send({ type: "jog_tip", direction: this.ways[direction], tip: choice.named(this.tipCount) }),
+          letGo,
+        ),
       ),
       make("h2", {}, "Joints"),
       this.joints.element,
@@ -55,7 +62,7 @@ export class DrivePanel implements Panel {
   head() {
     return {
       title: "Move the machine",
-      lead: "Drag the ball, or click a place in a picture. A pale copy shows the way first.",
+      lead: "Drag a ball, or click a place in a picture. A pale copy shows the way first.",
     };
   }
 
@@ -72,7 +79,8 @@ export class DrivePanel implements Panel {
     this.ways = directions(upOf(model));
   }
 
-  state({ joints, goals, outputs, readings }: ArmState): void {
+  state({ joints, goals, tips, outputs, readings }: ArmState): void {
+    this.tipCount = tips.length;
     this.joints.update(joints, goals);
     this.channels.update(outputs, readings);
   }
