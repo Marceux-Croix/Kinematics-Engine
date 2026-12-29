@@ -16,6 +16,12 @@ use nalgebra::Point3;
 const SAME_WAY: f64 = 0.105;
 /// Axes nearer than this share of the size of the machine may be one.
 const NEAR: f64 = 0.03;
+/// The same limits for two joints on one motor. A few points that slid can bend the axis of
+/// their own joint, and two real parts with axes this close would hit each other.
+const SAME_WAY_ON_ONE_MOTOR: f64 = 0.26;
+const NEAR_ON_ONE_MOTOR: f64 = 0.06;
+/// Two parts on one axis turn differently when their rates differ by more than this share.
+const SAME_RATE: f64 = 0.1;
 /// Two joints must win by this many squared standard deviations, and by this share of the
 /// whole error.
 const CLEAR_WIN: f64 = 12.0;
@@ -83,14 +89,45 @@ fn pairs(fit: &Fit) -> Vec<(usize, usize)> {
         fit.solved[kept]
             && fit.solved[gone]
             && fit.structure.drives[kept] != fit.structure.drives[gone]
-            && are_one_axis(&fit.screws[kept], &fit.screws[gone], &fit.points)
+            && are_one_axis(
+                &fit.screws[kept],
+                &fit.screws[gone],
+                &fit.points,
+                SAME_WAY,
+                NEAR,
+            )
     })
     .collect()
 }
 
-fn are_one_axis(one: &Screw, other: &Screw, points: &[Option<Point3<f64>>]) -> bool {
+/// Whether two joints on one motor turn alike about nearly the same axis. They are then one
+/// part, and some of its points were followed badly.
+pub(crate) fn move_alike(fit: &Fit, [one, other]: [usize; 2]) -> bool {
+    let [a, b] = [one, other].map(|joint| &fit.screws[joint]);
+    let own = a.direction.dot(&b.direction).signum() * fit.ratios[other];
+    let is_carried = fit.structure.parent[other] == Some(one);
+    let rates = [fit.ratios[one], own];
+    is_one_rate(rates, is_carried)
+        && are_one_axis(a, b, &fit.points, SAME_WAY_ON_ONE_MOTOR, NEAR_ON_ONE_MOTOR)
+}
+
+/// Whether two parts turn equally fast. A carried part also turns with the first one.
+fn is_one_rate([first, own]: [f64; 2], is_carried: bool) -> bool {
+    let whole = if is_carried { first + own } else { own };
+    (whole - first).abs() < SAME_RATE * first.abs()
+}
+
+/// Whether the directions differ by less than `same_way`, in radians, and the lines by less
+/// than the share `near` of the size of the machine.
+fn are_one_axis(
+    one: &Screw,
+    other: &Screw,
+    points: &[Option<Point3<f64>>],
+    same_way: f64,
+    near: f64,
+) -> bool {
     let angle = one.direction.angle(&other.direction);
-    if one.kind != other.kind || angle.min(std::f64::consts::PI - angle) > SAME_WAY {
+    if one.kind != other.kind || angle.min(std::f64::consts::PI - angle) > same_way {
         return false;
     }
     if one.slides() {
@@ -108,7 +145,7 @@ fn are_one_axis(one: &Screw, other: &Screw, points: &[Option<Point3<f64>>]) -> b
         .fold(0.0, f64::max);
     // The lines are compared where the machine is.
     let [a, b] = [one, other].map(|screw| screw.nearest_to(&middle).through);
-    (a - b).norm() < NEAR * size
+    (a - b).norm() < near * size
 }
 
 /// The data with the movement of one joint added to another one.
@@ -220,24 +257,41 @@ mod tests {
         assert!(!are_one_axis(
             &one,
             &screw(JointKind::Rotating, 0.2, 0.0),
-            &points
+            &points,
+            SAME_WAY,
+            NEAR
         ));
         assert!(!are_one_axis(
             &one,
             &screw(JointKind::Rotating, 0.0, 0.3),
-            &points
+            &points,
+            SAME_WAY,
+            NEAR
         ));
         assert!(are_one_axis(
             &one,
             &screw(JointKind::Rotating, 0.0, 0.01),
-            &points
+            &points,
+            SAME_WAY,
+            NEAR
         ));
         let slide = screw(JointKind::Sliding, 0.0, 0.0);
         assert!(are_one_axis(
             &slide,
             &screw(JointKind::Sliding, 0.4, 0.05),
-            &points
+            &points,
+            SAME_WAY,
+            NEAR
         ));
-        assert!(!are_one_axis(&one, &slide, &points));
+        assert!(!are_one_axis(&one, &slide, &points, SAME_WAY, NEAR));
+    }
+
+    #[test]
+    fn a_part_that_turns_with_the_first_is_not_a_second_part() {
+        assert!(is_one_rate([1.0, 0.95], false));
+        assert!(!is_one_rate([1.0, -1.0], false));
+        assert!(!is_one_rate([1.0, 0.5], false));
+        assert!(is_one_rate([1.0, 0.02], true));
+        assert!(!is_one_rate([1.0, 1.0], true));
     }
 }

@@ -9,7 +9,7 @@ use crate::{
     gears::{cost_with_gears, with_gears, without_gears},
     init::{FEWEST_POINTS, blank_fit, fine_options, mean_depth, rough_options, solve_all},
     kinds::settle_kinds,
-    merge::{join_structure, joined, merge_one},
+    merge::{join_structure, joined, merge_one, move_alike},
     mirror::settle_mirrors,
     second_part::may_have_second_part,
     separate::with_single_moves,
@@ -193,7 +193,8 @@ impl State {
             .into_iter()
             .filter_map(|trial| {
                 let fit = solve_structure(&seen, &single, &trial, noise).ok()?;
-                is_sure(&fit, [joint, added]).then(|| (cost(&fit, &seen), fit, trial))
+                let are_two = is_sure(&fit, [joint, added]) && !move_alike(&fit, [joint, added]);
+                are_two.then(|| (cost(&fit, &seen), fit, trial))
             })
             .filter(|(cost, ..)| *cost < limit)
             // Parts side by side come first. Another order must be clearly better.
