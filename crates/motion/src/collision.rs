@@ -18,14 +18,19 @@ pub struct Surroundings {
     pub table: Option<f64>,
 }
 
+/// Free space between two parts of the machine, for each unit of the clearance. A learned
+/// part is only about as thick as the points that were seen on it.
+const OWN_PARTS: f64 = 3.0;
+
 /// Checks poses of one mechanism.
 pub struct ContactChecker<'a> {
     mechanism: &'a Mechanism,
     surroundings: &'a Surroundings,
     /// Free space to keep around every link.
     clearance: f64,
-    /// Pairs of links that can touch. Neighbors always touch at their joint.
-    pairs: Vec<[usize; 2]>,
+    /// Pairs of links that can touch, with the free space to keep between them.
+    /// Neighbors always touch at their joint.
+    pairs: Vec<([usize; 2], f64)>,
     /// Links that may not touch the table. The base stands on it.
     above_table: Vec<usize>,
 }
@@ -50,9 +55,15 @@ impl<'a> ContactChecker<'a> {
         // built that way and are not a collision.
         let rest = place(mechanism, &vec![0.0; mechanism.joints.len()]);
         let built_in = |a: usize, b: usize| pairs_of(&rest, a, b).any(|(a, b)| gap(a, b) <= 0.0);
+        // Some parts are built close together. They keep half of their usual gap.
+        let kept = |a: usize, b: usize| {
+            let usual = pairs_of(&rest, a, b).map(|(a, b)| gap(a, b));
+            (OWN_PARTS * clearance).min(0.5 * usual.fold(f64::INFINITY, f64::min))
+        };
         let pairs = (0..links)
             .flat_map(|a| (a + 1..links).map(move |b| [a, b]))
             .filter(|&[a, b]| !neighbors(a, b) && !built_in(a, b))
+            .map(|[a, b]| ([a, b], kept(a, b)))
             .collect();
         let child = |link: usize| mechanism.joints.iter().any(|joint| joint.child.0 == link);
         let carried_by_moving = |link: usize| {
@@ -73,11 +84,9 @@ impl<'a> ContactChecker<'a> {
     /// The smallest free distance at a pose. Zero or less means contact.
     pub fn free_distance(&self, positions: &[f64]) -> f64 {
         let capsules = place(self.mechanism, positions);
-        let own = self
-            .pairs
-            .iter()
-            .flat_map(|&[a, b]| pairs_of(&capsules, a, b))
-            .map(|(a, b)| gap(a, b));
+        let own = self.pairs.iter().flat_map(|&([a, b], kept)| {
+            pairs_of(&capsules, a, b).map(move |(a, b)| gap(a, b) - kept)
+        });
         let moving = || capsules.iter().filter(|capsule| capsule.link > 0);
         let blocks = moving().flat_map(|capsule| {
             let blocks = self.surroundings.blocks.iter();
@@ -87,7 +96,8 @@ impl<'a> ContactChecker<'a> {
             let above = moving().filter(|capsule| self.above_table.contains(&capsule.link));
             above.map(move |c| c.start.z.min(c.end.z) - c.radius - height)
         });
-        own.chain(blocks).chain(table).fold(f64::INFINITY, f64::min) - self.clearance
+        let around = blocks.chain(table).map(|gap| gap - self.clearance);
+        own.chain(around).fold(f64::INFINITY, f64::min)
     }
 
     /// Height of the lowest place on the links that may not touch the table.
