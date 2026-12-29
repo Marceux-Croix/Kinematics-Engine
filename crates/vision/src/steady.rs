@@ -8,6 +8,7 @@ use crate::{
 };
 
 /// The view of one camera at a time when its place was known.
+#[derive(Clone)]
 pub struct Steady {
     first: Vec<Gray>,
     /// Marks that look still while the arm makes small moves. Some are on the arm.

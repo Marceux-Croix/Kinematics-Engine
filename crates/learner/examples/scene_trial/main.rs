@@ -114,7 +114,7 @@ fn learn(
         Arc::new(Model::load(&files).expect("a model that works"))
     });
     let fault = Arc::<Mutex<Option<String>>>::default();
-    let tracker = || -> Box<dyn Tracker> {
+    let tracker = || -> Box<dyn Tracker + Send> {
         match &neural {
             Some(model) => Box::new(NeuralTracker::new(model.clone(), fault.clone())),
             None => Box::<ClassicTracker>::default(),
