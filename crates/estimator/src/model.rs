@@ -223,7 +223,7 @@ impl Fit {
     /// Whether some camera got a lens that is not a usual one. The parts of one motor turn about
     /// parallel axes, which show the lens poorly. In pictures from a webcam of 55 degrees, right
     /// answers had views of 52 to 59 degrees, and the one with wrong directions had 36.
-    fn has_unusual_lens(&self) -> bool {
+    pub(crate) fn has_unusual_lens(&self) -> bool {
         /// Focal lengths, as multiples of the picture width: views from 80 to 42 degrees.
         const USUAL: std::ops::RangeInclusive<f64> = 0.6..=1.3;
         let share = |lens: &Lens| lens.focal / (2.0 * lens.center[0]);

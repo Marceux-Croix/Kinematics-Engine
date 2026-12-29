@@ -3,23 +3,33 @@
 
 use crate::Screw;
 use nalgebra::{
-    DMatrix, DVector, Isometry3, Matrix3, Rotation3, Translation3, UnitQuaternion, Vector3,
+    DMatrix, DVector, Isometry3, Matrix3, Rotation3, Translation3, Unit, UnitQuaternion, Vector3,
 };
 
-/// The size factor and the place that move `from` onto `to`. The size factor
-/// applies first. Each axis comes with the movement of its joint for each unit of motor
-/// movement.
-pub(crate) fn same_frame(from: &[(Screw, f64)], to: &[(Screw, f64)]) -> (f64, Isometry3<f64>) {
+/// The turn that lays each direction on its partner as well as possible.
+pub(crate) fn turn_between(
+    from: &[Unit<Vector3<f64>>],
+    to: &[Unit<Vector3<f64>>],
+) -> Rotation3<f64> {
     let spread: Matrix3<f64> = from
         .iter()
         .zip(to)
-        .map(|((a, _), (b, _))| b.direction.into_inner() * a.direction.transpose())
+        .map(|(a, b)| b.into_inner() * a.transpose())
         .sum();
     let svd = spread.svd(true, true);
     let (left, right) = (svd.u.expect("asked for"), svd.v_t.expect("asked for"));
     let sign = (left * right).determinant().signum();
     let flip = Matrix3::from_diagonal(&Vector3::new(1.0, 1.0, sign));
-    let turn = Rotation3::from_matrix_unchecked(left * flip * right);
+    Rotation3::from_matrix_unchecked(left * flip * right)
+}
+
+/// The size factor and the place that move `from` onto `to`. The size factor
+/// applies first. Each axis comes with the movement of its joint for each unit of motor
+/// movement.
+pub(crate) fn same_frame(from: &[(Screw, f64)], to: &[(Screw, f64)]) -> (f64, Isometry3<f64>) {
+    let axes =
+        |side: &[(Screw, f64)]| -> Vec<_> { side.iter().map(|(s, _)| s.direction).collect() };
+    let turn = turn_between(&axes(from), &axes(to));
 
     // Each moved axis point must lie on its partner's line. A sliding joint has no line,
     // but both answers must slide it equally far. Both are linear in the size factor
@@ -57,7 +67,7 @@ pub(crate) fn same_frame(from: &[(Screw, f64)], to: &[(Screw, f64)]) -> (f64, Is
 mod tests {
     use super::*;
     use mechanism::JointKind;
-    use nalgebra::{Point3, Unit};
+    use nalgebra::Point3;
 
     #[test]
     fn recovers_a_known_move() {

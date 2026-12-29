@@ -24,8 +24,19 @@ use nalgebra::{Isometry3, Point3, Vector3};
 /// Focal lengths to try, as multiples of the picture width. They span views from
 /// about 100 degrees wide to about 28 degrees.
 const FOCAL_GUESSES: [f64; 4] = [0.42, 0.75, 1.2, 2.0];
+/// Focal length of a usual webcam, as a multiple of the picture width.
+const USUAL_FOCAL: f64 = 0.95;
 /// No axis can be found from fewer points.
 pub(crate) const FEWEST_POINTS: usize = 4;
+
+/// Which lens each camera starts from.
+#[derive(Clone, Copy, PartialEq)]
+enum Start {
+    /// The best one of several guesses.
+    AnyLens,
+    /// A usual one, which stays until the cameras are joined.
+    UsualLens,
+}
 
 /// The whole search, with every joint driven directly or every joint geared. `single` has
 /// poses in which each motor moves alone.
@@ -36,17 +47,47 @@ pub(crate) fn solve_all(
     noise: f64,
     geared: bool,
 ) -> Result<Fit, FitError> {
+    let from = |start| solve_from(start, [seen, single], structure, noise, geared);
+    let answer = from(Start::AnyLens);
+    let is_fine = |fit: &Fit| fit.lenses.len() == 1 || !fit.has_unusual_lens();
+    if answer.as_ref().is_ok_and(is_fine) {
+        return answer;
+    }
+    // One camera alone hardly shows its lens on small parts. A wrong one then spoils the place
+    // of the cameras, and no small step brings it back.
+    let cost = |fit: &Fit| fair_cost(fit, seen, &fine_options(noise));
+    match (answer, from(Start::UsualLens)) {
+        (Ok(any), Ok(usual)) if cost(&usual) < cost(&any) => Ok(usual),
+        (Err(_), usual) => usual,
+        (any, _) => any,
+    }
+}
+
+fn solve_from(
+    start: Start,
+    [seen, single]: [&Observations; 2],
+    structure: &Structure,
+    noise: f64,
+    geared: bool,
+) -> Result<Fit, FitError> {
+    let hold = |options: Options| match start {
+        Start::AnyLens => options,
+        Start::UsualLens => Options {
+            free: Free::EverythingButLenses,
+            ..options
+        },
+    };
     let cameras: Vec<usize> = (0..seen.picture_sizes.len()).collect();
     let alone = |camera: &usize| -> Result<Fit, FitError> {
-        let fit = fit_camera([seen, single], structure, noise, *camera, geared)?;
+        let fit = fit_camera([seen, single], structure, noise, *camera, (geared, start))?;
         // A mirrored answer cannot be joined to a right one.
         Ok(match cameras.len() {
             1 => fit,
             _ => settle_mirrors(
                 fit,
                 &only_camera(seen, *camera),
-                &rough_options(noise),
-                &fine_options(noise),
+                &hold(rough_options(noise)),
+                &hold(fine_options(noise)),
             ),
         })
     };
@@ -131,11 +172,15 @@ fn fit_camera(
     structure: &Structure,
     noise: f64,
     camera: usize,
-    geared: bool,
+    (geared, start): (bool, Start),
 ) -> Result<Fit, FitError> {
     let alone = only_camera(seen, camera);
     let single = only_camera(single, camera);
-    let final_check = options(noise, 25, 1.0, Free::Everything);
+    let (free, guesses) = match start {
+        Start::AnyLens => (Free::Everything, &FOCAL_GUESSES[..]),
+        Start::UsualLens => (Free::EverythingButLenses, &[USUAL_FOCAL][..]),
+    };
+    let final_check = options(noise, 25, 1.0, free);
     let from_guess = |guess: f64| -> Result<(f64, Fit), FitError> {
         let mut start = build_up(&single, structure, noise, camera, (guess, geared))?;
         improve_order(&mut start, &alone, &single, noise);
@@ -145,7 +190,7 @@ fn fit_camera(
     };
     let mut failure = FitError::NothingMoved;
     let mut answers = vec![];
-    for answer in side_by_side(&FOCAL_GUESSES, |guess| from_guess(*guess)) {
+    for answer in side_by_side(guesses, |guess| from_guess(*guess)) {
         match answer {
             Ok(answer) => answers.push(answer),
             Err(error) => failure = error,

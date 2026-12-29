@@ -1,6 +1,12 @@
 //! Joins the answers of several cameras, and chooses which one leads.
 
-use crate::{Fit, Observations, Screw, align::same_frame};
+use crate::{
+    Fit, Observations, Screw,
+    align::same_frame,
+    join_branches::lay_branches,
+    lend_branch::{settle_branches, whole_cost},
+    parallel::side_by_side,
+};
 use nalgebra::{Isometry3, Point3, Unit};
 
 /// The camera that saw the most. The answer starts from it.
@@ -60,7 +66,7 @@ pub(crate) fn put_back(mut fit: Fit, other: usize) -> Fit {
 
 /// Adds the answer of another camera to the first. A joint that only the other
 /// camera saw comes from there.
-pub(crate) fn join(mut first: Fit, mut other: Fit, seen: &Observations, camera: usize) -> Fit {
+pub(crate) fn join(first: Fit, mut other: Fit, seen: &Observations, camera: usize) -> Fit {
     const FEWEST_SHARED: usize = 2;
     let both: Vec<usize> = (0..first.solved.len())
         .filter(|&motor| first.solved[motor] && other.solved[motor])
@@ -68,19 +74,51 @@ pub(crate) fn join(mut first: Fit, mut other: Fit, seen: &Observations, camera: 
     if both.len() < FEWEST_SHARED {
         return first;
     }
-    let shared = |fit: &Fit| -> Vec<(Screw, f64)> {
-        let joint = |&m: &usize| (fit.screws[m], fit.ratios[m]);
-        both.iter().map(joint).collect()
-    };
-    let (scale, place) = same_frame(&shared(&other), &shared(&first));
-    other.rescale(scale);
-    first.lenses[camera] = other.lenses[camera];
     // The solution for the other camera alone may have moved that camera with the machine.
-    first.to_camera[camera] = other.to_camera[camera] * place.inverse();
+    let own = other.to_camera[camera];
+    other = seen_from(other, &own);
+    let had_one_camera = camera == 1;
+    let laid_by = |by: Option<usize>| -> Option<Fit> {
+        let (mut first, mut other) = (first.clone(), other.clone());
+        let place = lay_branches(&mut first, &mut other, &both, !had_one_camera, by)?;
+        let (ours, theirs) = put_together(first, &other, &both, seen, camera, &place);
+        Some(settle_branches(ours, &theirs, seen, camera))
+    };
+    // Either camera can be wrong about most branches. One that both have right is enough to
+    // place the cameras, and then the others show which one it was.
+    let bases = both
+        .iter()
+        .filter(|&&joint| first.structure.parent[joint].is_none());
+    let seeds: Vec<Option<usize>> = bases.map(|&base| Some(base)).chain([None]).collect();
+    let laid = side_by_side(&seeds, |by| laid_by(*by))
+        .into_iter()
+        .flatten();
+    let best = laid
+        .map(|fit| (whole_cost(&fit, seen), fit))
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    if let Some((_, fit)) = best {
+        return fit;
+    }
+    let place = lay_whole(&first, &mut other, &both);
+    put_together(first, &other, &both, seen, camera, &place).0
+}
+
+/// One answer from two that lie on each other after the other one is moved by `place`. The
+/// second result has the axes of the other camera where both know them.
+fn put_together(
+    mut first: Fit,
+    other: &Fit,
+    both: &[usize],
+    seen: &Observations,
+    camera: usize,
+    place: &Isometry3<f64>,
+) -> (Fit, Fit) {
+    first.lenses[camera] = other.lenses[camera];
+    first.to_camera[camera] = place.inverse();
     for motor in 0..first.solved.len() {
         if other.solved[motor] && !first.solved[motor] {
             first.solved[motor] = true;
-            first.screws[motor] = moved(&other.screws[motor], &place);
+            first.screws[motor] = moved(&other.screws[motor], place);
             first.ratios[motor] = other.ratios[motor];
             first.structure.parent[motor] = other.structure.parent[motor];
         }
@@ -90,7 +128,37 @@ pub(crate) fn join(mut first: Fit, mut other: Fit, seen: &Observations, camera: 
         let theirs: Option<Point3<f64>> = other.points[index];
         first.points[index] = theirs.map(|point| place * point);
     }
-    first
+    let mut theirs = first.clone();
+    for &joint in both {
+        theirs.screws[joint] = moved(&other.screws[joint], place);
+        theirs.ratios[joint] = other.ratios[joint];
+    }
+    (first, theirs)
+}
+
+/// Gives the whole other machine one size, and returns the place that moves it onto the first.
+fn lay_whole(first: &Fit, other: &mut Fit, both: &[usize]) -> Isometry3<f64> {
+    let shared = |fit: &Fit| -> Vec<(Screw, f64)> {
+        let joint = |&joint: &usize| (fit.screws[joint], fit.ratios[joint]);
+        both.iter().map(joint).collect()
+    };
+    let (size, place) = same_frame(&shared(other), &shared(first));
+    other.rescale(size);
+    place
+}
+
+/// The machine of an answer in another frame. The cameras stay as they are.
+fn seen_from(mut fit: Fit, place: &Isometry3<f64>) -> Fit {
+    for screw in &mut fit.screws {
+        *screw = moved(screw, place);
+    }
+    for pin in &mut fit.pins {
+        pin.axis = moved(&pin.axis, place);
+    }
+    for point in fit.points.iter_mut().flatten() {
+        *point = place * *point;
+    }
+    fit
 }
 
 fn moved(screw: &Screw, place: &Isometry3<f64>) -> Screw {
