@@ -5,6 +5,7 @@
 use crate::{
     Fit, Observations, Screw,
     model::{CAMERA_SIZE, LENS_SIZE, SCREW_SIZE},
+    parallel::on_free_processors,
     residuals::{Motions, error, row},
     sums::{PointBlock, Sums},
 };
@@ -146,27 +147,28 @@ pub(crate) fn solve(mut fit: Fit, seen: &Observations, options: &Options) -> Fit
     fit
 }
 
-/// Pairs of track and pose that belong to the fit.
-fn sightings(fit: &Fit, seen: &Observations) -> impl Iterator<Item = (usize, usize)> {
-    let used: Vec<usize> = (0..seen.tracks.len())
-        .filter(|&track| fit.uses(track))
-        .collect();
-    let poses = seen.motors.len();
-    used.into_iter()
-        .flat_map(move |track| (0..poses).map(move |pose| (track, pose)))
-        .filter(|&(track, pose)| seen.tracks[track].pixels[pose].is_some())
+fn used_tracks(fit: &Fit, seen: &Observations) -> Vec<usize> {
+    let tracks = 0..seen.tracks.len();
+    tracks.filter(|&track| fit.uses(track)).collect()
+}
+
+/// The poses at which a track was seen.
+fn poses_of(seen: &Observations, track: usize) -> impl Iterator<Item = usize> {
+    let pixels = seen.tracks[track].pixels.iter().enumerate();
+    pixels.filter_map(|(pose, pixel)| pixel.map(|_| pose))
 }
 
 pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f64 {
     let motions = Motions::new(fit, seen);
-    let pixels: f64 = sightings(fit, seen)
-        .map(
-            |(track, pose)| match error(fit, seen, &motions, track, pose) {
-                Some(error) => options.loss(error.norm()),
-                None => PENALTY_BEHIND,
-            },
-        )
-        .sum();
+    let losses = on_free_processors(&used_tracks(fit, seen), |&track| {
+        let loss = |pose| match error(fit, seen, &motions, track, pose) {
+            Some(error) => options.loss(error.norm()),
+            None => PENALTY_BEHIND,
+        };
+        poses_of(seen, track).map(loss).collect::<Vec<f64>>()
+    });
+    // Always summed in the same order, so that the result does not depend on the threads.
+    let pixels: f64 = losses.iter().flatten().sum();
     let lenses: f64 = fit
         .lenses
         .iter()
@@ -268,7 +270,9 @@ pub(crate) fn track_cost(
 
 fn median_error(fit: &Fit, seen: &Observations) -> f64 {
     let motions = Motions::new(fit, seen);
-    let mut errors: Vec<f64> = sightings(fit, seen)
+    let mut errors: Vec<f64> = used_tracks(fit, seen)
+        .into_iter()
+        .flat_map(|track| poses_of(seen, track).map(move |pose| (track, pose)))
         .filter_map(|(track, pose)| error(fit, seen, &motions, track, pose))
         .map(|error: Vector2<f64>| error.norm())
         .collect();
@@ -287,20 +291,26 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
         gradient: DVector::zeros(size),
         points: vec![PointBlock::empty(); seen.tracks.len()],
     };
-    let mut sums = Sums::new();
-    for track in (0..seen.tracks.len()).filter(|&track| fit.uses(track)) {
+    let tracks = used_tracks(fit, seen);
+    let sums = on_free_processors(&tracks, |&track| {
+        let mut sums: Vec<Sums> = vec![];
         for pose in 0..seen.motors.len() {
             let Some(row) = row(fit, seen, &motions, track, pose) else {
                 continue;
             };
-            if !sums.fits(&row) {
-                normal.take(&sums, track);
-                sums.begin(&row);
+            if !sums.last().is_some_and(|last| last.fits(&row)) {
+                sums.push(Sums::for_row(&row));
             }
-            sums.add(&row, options.weight(row.error.norm()));
+            let last = sums.last_mut().expect("one was just added");
+            last.add(&row, options.weight(row.error.norm()));
         }
-        normal.take(&sums, track);
-        sums = Sums::new();
+        sums
+    });
+    // Always in the same order, so that the result does not depend on the threads.
+    for (track, sums) in tracks.into_iter().zip(sums) {
+        for sums in &sums {
+            normal.take(sums, track);
+        }
     }
     for closed in motions
         .loops

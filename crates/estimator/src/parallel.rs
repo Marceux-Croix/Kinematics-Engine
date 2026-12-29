@@ -1,10 +1,38 @@
 //! Runs independent pieces of work at the same time.
 
-use std::thread;
+use std::{
+    sync::atomic::{AtomicUsize, Ordering},
+    thread,
+};
+
+/// Threads that calculate now, besides the one that began.
+static HELPERS: AtomicUsize = AtomicUsize::new(0);
+
+/// Counts helpers for as long as it lives.
+struct Helpers(usize);
+
+impl Helpers {
+    fn new(count: usize) -> Self {
+        HELPERS.fetch_add(count, Ordering::Relaxed);
+        Self(count)
+    }
+}
+
+impl Drop for Helpers {
+    fn drop(&mut self) {
+        HELPERS.fetch_sub(self.0, Ordering::Relaxed);
+    }
+}
+
+fn processors() -> usize {
+    thread::available_parallelism().map_or(4, |count| count.get())
+}
 
 /// The results come in the order of the items, whichever ends first.
 pub(crate) fn side_by_side<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let work = &work;
+    // The thread that asks only waits.
+    let _helpers = Helpers::new(items.len().saturating_sub(1));
     thread::scope(|scope| {
         let running: Vec<_> = items
             .iter()
@@ -19,7 +47,27 @@ pub(crate) fn side_by_side<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R
 
 /// The same for many small pieces: no more threads than the computer has processors.
 pub(crate) fn shared_out<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    let threads = thread::available_parallelism().map_or(4, |count| count.get());
+    in_shares(items, processors(), work)
+}
+
+/// The same with the processors that nothing else uses now. When there are none, the work is
+/// done here. It is for work inside of other work that may already run side by side.
+pub(crate) fn on_free_processors<T: Sync, R: Send>(
+    items: &[T],
+    work: impl Fn(&T) -> R + Sync,
+) -> Vec<R> {
+    let free = processors().saturating_sub(1 + HELPERS.load(Ordering::Relaxed));
+    match free {
+        0 => items.iter().map(work).collect(),
+        _ => in_shares(items, 1 + free, work),
+    }
+}
+
+fn in_shares<T: Sync, R: Send>(
+    items: &[T],
+    threads: usize,
+    work: impl Fn(&T) -> R + Sync,
+) -> Vec<R> {
     let shares: Vec<&[T]> = items.chunks(items.len().div_ceil(threads).max(1)).collect();
     let done = side_by_side(&shares, |share| share.iter().map(&work).collect::<Vec<R>>());
     done.into_iter().flatten().collect()
@@ -37,6 +85,15 @@ mod tests {
             (1..=1000).collect::<Vec<_>>()
         );
         assert!(shared_out(&[], |n: &usize| *n).is_empty());
+    }
+
+    #[test]
+    fn work_inside_of_other_work_keeps_its_order_too() {
+        let inner: Vec<usize> = (0..100).collect();
+        let sums = side_by_side(&[1, 2, 3, 4], |by| on_free_processors(&inner, |n| n * by));
+        for (by, sum) in (1..).zip(sums) {
+            assert_eq!(sum, inner.iter().map(|n| n * by).collect::<Vec<_>>());
+        }
     }
 
     #[test]

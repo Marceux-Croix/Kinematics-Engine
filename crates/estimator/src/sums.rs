@@ -38,37 +38,23 @@ impl PointBlock {
 }
 
 impl Sums {
-    pub fn new() -> Self {
-        Self {
-            columns: vec![],
-            products: vec![],
-            pull: vec![],
-            coupling: vec![],
-            square: Matrix3::zeros(),
-            gradient: Vector3::zeros(),
-        }
-    }
-
     /// Whether a row has the same unknowns as those before it.
     pub fn fits(&self, row: &Row) -> bool {
         let own = row.shared.iter().map(|(column, _)| column);
         self.columns.iter().eq(own)
     }
 
-    /// Begins with the unknowns of a row.
-    pub fn begin(&mut self, row: &Row) {
+    /// Empty sums for the unknowns of a row.
+    pub fn for_row(row: &Row) -> Self {
         let count = row.shared.len();
-        self.columns.clear();
-        self.columns
-            .extend(row.shared.iter().map(|(column, _)| *column));
-        self.products.clear();
-        self.products.resize(count * count, 0.0);
-        self.pull.clear();
-        self.pull.resize(count, 0.0);
-        self.coupling.clear();
-        self.coupling.resize(count, Vector3::zeros());
-        self.square = Matrix3::zeros();
-        self.gradient = Vector3::zeros();
+        Self {
+            columns: row.shared.iter().map(|(column, _)| *column).collect(),
+            products: vec![0.0; count * count],
+            pull: vec![0.0; count],
+            coupling: vec![Vector3::zeros(); count],
+            square: Matrix3::zeros(),
+            gradient: Vector3::zeros(),
+        }
     }
 
     pub fn add(&mut self, row: &Row, weight: f64) {
@@ -136,14 +122,12 @@ mod tests {
     fn the_sums_are_those_of_the_whole_matrices() {
         let (mut shared, mut gradient) = (DMatrix::zeros(8, 8), DVector::zeros(8));
         let mut point = PointBlock::empty();
-        let mut sums = Sums::new();
+        let mut sums = Sums::for_row(&row(0.0));
         let (mut whole, mut pull) = (DMatrix::zeros(8, 8), DVector::zeros(8));
         let mut coupling = DMatrix::zeros(8, 3);
         for step in 0..5 {
             let (row, weight) = (row(step as f64), 0.5 + step as f64);
-            if !sums.fits(&row) {
-                sums.begin(&row);
-            }
+            assert!(sums.fits(&row));
             sums.add(&row, weight);
             let mut effects = DMatrix::zeros(2, 8);
             for (column, effect) in &row.shared {
