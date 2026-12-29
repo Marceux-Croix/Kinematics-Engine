@@ -233,7 +233,47 @@ mod tests {
     use crate::Structure;
     use mechanism::{JointKind, Lens};
     use nalgebra::{Unit, UnitQuaternion};
-    use sim::{FourBar, four_bar_lengths};
+    use std::f64::consts::FRAC_PI_2;
+
+    /// Lengths of the bars. The crank starts straight up from the ground bar.
+    struct FourBar {
+        crank: f64,
+        coupler: f64,
+        rocker: f64,
+        ground: f64,
+    }
+
+    /// Four-bars whose crank can turn all the way around.
+    const BARS: [FourBar; 4] = [
+        four_bar(0.050, 0.130, 0.120, 0.130),
+        four_bar(0.042, 0.095, 0.150, 0.125),
+        four_bar(0.058, 0.165, 0.090, 0.158),
+        four_bar(0.045, 0.110, 0.085, 0.102),
+    ];
+
+    const fn four_bar(crank: f64, coupler: f64, rocker: f64, ground: f64) -> FourBar {
+        FourBar {
+            crank,
+            coupler,
+            rocker,
+            ground,
+        }
+    }
+
+    impl FourBar {
+        /// Directions of the coupler and the rocker for a crank angle, by the law of cosines.
+        fn angles(&self, crank: f64) -> [f64; 2] {
+            let (y, x) = (self.crank * crank.sin(), self.crank * crank.cos());
+            let span = (self.ground - x).hypot(y);
+            let toward = (-y).atan2(self.ground - x);
+            let near = (self.coupler.powi(2) + span.powi(2) - self.rocker.powi(2))
+                / (2.0 * self.coupler * span);
+            let coupler = toward + near.acos();
+            let (sin, cos) = coupler.sin_cos();
+            let meet = [x + self.coupler * cos, y + self.coupler * sin];
+            [coupler, meet[1].atan2(meet[0] - self.ground)]
+        }
+    }
 
     /// A four-bar in a slanted plane in front of the camera. All its joints are at zero.
     fn linkage(bar: &FourBar) -> Fit {
@@ -246,8 +286,8 @@ mod tests {
             direction: Unit::new_normalize(plane * Vector3::z()),
             through: plane * Point3::new(x, y, 0.0),
         };
-        let (sin, cos) = bar.crank_at_zero.sin_cos();
-        let [_, rocker] = bar.angles(bar.crank_at_zero);
+        let (sin, cos) = FRAC_PI_2.sin_cos();
+        let [_, rocker] = bar.angles(FRAC_PI_2);
         let meet = [
             bar.ground + bar.rocker * rocker.cos(),
             bar.rocker * rocker.sin(),
@@ -295,12 +335,11 @@ mod tests {
 
     #[test]
     fn passive_joints_follow_the_exact_answer() {
-        for seed in 0..10 {
-            let bar = four_bar_lengths(seed);
-            let fit = linkage(&bar);
-            let start = bar.angles(bar.crank_at_zero);
+        for bar in &BARS {
+            let fit = linkage(bar);
+            let start = bar.angles(FRAC_PI_2);
             for turn in [-2.5, -0.4, 0.3, 1.2, 2.7] {
-                let [coupler, rocker] = bar.angles(bar.crank_at_zero + turn);
+                let [coupler, rocker] = bar.angles(FRAC_PI_2 + turn);
                 let closed = close(&fit, &[turn, 0.0, 0.0], false);
                 let truth = [coupler - start[0] - turn, rocker - start[1]];
                 for (found, truth) in closed.positions[1..].iter().zip(truth) {
@@ -314,7 +353,7 @@ mod tests {
 
     #[test]
     fn slopes_match_small_changes_of_each_unknown() {
-        let fit = linkage(&four_bar_lengths(3));
+        let fit = linkage(&BARS[0]);
         let at = |fit: &Fit| close(fit, &[0.7 * fit.ratios[0], 0.0, 0.0], true);
         let here = at(&fit);
         const STEP: f64 = 1e-6;
