@@ -11,6 +11,8 @@ use nalgebra::{DMatrix, DVector, Matrix3, Vector2, Vector3};
 
 pub(crate) struct Options {
     pub iterations: usize,
+    /// The search ends when a step lowers the cost by less than this share.
+    pub enough: f64,
     /// Pixel errors above this pull with constant force instead of growing force.
     pub robust: f64,
     /// Points far off lose their pull altogether. Only an answer that is nearly right
@@ -69,6 +71,22 @@ pub(crate) fn focal_excess(fit: &Fit, camera: usize) -> f64 {
     (share / share.clamp(FOCAL_RANGE[0], FOCAL_RANGE[1])).ln()
 }
 
+/// The parts of a linkage turn about parallel axes, which hardly show the lens when the camera
+/// looks along them. Such a lens is drawn to that of a usual webcam: a view of 55 degrees, and
+/// two thirds of all webcams between 43 and 68. The pull is weak, because the errors of a part
+/// are alike in many tracks and pictures. In real tracks, seven of them counted as one.
+const USUAL_FOCAL: f64 = 0.95;
+const USUAL_PULL: f64 = 8.0;
+
+/// How far the lens is from a usual one, as a logarithm, where that counts.
+fn focal_from_usual(fit: &Fit, camera: usize) -> f64 {
+    let lens = &fit.lenses[camera];
+    match fit.moves_several_parts() {
+        true => (lens.focal / (2.0 * lens.center[0]) / USUAL_FOCAL).ln(),
+        false => 0.0,
+    }
+}
+
 const PENALTY_BEHIND: f64 = 1e4;
 /// How strongly loops must close: a pin that is apart by a thousandth of its distance from
 /// the camera costs as much as an error of three pixels.
@@ -104,7 +122,7 @@ pub(crate) fn solve(mut fit: Fit, seen: &Observations, options: &Options) -> Fit
             let next = fit.apply(shared.as_slice(), &points);
             let next_cost = total_cost(&next, seen, options);
             if next_cost < cost {
-                improved = cost - next_cost > 1e-9 * cost;
+                improved = cost - next_cost > options.enough * cost;
                 (fit, cost) = (next, next_cost);
                 damping = (damping * 0.2).max(1e-12);
                 break;
@@ -147,7 +165,11 @@ pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f
         .map(|k| options.lens_prior * k * k)
         .sum();
     let views: f64 = (0..fit.lenses.len())
-        .map(|camera| FOCAL_PULL * options.lens_prior * focal_excess(fit, camera).powi(2))
+        .map(|camera| {
+            let outside = FOCAL_PULL * focal_excess(fit, camera).powi(2);
+            let unusual = USUAL_PULL * focal_from_usual(fit, camera).powi(2);
+            options.lens_prior * (outside + unusual)
+        })
         .sum();
     let gears: f64 = (0..fit.ratios.len())
         .filter(|&motor| fit.has_gear(motor))
@@ -272,12 +294,25 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
             .gemv_tr(CLOSE_PULL, slopes, &closed.gap, 1.0);
     }
     tie(&mut normal, fit);
+    if fit.moves_several_parts() {
+        // No picture shows how far a second camera is shifted along parallel axes. Without a
+        // little inertia, rounding errors carry it far away.
+        const INERTIA: f64 = 1e-6;
+        for index in CAMERA_SIZE..fit.lenses.len() * CAMERA_SIZE {
+            normal.shared[(index, index)] *= 1.0 + INERTIA;
+        }
+    }
     for (camera, lens) in fit.lenses.iter().enumerate() {
         let start = camera * CAMERA_SIZE;
         let excess = focal_excess(fit, camera);
         if excess != 0.0 {
             normal.shared[(start, start)] += FOCAL_PULL * options.lens_prior;
             normal.gradient[start] += FOCAL_PULL * options.lens_prior * excess;
+        }
+        if fit.moves_several_parts() {
+            normal.shared[(start, start)] += USUAL_PULL * options.lens_prior;
+            normal.gradient[start] +=
+                USUAL_PULL * options.lens_prior * focal_from_usual(fit, camera);
         }
         for (index, k) in lens.radial.iter().enumerate() {
             normal.shared[(start + 1 + index, start + 1 + index)] += options.lens_prior;

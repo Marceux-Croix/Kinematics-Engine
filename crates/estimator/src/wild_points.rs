@@ -1,0 +1,81 @@
+//! Leaves out points that a solution put far away from the machine.
+//!
+//! A track that hardly moves, or that was seen in few pictures, says little about its distance.
+//! Its point can then end up a hundred times as far away as the machine. It says nothing about
+//! the joints, but every middle and every size that is taken from the points is wrong with it.
+
+use crate::Fit;
+use nalgebra::Point3;
+
+/// A point is far away at this many times the usual distance from the middle.
+const FAR: f64 = 8.0;
+
+/// The usual place of the points: the middle value of each coordinate.
+pub(crate) fn usual_place(points: &[Point3<f64>]) -> Option<Point3<f64>> {
+    let along = |axis: usize| usual(points.iter().map(|point| point[axis]).collect());
+    Some(Point3::new(along(0)?, along(1)?, along(2)?))
+}
+
+/// The points that the answer uses.
+pub(crate) fn used_points(fit: &Fit) -> Vec<Point3<f64>> {
+    let used = (0..fit.points.len()).filter(|&track| fit.uses(track));
+    used.filter_map(|track| fit.points[track]).collect()
+}
+
+/// The same answer without the points that are far away.
+pub(crate) fn without_wild_points(mut fit: Fit) -> Fit {
+    let Some(place) = usual_place(&used_points(&fit)) else {
+        return fit;
+    };
+    let away = |point: &Point3<f64>| (point - place).norm();
+    let Some(usual) = usual(fit.points.iter().flatten().map(away).collect()) else {
+        return fit;
+    };
+    for point in &mut fit.points {
+        *point = point.filter(|point| away(point) <= FAR * usual);
+    }
+    fit
+}
+
+/// The middle one of the values.
+pub(crate) fn usual(mut values: Vec<f64>) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    let at = values.len() / 2;
+    Some(*values.select_nth_unstable_by(at, f64::total_cmp).1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Observations, Structure, init::blank_fit};
+
+    #[test]
+    fn only_the_point_far_away_goes() {
+        let structure = Structure {
+            parent: vec![None],
+            link_of_track: vec![Some(0); 5],
+            kinds: vec![mechanism::JointKind::Rotating],
+            drives: vec![vec![(0, 1.0)]],
+            notes: vec![None],
+        };
+        let seen = Observations {
+            picture_sizes: vec![[1280.0, 720.0]],
+            motors: vec![vec![0.0]],
+            tracks: vec![],
+        };
+        let mut fit = blank_fit(&seen, &structure, 0.95, false, 0.3);
+        let place = |x: f64, z: f64| Some(Point3::new(x, 0.0, z));
+        fit.points = vec![
+            place(0.0, 1.0),
+            place(0.1, 1.1),
+            place(-0.1, 0.9),
+            place(0.2, 1.0),
+            place(30.0, 700.0),
+        ];
+        let kept = without_wild_points(fit).points;
+        assert_eq!(kept.iter().flatten().count(), 4);
+        assert!(kept[4].is_none());
+    }
+}

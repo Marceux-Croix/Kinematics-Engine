@@ -8,8 +8,8 @@
 use crate::{Screw, residuals::pixel_by_position};
 use mechanism::Lens;
 use nalgebra::{
-    DMatrix, DVector, Isometry3, Matrix2x3, Matrix3, Point2, Point3, Translation3, UnitQuaternion,
-    Vector2, Vector3,
+    DMatrix, DVector, Isometry3, Matrix2, Matrix2x3, Matrix3, Point2, Point3, Rotation2,
+    Translation3, UnitQuaternion, Vector2, Vector3,
 };
 
 /// One point seen in one pose.
@@ -48,6 +48,20 @@ pub(crate) struct Part<'a> {
     pub noise: f64,
 }
 
+/// The motion after the part went on about the same place, `farther` times as far. Between two
+/// looks a part can turn so far that no small step leads from one to the other.
+fn went_on(turn: f64, shift: Vector2<f64>, farther: f64) -> (f64, Vector2<f64>) {
+    const STRAIGHT: f64 = 1e-3;
+    let next = turn * farther;
+    if turn.abs() < STRAIGHT {
+        return (next, shift * farther);
+    }
+    let still = |turn: f64| Matrix2::identity() - Rotation2::new(turn).into_inner();
+    let center = still(turn).try_inverse().map(|back| back * shift);
+    let gone = center.map_or(shift * farther, |center| still(next) * center);
+    (next, gone)
+}
+
 impl Look {
     /// How far off a prediction is. A place that is less exact counts less.
     fn miss(&self, found: &Point2<f64>) -> Vector2<f64> {
@@ -83,8 +97,9 @@ impl Part<'_> {
                 let away = |other: &&usize| (self.amounts[**other] - self.amounts[pose]).abs();
                 let nearest = known.iter().min_by(|a, b| away(a).total_cmp(&away(b)));
                 let nearest = *nearest.expect("the reference is known");
-                motion.turns[pose] = motion.turns[nearest];
-                motion.shifts[pose] = motion.shifts[nearest];
+                let farther = self.farther(nearest, pose);
+                (motion.turns[pose], motion.shifts[pose]) =
+                    went_on(motion.turns[nearest], motion.shifts[nearest], farther);
                 known.push(pose);
             }
             motion = self.refine(motion, &known)?;
@@ -111,10 +126,22 @@ impl Part<'_> {
         for pose in 0..poses {
             let away = |at: &usize| (self.amounts[few[*at]] - self.amounts[pose]).abs();
             let nearest = (0..few.len()).min_by(|a, b| away(a).total_cmp(&away(b)))?;
-            motion.turns[pose] = rough.turns[nearest];
-            motion.shifts[pose] = rough.shifts[nearest];
+            let farther = self.farther(few[nearest], pose);
+            (motion.turns[pose], motion.shifts[pose]) =
+                went_on(rough.turns[nearest], rough.shifts[nearest], farther);
         }
         self.refine_all(motion)
+    }
+
+    /// How many times as far the motor goes in one pose as in another one on the same side.
+    fn farther(&self, known: usize, pose: usize) -> f64 {
+        const LITTLE: f64 = 0.05;
+        let [from, to] = [known, pose].map(|pose| self.amounts[pose]);
+        if from.abs() < LITTLE || from * to < 0.0 {
+            1.0
+        } else {
+            to / from
+        }
     }
 
     /// Solves all poses and points again from a good start.
@@ -331,5 +358,20 @@ impl Part<'_> {
         });
         let by_point = by_point.collect();
         Some((by_pose, by_point))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_part_goes_on_about_the_same_place() {
+        let center = Vector2::new(0.3, -0.1);
+        let at = |turn: f64| center - Rotation2::new(turn) * center;
+        let (turn, shift) = went_on(0.2, at(0.2), 5.0);
+        assert!((turn - 1.0).abs() < 1e-12 && (shift - at(1.0)).norm() < 1e-12);
+        let (turn, shift) = went_on(0.0, Vector2::new(0.1, 0.0), 3.0);
+        assert!(turn == 0.0 && (shift - Vector2::new(0.3, 0.0)).norm() < 1e-12);
     }
 }

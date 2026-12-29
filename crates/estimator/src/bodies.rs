@@ -30,6 +30,8 @@ const FEW_POSES: usize = 9;
 /// Tracks of real pictures drift, so each wider limit is for data that shows no parts with
 /// the one before.
 pub(crate) const NEAR: [f64; 3] = [2.2, 3.0, 4.0];
+/// Looks are near when the motor went less than this share of its way.
+const NEAR_LOOKS: f64 = 0.5;
 const THREADS: usize = 8;
 
 /// Points that move as one part.
@@ -203,6 +205,13 @@ pub(crate) fn turning_part(blank: &Fit, scene: &Scene, tracks: &[usize]) -> Opti
     let short = scene.seen.only_poses(few[1..].iter().copied());
     let joint = scene.joint;
     let free = options(scene.noise, 12, 1.5, Free::EverythingButLenses);
+    // A part that turned far in a few looks only is found from the other looks first. No small
+    // step leads from a wrong axis to the far ones.
+    let farthest = few.iter().map(|&pose| scene.seen.moved(pose, joint).abs());
+    let farthest = farthest.fold(0.0, f64::max);
+    let is_near = |pose: &usize| scene.seen.moved(*pose, joint).abs() < NEAR_LOOKS * farthest;
+    let near: Vec<usize> = few[1..].iter().copied().filter(is_near).collect();
+    let near = (2 * near.len() > few.len()).then(|| scene.seen.only_poses(near));
     let collect = |sample: &[usize], data: &Observations| -> (Group, Fit) {
         let mut start = blank.clone();
         start.structure.link_of_track.fill(None);
@@ -210,7 +219,10 @@ pub(crate) fn turning_part(blank: &Fit, scene: &Scene, tracks: &[usize]) -> Opti
             start.structure.link_of_track[track] = Some(joint);
         }
         place_on_rays(&mut start, data, sample, 0);
-        let fit = best_axis(start, data, joint, sample, &free);
+        let fit = match &near {
+            Some(near) => solve(best_axis(start, near, joint, sample, &free), data, &free),
+            None => best_axis(start, data, joint, sample, &free),
+        };
         let motion = motion_of_joint(&fit, joint, scene.amounts(fit.ratios[joint]));
         (scene.followers(&fit, motion, tracks), fit)
     };

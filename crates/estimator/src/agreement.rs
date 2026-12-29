@@ -9,11 +9,13 @@ use crate::{
     parallel::side_by_side,
     residuals::Motions,
     solver::{Options, solve},
+    wild_points::{usual, usual_place},
 };
-use nalgebra::Vector3;
+use nalgebra::{Point3, Vector3};
 
 /// For each joint, how far apart (in radians) the parts put its axis, measured
-/// from the answer to all the data.
+/// from the answer to all the data. For parts on gears the places of the axes count too: a
+/// hundredth of its size as much as a hundredth of a radian.
 pub(crate) fn disagreement(fit: &Fit, seen: &Observations, options: &Options) -> Vec<f64> {
     let mut largest = vec![0.0_f64; fit.screws.len()];
     let solve_part = |part: &Observations| {
@@ -23,7 +25,8 @@ pub(crate) fn disagreement(fit: &Fit, seen: &Observations, options: &Options) ->
         };
         solve(start, part, options)
     };
-    for alone in side_by_side(&parts(fit, seen), solve_part) {
+    let parts = parts(fit, seen);
+    for (part, alone) in parts.iter().zip(side_by_side(&parts, solve_part)) {
         for (motor, largest) in largest.iter_mut().enumerate() {
             let turn = fit.screws[motor]
                 .direction
@@ -33,8 +36,55 @@ pub(crate) fn disagreement(fit: &Fit, seen: &Observations, options: &Options) ->
         for (joint, apart) in passive_apart(fit, &alone, seen) {
             largest[joint] = largest[joint].max(apart);
         }
+        let apart = places_apart(fit, &alone, part);
+        for joint in side_by_side_gears(fit) {
+            largest[joint] = largest[joint].max(apart);
+        }
     }
     largest
+}
+
+/// The joints that gears turn about parallel axes. Their places do not follow from their turns,
+/// as those of a closed loop do.
+fn side_by_side_gears(fit: &Fit) -> Vec<usize> {
+    if !fit.pins.is_empty() {
+        return vec![];
+    }
+    let mut joints: Vec<usize> = fit.parallel.iter().flatten().copied().collect();
+    joints.sort_unstable();
+    joints.dedup();
+    joints
+}
+
+/// How far apart two answers put the axes of a linkage, at most, as a share of its size. Axes in
+/// one direction say nothing about places. One camera can take a part that hardly turns for a
+/// small one that is near. Only the points in `part` count, the data of `other`: the rest stayed
+/// where they were.
+fn places_apart(fit: &Fit, other: &Fit, part: &Observations) -> f64 {
+    let joints = side_by_side_gears(fit);
+    let Some((&first, rest)) = joints.split_first() else {
+        return 0.0;
+    };
+    let shares = |fit: &Fit| -> Vec<f64> {
+        let axis = &fit.screws[first];
+        let across = |shift: Vector3<f64>| axis.direction.cross(&shift).norm();
+        // A few points of a solution may lie far away, so only the usual distance counts. From
+        // corner to corner, a machine is about six times as large.
+        let on_linkage = |track: &usize| {
+            let link = fit.structure.link_of_track[*track];
+            let is_seen = part.tracks[*track].pixels.iter().flatten().count() > 1;
+            is_seen && fit.uses(*track) && link.is_some_and(|link| joints.contains(&link))
+        };
+        let own = (0..fit.points.len()).filter(on_linkage);
+        let points: Vec<Point3<f64>> = own.filter_map(|track| fit.points[track]).collect();
+        let middle = usual_place(&points).unwrap_or_default();
+        let from_middle = points.iter().map(|point| across(point - middle));
+        let size = 6.0 * usual(from_middle.collect()).unwrap_or(f64::INFINITY);
+        let away = |&joint: &usize| across(fit.screws[joint].through - axis.through) / size;
+        rest.iter().map(away).collect()
+    };
+    let both = shares(fit).into_iter().zip(shares(other));
+    both.map(|(a, b)| (a - b).abs()).fold(0.0, f64::max)
 }
 
 /// How far apart two answers put each passive joint, at most, over all poses.

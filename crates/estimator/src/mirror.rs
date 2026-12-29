@@ -7,7 +7,7 @@
 use crate::{
     Fit, Observations, Screw,
     front::bring_to_front,
-    solver::{Options, solve, total_cost},
+    solver::{Options, fair_cost, solve},
 };
 use nalgebra::{Point3, Unit, Vector3};
 
@@ -39,7 +39,8 @@ pub(crate) fn settle_mirrors(
         bring_to_front(&mut twin, seen);
         let twin = solve(solve(twin, seen, rough), seen, options);
         let noise = (fit.pixel_error.min(twin.pixel_error) / 1.177).powi(2);
-        let lead = (total_cost(&twin, seen, options) - total_cost(&fit, seen, options)) / noise;
+        // A twin that loses points on the way must not win by that.
+        let lead = (fair_cost(&twin, seen, options) - fair_cost(&fit, seen, options)) / noise;
         let better = if lead < 0.0 { &twin } else { &fit };
         let other = if lead < 0.0 { &fit } else { &twin };
         let is_open = lead.abs() < CLEAR_WIN;

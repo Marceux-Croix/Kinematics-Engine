@@ -1,20 +1,24 @@
 //! Solves the machines that one choice of the crank allows, with all the data.
 
 use crate::{
-    Fit, Observations,
+    Fit, Observations, Structure,
     bodies::{group_of_link, on_plane},
     dolly::dolly,
-    init::{fine_options, rough_options},
+    init::{fine_options, on_ray, rough_options},
     linkage::{Candidates, candidates},
     linkage_parts::Parts,
     parallel::side_by_side,
     reassign::{place_again, reassign},
-    settle_linkage::{clear_win, with_columns},
-    solver::{fair_cost, solve},
+    second_view::level,
+    settle_linkage::with_columns,
+    solver::{Options, fair_cost, solve},
+    wild_points::without_wild_points,
 };
 
 /// Every kind of machine is also started this many times as far away.
 const DISTANCES: [f64; 4] = [0.5, 0.7, 1.4, 2.0];
+/// A start is solved until a step lowers its error by less than this share.
+const ENOUGH: f64 = 1e-4;
 
 /// The best loop and the best machine with gears, each with its error.
 pub(crate) type Machines = [Option<(f64, Fit)>; 2];
@@ -30,6 +34,11 @@ pub(crate) struct Contest<'a> {
 pub(crate) fn least(machines: &Machines) -> Option<f64> {
     let costs = machines.iter().flatten().map(|(cost, _)| *cost);
     costs.min_by(f64::total_cmp)
+}
+
+fn better(machines: &Machines) -> Option<&(f64, Fit)> {
+    let found = machines.iter().flatten();
+    found.min_by(|a, b| a.0.total_cmp(&b.0))
 }
 
 impl Contest<'_> {
@@ -58,10 +67,19 @@ impl Contest<'_> {
         best
     }
 
+    /// The answers with the parts found once more, from what the best of `known` shows.
+    pub fn once_more(&self, known: &Machines, structure: &Structure) -> Option<(Self, Machines)> {
+        let (_, best) = better(known)?;
+        let parts = self.parts.again(best, self.own, structure)?;
+        let contest = Self { parts, ..*self };
+        let mut found = contest.begin();
+        contest.start_like_the_better(&mut found);
+        Some((contest, found))
+    }
+
     /// The better answer shows the camera and the parts well, so all start from it again.
     fn start_like_the_better(&self, best: &mut Machines) {
-        let better = best.iter().flatten().min_by(|a, b| a.0.total_cmp(&b.0));
-        if let Some((_, fit)) = better {
+        if let Some((_, fit)) = better(best) {
             let again = self.candidates_like(fit);
             self.try_starts(best, [&again.closed, &again.geared]);
         }
@@ -82,18 +100,23 @@ impl Contest<'_> {
         solved.min_by(|a, b| a.0.total_cmp(&b.0))
     }
 
-    fn solve(&self, start: &Fit) -> (f64, Fit) {
+    pub fn solve(&self, start: &Fit) -> (f64, Fit) {
         let (noise, joint) = (self.noise, self.parts.scene.joint);
         let seen = with_columns(self.seen, start);
-        let mut fit = solve(start.clone(), &seen, &rough_options(noise));
+        // Most starts lose clearly, so all stop early. The best ones are solved to the end later.
+        let [rough, fine] = [rough_options(noise), fine_options(noise)].map(|options| Options {
+            enough: ENOUGH,
+            ..options
+        });
+        let mut fit = solve(start.clone().with_near_places(), &seen, &rough).with_near_places();
         for _ in 0..3 {
             if reassign(&mut fit, &seen, noise) == 0 {
                 break;
             }
-            fit = solve(fit, &seen, &rough_options(noise));
+            fit = solve(fit, &seen, &rough);
         }
-        let fine = fine_options(noise);
-        fit = solve(fit, &seen, &fine);
+        fit = solve(fit.with_near_places(), &seen, &fine);
+        fit = without_wild_points(level(fit, &seen)).with_near_places();
         // All machines are judged by the same points.
         let first = fit.screws.len() - self.parts.followers.len();
         let links: Vec<usize> = std::iter::once(joint)
@@ -101,46 +124,31 @@ impl Contest<'_> {
             .collect();
         let on_sight = |fit: &Fit, track: usize| {
             let pixel = seen.tracks[track].pixels[0]?;
-            Some(on_plane(fit, joint, pixel))
+            Some(match seen.tracks[track].camera {
+                0 => on_plane(fit, joint, pixel),
+                camera => {
+                    let place = fit.to_camera[camera];
+                    let depth = (place * fit.screws[joint].through).z;
+                    place.inverse() * on_ray(&fit.lenses[camera], pixel, depth)
+                }
+            })
         };
         for &track in self.own {
             fit.structure.link_of_track[track].get_or_insert(joint);
         }
         place_again(&mut fit, &seen, self.own, &links, on_sight, noise);
-        let tied = solve(fit, &seen, &fine);
-        let free = Fit {
-            parallel: vec![],
-            ..tied.clone()
-        };
-        let free = solve(free, &seen, &fine);
-        let [tied_cost, free_cost] = [&tied, &free].map(|fit| fair_cost(fit, &seen, &fine));
-        // Axes that are not quite parallel must show it clearly.
-        if free_cost + clear_win(&free, free_cost) < tied_cost {
-            (free_cost, free)
-        } else {
-            (tied_cost, tied)
-        }
+        let fit = level(solve(fit, &seen, &fine), &seen);
+        (fair_cost(&fit, &seen, &fine), fit)
     }
 
     /// The machines that would move much as `answer` does.
     fn candidates_like(&self, answer: &Fit) -> Candidates {
-        let (scene, crank) = (&self.parts.scene, &self.parts.crank);
+        let scene = &self.parts.scene;
         let parts = self.parts.followers.len();
         let data = with_columns(scene.seen, answer);
         let group = |link: usize| group_of_link(answer, &data, &scene.poses, scene.joint, link);
         let joint = scene.joint;
-        let mut start = crank.clone();
-        start.lenses.clone_from(&answer.lenses);
-        start.screws[joint] = answer.screws[joint];
-        start.ratios[joint] = answer.ratios[joint];
-        let own = group(joint);
-        for track in 0..start.points.len() {
-            if start.structure.link_of_track[track] == Some(joint) {
-                start.structure.link_of_track[track] = None;
-                start.points[track] = None;
-            }
-        }
-        start.carry(joint, &own.tracks, &own.motion.points, 1.0);
+        let start = self.parts.crank_of(answer);
         let links = answer.screws.len();
         let followers: Vec<_> = (links - parts..links)
             .map(group)

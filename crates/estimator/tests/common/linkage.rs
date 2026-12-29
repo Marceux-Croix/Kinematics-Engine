@@ -25,25 +25,34 @@ pub fn linkage(design: &ArmDesign) -> &Linkage {
 
 /// Films the machine from about half a meter while its motor visits `turns`.
 pub fn watch_linkage(design: ArmDesign, seed: u64, turns: &[f64]) -> Case {
+    watch_from(design, seed, turns, &[0.0])
+}
+
+/// The same with a camera for each of `beside`, turned that many degrees around the machine.
+pub fn watch_from(design: ArmDesign, seed: u64, turns: &[f64], beside: &[f64]) -> Case {
     let mut rng = StdRng::seed_from_u64(seed ^ 0x4BA5);
     let around = rng.random_range(5.0..90.0_f64).to_radians();
     let up = rng.random_range(10.0..35.0_f64).to_radians();
     let middle = Point3::new(-0.04, 0.03, 0.12);
-    let eye = nalgebra::Vector3::new(around.cos() * up.cos(), around.sin() * up.cos(), up.sin());
-    let camera = webcam(
-        "test",
-        middle + eye * 0.5,
-        middle,
-        55.0,
-        SIZE.map(|s| s as u32),
-    );
+    let camera = |beside: &f64| {
+        let around = around + beside.to_radians();
+        let eye =
+            nalgebra::Vector3::new(around.cos() * up.cos(), around.sin() * up.cos(), up.sin());
+        webcam(
+            "test",
+            middle + eye * 0.5,
+            middle,
+            55.0,
+            SIZE.map(|s| s as u32),
+        )
+    };
     let motors: Vec<Vec<f64>> = turns.iter().map(|turn| vec![*turn]).collect();
     let poses = motors.iter().map(|m| linkage(&design).joints(m)).collect();
     let reported = turns.iter().map(|turn| vec![turn + 0.4]).collect();
     film_points(
         design,
         seed,
-        vec![camera],
+        beside.iter().map(camera).collect(),
         NOISE,
         &mut rng,
         poses,
