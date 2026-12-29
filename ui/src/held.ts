@@ -1,12 +1,12 @@
 /** A button that repeats its command while it is held, and tells when it is let
- * go. The program also stops the arm when the repeats stop. */
+ * go. The program also stops the machine when the repeats stop. */
 
 const EVERY_MS = 100;
 
 export function heldButton(label: string, onHold: () => void, onRelease: () => void) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "held";
+  button.className = "btn held";
   button.textContent = label;
   let timer: ReturnType<typeof setInterval> | undefined;
   const release = () => {

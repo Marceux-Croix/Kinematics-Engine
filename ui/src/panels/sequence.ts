@@ -1,101 +1,134 @@
 /** The screen on which the user programs a motion, step by step. */
 
 import { button, drawer, make } from "../elements";
+import { icon, type IconName } from "../icons";
 import type { ArmState, Hello, Send, Sequence, Step } from "../protocol";
 import { add, change, describe, move, remove } from "../steps";
+import { SAFETY_CHECK } from "../words";
 import type { MainAction, Panel } from "./panel";
 
 export class SequencePanel implements Panel {
   readonly name = "Sequence";
-  readonly hint = "Move the arm to a place, then add it as a step.";
+  readonly needsModel = true;
+  readonly showsRanges = false;
+  readonly hint = "Drag the ball or a part, then add the position as a step.";
   readonly element = make("div");
-  private readonly title = make("input", { type: "text", maxLength: 60, ariaLabel: "Name" });
+  private readonly title = make("input", { type: "text", maxLength: 60, ariaLabel: "Name of the sequence", className: "title-field" });
   private readonly list = make("ol", { className: "steps" });
-  private readonly run = button("Run", () => this.askToRun());
-  private readonly pause = button("Pause", () => this.togglePause());
-  private readonly guide = button("Show a motion by hand", () => this.toggleGuide());
-  private readonly saved = make("div");
-  private readonly gripper = make("span");
-  private readonly confirm = make("dialog");
+  private readonly run = button("Run", () => this.setAsking(true), "btn strong");
+  private readonly guide = button("Show a motion by hand", () => this.send({ type: "guide" }));
+  private readonly saved = make("div", { className: "row" });
+  private readonly empty = make("p", { className: "dim" }, "There are no steps yet.");
+  private readonly grip = make("div", { className: "row" });
+  private isAsking = false;
   private sequence: Sequence = { name: "", model: "", steps: [] };
-  private now: ArmState | null = null;
 
-  constructor(private readonly send: Send) {
+  constructor(
+    private readonly send: Send,
+    /** Called when the main action changes without a message from the program. */
+    private readonly changed: () => void,
+  ) {
     this.title.addEventListener("change", () => {
       this.set({ ...this.sequence, name: this.title.value.trim() });
     });
     const step = (made: Step) => () => this.set(add(this.sequence, made));
-    this.gripper.append(
-      button("Open gripper", step({ name: "Open", do: "gripper", open: true })),
-      button("Close gripper", step({ name: "Close", do: "gripper", open: false })),
+    this.grip.append(
+      button("Open the grip", step({ name: "Open", do: "gripper", open: true })),
+      button("Close the grip", step({ name: "Close", do: "gripper", open: false })),
     );
-    this.confirm.append(
-      make("p", {}, "Check that nobody is near the arm and that you can reach its power switch."),
+    const row = (...children: Node[]) => make("div", { className: "row" }, ...children);
+    this.element.append(
       make(
         "div",
-        { className: "row" },
-        button("The area is clear. Run", () => this.runNow(), "main"),
-        button("Not now", () => this.confirm.close()),
+        { className: "block" },
+        row(this.title, this.run),
+        this.list,
+        this.empty,
+        row(this.guide),
       ),
-    );
-    this.element.append(
-      this.title,
-      this.list,
-      make("div", { className: "row" }, this.run, this.pause),
-      make("div", { className: "row" }, this.guide),
       drawer(
         "More steps",
-        make(
-          "div",
-          { className: "row" },
+        row(
           button("Tip at this place", () => send({ type: "add_step", name: null, tip: true })),
           button("Wait", step({ name: "Wait", do: "wait", seconds: 1 })),
           button("Repeat", () => this.addRepeat()),
-          this.gripper,
         ),
+        this.grip,
       ),
       drawer(
         "Check, save and open",
-        make(
-          "div",
-          { className: "row" },
+        row(
           button("Check every step", () => send({ type: "check_sequence" })),
           button("Save", () => send({ type: "save_sequence" })),
         ),
         this.saved,
       ),
-      this.confirm,
     );
+  }
+
+  head({ mode, running }: ArmState, { sequence }: Hello) {
+    if (running && running.step !== null) {
+      const count = sequence.steps.length;
+      const place = `Step ${running.step + 1}`;
+      const name = sequence.steps[running.step]?.name;
+      return {
+        title: running.paused ? "The sequence is paused" : "The sequence runs",
+        lead: `${place} of ${count}${name && name !== place ? `: ${name}` : ""}`,
+      };
+    }
+    if (mode === "guiding") {
+      return {
+        title: "Move the machine with your hand",
+        lead: "It holds itself up and records the path. Press the button below when the motion is complete.",
+      };
+    }
+    return {
+      title: "Build a sequence",
+      lead: "Move the machine to a position, then add it. Run plays all steps in order.",
+    };
   }
 
   hello({ sequence, saved, problem, model }: Hello): void {
     this.sequence = sequence;
     if (document.activeElement !== this.title) this.title.value = sequence.name;
-    this.gripper.hidden = !model?.gripper;
+    this.grip.hidden = !model?.gripper;
     this.list.replaceChildren(
       ...sequence.steps.map((step, index) => this.row(step, index, problem)),
     );
+    this.empty.hidden = sequence.steps.length > 0;
     this.saved.replaceChildren(
       ...saved.map((name) =>
-        button(`Open ${name}`, () => this.send({ type: "open_sequence", name }), "quiet"),
+        button(`Open ${name}`, () => this.send({ type: "open_sequence", name })),
       ),
     );
   }
 
   state(state: ArmState): void {
-    this.now = state;
     const { running, mode } = state;
     const step = running?.step ?? null;
     [...this.list.children].forEach((row, index) => row.classList.toggle("now", index === step));
     this.run.disabled = this.sequence.steps.length === 0 || mode !== "ready" || state.busy;
-    this.pause.hidden = step === null;
-    this.pause.textContent = running?.paused ? "Go on" : "Pause";
-    this.guide.textContent = mode === "guiding" ? "Done, keep this motion" : "Show a motion by hand";
-    this.guide.disabled = mode !== "guiding" && (mode !== "ready" || state.busy);
+    this.guide.hidden = mode === "guiding";
+    this.guide.disabled = mode !== "ready" || state.busy;
+    if (mode !== "ready" || state.busy) this.isAsking = false;
+    this.run.hidden = step !== null || this.isAsking;
   }
 
-  action({ mode, busy }: ArmState, { model }: Hello): MainAction | null {
-    if (mode === "guiding" || busy || !model) return null;
+  action({ mode, busy, running }: ArmState, { model }: Hello): MainAction | null {
+    if (running && running.step !== null) {
+      const { paused } = running;
+      return { label: paused ? "Go on" : "Pause", command: { type: "pause", paused: !paused } };
+    }
+    if (mode === "guiding") return { label: "Keep this motion", command: { type: "end_guide" } };
+    if (busy || !model) return null;
+    if (this.isAsking) {
+      return {
+        label: "The area is clear. Run",
+        ask: SAFETY_CHECK,
+        act: () => this.runNow(),
+        cancel: () => this.setAsking(false),
+      };
+    }
     return { label: "Add this position", command: { type: "add_step", name: null, tip: false } };
   }
 
@@ -104,23 +137,28 @@ export class SequencePanel implements Panel {
     name.addEventListener("change", () => {
       this.set(change(this.sequence, index, { ...step, name: name.value }));
     });
-    const tool = (label: string, what: string, act: () => void) => {
-      const small = button(label, act, "small");
-      small.setAttribute("aria-label", `${what} ${step.name}`);
+    const tool = (picture: IconName, what: string, act: () => void) => {
+      const small = button("", act, "btn square bare");
+      small.append(icon(picture));
+      small.ariaLabel = small.title = `${what} ${step.name}`;
       return small;
     };
     const item = make(
       "li",
       {},
+      make("span", { className: "number" }, String(index + 1)),
       name,
-      tool("\u2191", "Move up", () => this.set(move(this.sequence, index, -1))),
-      tool("\u2193", "Move down", () => this.set(move(this.sequence, index, 1))),
-      tool("\u00d7", "Delete", () => this.set(remove(this.sequence, index))),
+      make(
+        "div",
+        { className: "tools" },
+        tool("up", "Move up", () => this.set(move(this.sequence, index, -1))),
+        tool("down", "Move down", () => this.set(move(this.sequence, index, 1))),
+        tool("close", "Delete", () => this.set(remove(this.sequence, index))),
+      ),
       this.detail(step, index),
     );
     if (problem?.[0] === index) {
-      item.classList.add("wrong");
-      item.append(make("p", {}, `Not possible: ${problem[1]}.`));
+      item.append(make("p", { className: "wrong" }, `Not possible: ${problem[1]}.`));
     }
     return item;
   }
@@ -156,20 +194,14 @@ export class SequencePanel implements Panel {
     this.set(add(this.sequence, { name: "Again", do: "repeat", last, times: 1 }));
   }
 
-  private askToRun(): void {
-    this.confirm.showModal();
+  private setAsking(isAsking: boolean): void {
+    this.isAsking = isAsking;
+    this.run.hidden = isAsking;
+    this.changed();
   }
 
+  /** The question stays until the machine moves, so that a second click does nothing else. */
   private runNow(): void {
-    this.confirm.close();
     this.send({ type: "run_sequence", area_is_clear: true });
-  }
-
-  private togglePause(): void {
-    this.send({ type: "pause", paused: !this.now?.running?.paused });
-  }
-
-  private toggleGuide(): void {
-    this.send({ type: this.now?.mode === "guiding" ? "end_guide" : "guide" });
   }
 }

@@ -1,55 +1,57 @@
 /** Shows each camera's newest picture with the learned links drawn on it. */
 
+import { ON_PICTURE, ON_PICTURE_EDGE } from "./colors";
+import { make } from "./elements";
 import type { CameraInfo, Line, Picture } from "./protocol";
 
-const SKELETON = "#35a7ff";
-
 interface View {
+  element: HTMLElement;
   canvas: HTMLCanvasElement;
-  picture: ImageData | null;
+  /** The picture in its own size, which can be smaller than the camera's. */
+  picture: HTMLCanvasElement | null;
 }
 
 export class Pictures {
   private views: View[] = [];
+  private shown = "";
   private skeletons: Line[][] = [];
+  private isClickable = false;
 
   /** `onClick` gets the place as fractions of the picture's width and height. */
-  constructor(
-    private readonly container: HTMLElement,
-    private readonly onClick: (camera: number, at: [number, number]) => void,
-  ) {}
+  constructor(private readonly onClick: (camera: number, at: [number, number]) => void) {}
 
-  setCameras(cameras: CameraInfo[]): void {
-    const same = cameras.length === this.views.length;
-    if (same) return;
-    this.views = cameras.map(({ width, height }) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = width / 2;
-      canvas.height = height / 2;
-      return { canvas, picture: null };
+  /** Returns the new elements, or null when the cameras are the same as before. */
+  setCameras(cameras: CameraInfo[]): HTMLElement[] | null {
+    const text = JSON.stringify(cameras);
+    if (text === this.shown) return null;
+    this.shown = text;
+    this.views = cameras.map(({ name, width, height }, index) => {
+      const canvas = make("canvas", { width, height });
+      canvas.addEventListener("click", ({ offsetX, offsetY }) => {
+        if (!this.isClickable) return;
+        this.onClick(index, [offsetX / canvas.clientWidth, offsetY / canvas.clientHeight]);
+      });
+      const element = make(
+        "figure",
+        { className: "view picture is-waiting", ariaLabel: `${name} camera` },
+        make("span", { className: "waiting" }, `Waiting for the ${name} camera`),
+        make("div", { className: "sheet" }, canvas, make("figcaption", {}, `${name} camera`)),
+      );
+      element.style.setProperty("--ratio", String(width / height));
+      return { element, canvas, picture: null };
     });
-    this.container.replaceChildren(
-      ...this.views.map(({ canvas }, index) => {
-        const figure = document.createElement("figure");
-        const caption = document.createElement("figcaption");
-        caption.textContent = `${cameras[index]!.name} camera`;
-        canvas.addEventListener("click", ({ offsetX, offsetY }) => {
-          this.onClick(index, [offsetX / canvas.clientWidth, offsetY / canvas.clientHeight]);
-        });
-        figure.append(canvas, caption);
-        return figure;
-      }),
-    );
+    return this.views.map(({ element }) => element);
   }
 
-  /** Whether a click on a picture moves the arm. */
-  setClickable(clickable: boolean): void {
-    this.container.classList.toggle("clickable", clickable);
+  /** Whether a click on a picture moves the machine. */
+  setClickable(isClickable: boolean): void {
+    this.isClickable = isClickable;
+    this.views.forEach(({ element }) => element.classList.toggle("clickable", isClickable));
   }
 
   setSkeletons(skeletons: Line[][]): void {
     this.skeletons = skeletons;
-    this.views.forEach((_, camera) => this.draw(camera));
+    this.views.forEach((view, camera) => this.draw(view, camera));
   }
 
   show({ camera, width, height, rgb }: Picture): void {
@@ -62,27 +64,43 @@ export class Pictures {
       image.data[to + 2] = rgb[from + 2]!;
       image.data[to + 3] = 255;
     }
-    view.picture = image;
-    this.draw(camera);
+    view.picture ??= make("canvas");
+    if (view.picture.width !== width) view.picture.width = width;
+    if (view.picture.height !== height) view.picture.height = height;
+    view.picture.getContext("2d")?.putImageData(image, 0, 0);
+    view.element.classList.remove("is-waiting");
+    this.draw(view, camera);
   }
 
-  private draw(camera: number): void {
-    const { canvas, picture } = this.views[camera]!;
+  private draw({ canvas, picture }: View, camera: number): void {
     const context = canvas.getContext("2d");
     if (!context || !picture) return;
-    context.putImageData(picture, 0, 0);
-    context.strokeStyle = context.fillStyle = SKELETON;
-    context.lineWidth = 3;
+    context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    const lines = (this.skeletons[camera] ?? []).map((line) =>
+      line.map(([x, y]) => [x * canvas.width, y * canvas.height] as const),
+    );
+    // The line keeps its width in relation to the picture.
+    const width = canvas.width / 200;
     context.lineCap = "round";
-    for (const [from, to] of this.skeletons[camera] ?? []) {
-      const [ax, ay] = [from[0] * canvas.width, from[1] * canvas.height];
-      const [bx, by] = [to[0] * canvas.width, to[1] * canvas.height];
+    for (const [color, more] of [[ON_PICTURE_EDGE, width], [ON_PICTURE, 0]] as const) {
+      context.strokeStyle = context.fillStyle = color;
+      context.lineWidth = width + more;
       context.beginPath();
-      context.moveTo(ax, ay);
-      context.lineTo(bx, by);
+      for (const [from, to] of lines) {
+        context.moveTo(...from!);
+        context.lineTo(...to!);
+      }
       context.stroke();
+      for (const [from] of lines) {
+        context.beginPath();
+        context.arc(...from!, width * 1.6 + more / 2, 0, 2 * Math.PI);
+        context.fill();
+      }
+    }
+    context.fillStyle = "#fff";
+    for (const [from] of lines) {
       context.beginPath();
-      context.arc(ax, ay, 4.5, 0, 2 * Math.PI);
+      context.arc(...from!, width * 0.8, 0, 2 * Math.PI);
       context.fill();
     }
   }

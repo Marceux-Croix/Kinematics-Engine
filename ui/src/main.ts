@@ -1,8 +1,9 @@
-/** Connects the live data to the view, the pictures and the screens. */
+/** Connects the live data to the views and the screens. */
 
 import { ArmView } from "./armView";
 import { connect } from "./connection";
-import { button } from "./elements";
+import { Lead, write } from "./lead";
+import { MotorList } from "./motorList";
 import { ConnectPanel } from "./panels/connect";
 import { DrivePanel } from "./panels/drive";
 import { LearnPanel } from "./panels/learn";
@@ -10,17 +11,19 @@ import { ModelPanel } from "./panels/model";
 import type { MainAction, Panel } from "./panels/panel";
 import { SequencePanel } from "./panels/sequence";
 import { Pictures } from "./pictures";
+import { prompt } from "./prompt";
 import type { ArmState, Command, Hello } from "./protocol";
-import { describeState } from "./words";
+import { RestWatch } from "./restWatch";
+import { ScreenTabs } from "./screenTabs";
+import { Stage } from "./stage";
+import { connectStop } from "./stopControl";
+import { describeState, NO_CONNECTION } from "./words";
 
 const element = (id: string) => document.getElementById(id)!;
-const status = element("status");
-const notice = element("notice");
-const action = element("action") as HTMLButtonElement;
 let hello: Hello | null = null;
 let state: ArmState | null = null;
 let refusal = "";
-let next: MainAction | null = null;
+let isLost = false;
 
 // A new command makes the last refusal old.
 const send = (command: Command) => {
@@ -33,11 +36,17 @@ const panels: Panel[] = [
   new LearnPanel(send, show),
   drive,
   new ModelPanel(send),
-  new SequencePanel(send),
+  new SequencePanel(send, refresh),
 ];
 let panel = panels[0]!;
 
-const view = new ArmView(element("view"), {
+const lead = new Lead((action: MainAction) => {
+  if (action.command) send(action.command);
+  action.act?.();
+});
+element("side").prepend(lead.element);
+
+const view = new ArmView(element("model"), {
   drag(joint, position) {
     if (state?.mode === "guiding") send({ type: "simulated_hand", joint, position });
     else send({ type: "set_joint", joint, position });
@@ -50,23 +59,29 @@ const view = new ArmView(element("view"), {
   },
   tip: (place) => send({ type: "move_tip", place }),
 });
-const pictures = new Pictures(element("pictures"), (camera, at) => {
-  send({ type: "click", camera, at });
-});
-const tabs = panels.map(({ name }) => button(name, () => show(name)));
-element("screens").append(...tabs);
+const pictures = new Pictures((camera, at) => send({ type: "click", camera, at }));
+const motors = new MotorList();
+const rest = new RestWatch();
+const stage = new Stage(element("views"), element("model"), motors.element);
+const tabs = new ScreenTabs(element("screens"), panels.map(({ name }) => name), show);
 
 const transmit = connect({
   hello(message) {
     hello = message;
+    stage.setModel(message.model !== null);
     view.hello(message);
-    pictures.setCameras(message.cameras);
+    const fresh = pictures.setCameras(message.cameras);
+    if (fresh) stage.setCameras(fresh);
+    element("simulated").hidden = !message.simulated;
     for (const each of panels) each.hello(message);
     refresh();
   },
-  state(message) {
+  state(report) {
+    isLost = false;
+    const message = { ...report, busy: rest.isBusy(report, performance.now()) };
     state = message;
     view.update(message);
+    motors.update(message.motors, performance.now());
     pictures.setSkeletons(message.skeletons);
     for (const each of panels) each.state(message);
     refresh();
@@ -80,8 +95,8 @@ const transmit = connect({
   lost() {
     view.release();
     state = null;
-    action.hidden = true;
-    status.textContent = "Not connected. Start the workbench program.";
+    isLost = true;
+    refresh();
   },
 });
 show(panel.name);
@@ -89,29 +104,32 @@ show(panel.name);
 function show(name: string): void {
   panel = panels.find((each) => each.name === name) ?? panel;
   element("panel").replaceChildren(panel.element);
+  element("panel").scrollTop = 0;
   element("hint").textContent = panel.hint;
-  tabs.forEach((tab, index) => {
-    const isOpen = panels[index] === panel;
-    if (isOpen) tab.setAttribute("aria-current", "page");
-    else tab.removeAttribute("aria-current");
-  });
+  view.setShowsRanges(panel.showsRanges);
+  tabs.open(panel.name);
   refresh();
 }
 
 function refresh(): void {
-  if (!state || !hello) return;
-  const words = describeState(state);
-  setText(status, words.status);
-  setText(notice, refusal || words.notice);
-  next = words.first ?? panel.action(state, hello);
-  action.hidden = next === null;
-  if (next) setText(action, next.label);
-  const free = state.mode === "ready" && state.learning === null && !state.busy;
-  pictures.setClickable(hello.learned && free);
-}
-
-function setText(place: HTMLElement, text: string): void {
-  if (place.textContent !== text) place.textContent = text;
+  const isLive = state !== null && hello !== null;
+  element("workspace").classList.toggle("is-lost", !isLive);
+  element("panel").hidden = !isLive || (panel.needsModel && !hello?.model);
+  if (!state || !hello) {
+    const title = isLost ? "No connection" : "Connecting";
+    write(element("status"), title);
+    element("tone").dataset.tone = isLost ? "stopped" : "off";
+    const notice = { text: isLost ? NO_CONNECTION : "", tone: "problem" } as const;
+    lead.show({ title, lead: "", notice, action: null });
+    return;
+  }
+  const { status, tone } = describeState(state);
+  write(element("status"), status);
+  element("tone").dataset.tone = tone;
+  tabs.setDone("Learn", hello.learned && state.learning === null);
+  lead.show(prompt(state, hello, panel, refusal, show));
+  const isFree = state.mode === "ready" && state.learning === null && !state.busy;
+  pictures.setClickable(hello.learned && isFree);
 }
 
 function stop(): void {
@@ -119,24 +137,4 @@ function stop(): void {
   send({ type: "stop" });
 }
 
-element("stop").addEventListener("click", stop);
-action.addEventListener("click", () => {
-  if (next?.command) send(next.command);
-  next?.act?.();
-});
-
-// The space bar only ever stops, also when a button has the focus. In a text field
-// it is a space.
-for (const type of ["keydown", "keyup"] as const) {
-  addEventListener(
-    type,
-    (event) => {
-      const { target } = event;
-      const writes = target instanceof HTMLInputElement && target.type === "text";
-      if (event.code !== "Space" || writes) return;
-      event.preventDefault();
-      if (type === "keydown" && !event.repeat) stop();
-    },
-    { capture: true },
-  );
-}
+connectStop(element("stop"), stop);

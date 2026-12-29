@@ -1,49 +1,56 @@
-/** The screen on which the user moves the arm. */
+/** The screen on which the user moves the machine. */
 
-import { button, drawer, make } from "../elements";
-import { heldButton } from "../held";
+import { button, make } from "../elements";
 import { JointList } from "../jointList";
-import type { ArmState, Hello, Send, Triple } from "../protocol";
-import type { MainAction, Panel } from "./panel";
-
-const DIRECTIONS: [string, Triple][] = [
-  ["Left", [0, 1, 0]],
-  ["Right", [0, -1, 0]],
-  ["Forward", [1, 0, 0]],
-  ["Back", [-1, 0, 0]],
-  ["Up", [0, 0, 1]],
-  ["Down", [0, 0, -1]],
-];
+import type { ArmState, Hello, Send } from "../protocol";
+import { tipPad } from "../tipPad";
+import { directions, upOf } from "../upright";
+import { LOOK_AGAIN, type MainAction, type Panel } from "./panel";
 
 export class DrivePanel implements Panel {
   readonly name = "Drive";
-  readonly hint =
-    "Drag the blue ball to move the tip. Drag a part of the arm to turn its joint.";
+  readonly needsModel = true;
+  readonly showsRanges = false;
+  readonly hint = "Drag the ball to move the tip. Drag a part to move its joint.";
   readonly element = make("div");
-  private readonly gripper = make("div", { className: "row", hidden: true });
-  private readonly turns = make("div", { className: "turns" });
-  private readonly list = make("ol", { className: "joints" });
+  private readonly grip = make("div", { className: "block", hidden: true });
   private readonly joints: JointList;
+  private ways = directions(upOf(null));
 
-  constructor(private readonly send: Send) {
+  constructor(send: Send) {
     const letGo = () => send({ type: "end_jog" });
-    const pad = make("div", { className: "pad" });
-    for (const [label, direction] of DIRECTIONS) {
-      pad.append(heldButton(label, () => send({ type: "jog_tip", direction }), letGo));
-    }
-    this.joints = new JointList(this.list, (joint, position) => {
-      send({ type: "set_joint", joint, position });
+    this.joints = new JointList({
+      slide: (joint, position) => send({ type: "set_joint", joint, position }),
+      jog: (joint, speed) => send({ type: "jog_joint", joint, speed }),
+      letGo,
     });
-    this.gripper.append(
-      button("Open gripper", () => send({ type: "gripper", open: true })),
-      button("Close gripper", () => send({ type: "gripper", open: false })),
+    this.grip.append(
+      make("h2", {}, "Grip"),
+      make(
+        "div",
+        { className: "row" },
+        button("Open", () => send({ type: "gripper", open: true })),
+        button("Close", () => send({ type: "gripper", open: false })),
+      ),
     );
     this.element.append(
-      make("p", {}, "Drag the blue ball, or click a place in a picture. The ghost arm shows the way first."),
-      this.gripper,
-      drawer("Move with buttons", make("h3", {}, "Tip, while held"), pad, make("h3", {}, "Joints, while held"), this.turns),
-      drawer("Joint angles", this.list),
+      this.grip,
+      make(
+        "div",
+        { className: "block" },
+        make("h2", {}, "Tip, while held"),
+        tipPad((direction) => send({ type: "jog_tip", direction: this.ways[direction] }), letGo),
+      ),
+      make("h2", {}, "Joints"),
+      this.joints.element,
     );
+  }
+
+  head() {
+    return {
+      title: "Move the machine",
+      lead: "Drag the ball, or click a place in a picture. A pale copy shows the way first.",
+    };
   }
 
   hold(joint: number | null): void {
@@ -51,20 +58,9 @@ export class DrivePanel implements Panel {
   }
 
   hello({ model }: Hello): void {
-    this.gripper.hidden = !model?.gripper;
+    this.grip.hidden = !model?.gripper;
     this.joints.setModel(model);
-    const letGo = () => this.send({ type: "end_jog" });
-    this.turns.replaceChildren(
-      ...(model?.joints ?? []).flatMap(({ name }, joint) => {
-        const turn = (label: string, speed: number) => {
-          const jog = () => this.send({ type: "jog_joint", joint, speed });
-          const held = heldButton(label, jog, letGo);
-          held.setAttribute("aria-label", `${name} ${speed < 0 ? "down" : "up"}`);
-          return held;
-        };
-        return [turn("\u2212", -1), make("span", {}, name), turn("+", 1)];
-      }),
-    );
+    this.ways = directions(upOf(model));
   }
 
   state({ joints, goals }: ArmState): void {
@@ -72,6 +68,6 @@ export class DrivePanel implements Panel {
   }
 
   action({ bumped }: ArmState): MainAction | null {
-    return bumped.length > 0 ? { label: "Look again", command: { type: "look_again" } } : null;
+    return bumped.length > 0 ? LOOK_AGAIN : null;
   }
 }

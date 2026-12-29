@@ -1,18 +1,30 @@
-/** The screen on which the arm learns itself. */
+/** The screen on which the machine learns itself. */
 
 import { button, drawer, make } from "../elements";
+import { FactList } from "../factList";
+import { summary } from "../jointFacts";
+import { LearningView } from "../learningView";
 import { PluginList } from "../pluginList";
 import type { ArmState, Hello, Send } from "../protocol";
-import type { MainAction, Panel } from "./panel";
+import { LOOK_AGAIN, type MainAction, type Panel } from "./panel";
 
 export class LearnPanel implements Panel {
   readonly name = "Learn";
-  readonly hint = "The blue lines in the pictures are what the program knows of the arm.";
+  readonly needsModel = false;
+  readonly showsRanges = true;
+  readonly hint = "A ring shows how far a joint can turn. The dot shows where it is now.";
   readonly element = make("div");
-  private readonly words = make("p");
-  private readonly bar = make("progress", { max: 1, hidden: true });
-  private readonly doubts = make("ul");
-  private learned = false;
+  private readonly wait = new LearningView();
+  private readonly facts = new FactList();
+  private readonly help = make(
+    "p",
+    { className: "help", hidden: true },
+    "To help the program with a plain part, ",
+    make("a", { href: "/stickers.html", target: "_blank" }, "print stickers"),
+    ", put them on and learn again.",
+  );
+  private readonly again: HTMLElement;
+  private hasModel = false;
   private readonly plugins: PluginList[];
 
   constructor(
@@ -23,50 +35,65 @@ export class LearnPanel implements Panel {
       new PluginList("tracker", "Follows the points", send),
       new PluginList("explorer", "Chooses the poses", send),
     ];
-    this.element.append(
-      this.bar,
-      this.words,
-      this.doubts,
-      drawer(
-        "Advanced",
+    this.again = drawer(
+      "Advanced",
+      make(
+        "div",
+        { className: "row" },
         button("Learn again", () => send({ type: "learn" })),
         button("Look again, a camera was moved", () => send({ type: "look_again" })),
-        ...this.plugins.map(({ element }) => element),
       ),
+      ...this.plugins.map(({ element }) => element),
     );
+    this.element.append(this.wait.element, this.facts.element, this.help, this.again);
+  }
+
+  head({ learning }: ArmState, { learned, model }: Hello) {
+    if (learning !== null) {
+      const lead = learned
+        ? "The joints are known. The lines on the pictures show them."
+        : this.wait.isLong
+          ? "This takes longer than usual. The machine still works on it."
+          : "This usually takes 5 to 12 minutes. You can watch every motor below the picture.";
+      return { title: "The machine learns itself", lead };
+    }
+    if (learned && model) {
+      const took = this.wait.took;
+      return {
+        title: "The machine knows itself",
+        lead: `${summary(model)}${took ? ` The learning took ${took} minutes.` : ""}`,
+      };
+    }
+    return {
+      title: "Let the machine learn itself",
+      lead: "It moves each motor a little, watches itself and works out how it is built.",
+    };
   }
 
   hello(message: Hello): void {
     const { learned, model } = message;
     this.plugins.forEach((list) => list.hello(message));
-    this.learned = learned;
-    const unsure = learned ? (model?.joints ?? []) : [];
-    const unknown = unsure.filter(({ axis }) => axis.status === "unknown");
-    const lines = unknown.map(({ name, axis }) =>
-      make("li", {}, `${name}: not known. ${axis.reason ?? ""}`),
-    );
-    const sheet = make("a", { href: "/stickers.html", target: "_blank" }, "Print stickers");
-    this.doubts.replaceChildren(...lines, ...(lines.length > 0 ? [make("li", {}, sheet)] : []));
+    this.hasModel = learned && model !== null;
+    this.facts.setModel(this.hasModel ? model : null);
+    const isUnsure = model?.joints.some(({ axis }) => axis.status === "unknown") ?? false;
+    this.help.hidden = !(learned && isUnsure);
   }
 
-  state({ learning }: ArmState): void {
-    this.bar.hidden = learning === null;
-    if (learning !== null) this.bar.value = learning;
-    const words =
-      learning !== null
-        ? learning < 0.65
-          ? "The arm makes small moves and watches itself. This can take ten minutes."
-          : "The joints are known. Now the arm feels for the end of each joint, with little force."
-        : this.learned
-          ? "The arm knows itself."
-          : "The arm moves each joint a little, watches itself and works out how it is built.";
-    if (this.words.textContent !== words) this.words.textContent = words;
+  state({ learning, motors, joints }: ArmState): void {
+    this.wait.update(learning, joints.length || motors.length);
+    this.facts.element.hidden = !this.hasModel || learning !== null;
+    this.facts.update(joints);
+    this.again.hidden = learning !== null;
   }
 
   action({ learning, bumped }: ArmState, { learned }: Hello): MainAction | null {
     if (learning !== null) return null;
-    if (bumped.length > 0) return { label: "Look again", command: { type: "look_again" } };
-    if (learned) return { label: "Drive the arm", act: () => this.go("Drive") };
-    return { label: "Learn this arm", command: { type: "learn" } };
+    if (bumped.length > 0) return LOOK_AGAIN;
+    if (learned) return { label: "Move the machine", act: () => this.go("Drive") };
+    return {
+      label: "Learn this machine",
+      command: { type: "learn" },
+      cost: "Every motor moves. This usually takes 5 to 12 minutes.",
+    };
   }
 }

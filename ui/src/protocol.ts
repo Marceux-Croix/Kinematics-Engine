@@ -28,6 +28,8 @@ export interface Mechanism {
   links: { name: string; shape: [Triple, Triple, number][] }[];
   joints: Joint[];
   millimeters_per_unit?: Learned<number> | null;
+  /** Where the cameras stand, in the frame of the first link. */
+  cameras?: { pose: Learned<Pose> }[];
   gripper?: { joint: number; open: number; closed: number } | null;
 }
 
@@ -97,6 +99,13 @@ export interface Hello {
   problem: [number, string] | null;
 }
 
+/** What a motor reports by itself. */
+export interface Motor {
+  id: string;
+  position?: number | null;
+  temperature_celsius?: number | null;
+}
+
 export type Line = [[number, number], [number, number]];
 
 export interface ArmState {
@@ -104,7 +113,7 @@ export interface ArmState {
   joints: (number | null)[];
   goals: (number | null)[];
   tip: Triple | null;
-  motors: { id: string }[];
+  motors: Motor[];
   mode: "locked" | "ready" | "guiding" | "stopped";
   /** Share of the learning that is done, while the arm learns. */
   learning: number | null;

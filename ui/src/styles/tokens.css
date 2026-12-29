@@ -1,0 +1,48 @@
+/* The colors, sizes and times that the whole window uses, with the page in
+   pure white. There is no dark theme. */
+:root {
+  color-scheme: light;
+
+  --oui-bg: #ffffff;
+  --oui-panel-2: #f7f7f8;
+  --oui-additive: rgba(16, 19, 28, 0.06);
+  --oui-additive-soft: rgba(16, 19, 28, 0.03);
+  --oui-additive-hover: rgba(16, 19, 28, 0.12);
+  --oui-inverted: #10131c;
+  --oui-text-inv: #ffffff;
+  --oui-line: rgba(16, 19, 28, 0.12);
+  --oui-shadow-menu: 0 4px 32px rgba(16, 19, 28, 0.12);
+  --oui-scrollbar: #a3a9ba;
+
+  --oui-text: #10131c;
+  --oui-text-dim: #5a6172;
+  --oui-text-faint: #414653;
+  --oui-ink-4: #8b8f98;
+
+  --oui-primary: #0e7490;
+  --oui-accent: #8b5cf6;
+  --oui-danger: #b83c0b;
+  --oui-danger-bg: #ffede3;
+  --oui-needs-input: #a16207;
+  --oui-data-confirmed: #1a7a45;
+
+  --oui-field-border: #c9cedc;
+  --oui-field-focus: #0e7490;
+
+  --oui-font-sans: "Instrument Sans", "Helvetica Neue", system-ui, sans-serif;
+  --oui-font-mono: "Fragment Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --oui-radius-tag: 4px;
+  --oui-radius-chip: 8px;
+  --oui-radius-card: 12px;
+
+  --oui-ease-std: cubic-bezier(0.2, 0, 0, 1);
+  --oui-dur-1: 120ms;
+  --oui-dur-3: 240ms;
+
+  /* A control that stops a real machine is true red, and no
+     other thing in the window has this color. */
+  --stop: #c81e1e;
+  --stop-hover: #a81616;
+  --needs-input-bg: #fdf6e3;
+}

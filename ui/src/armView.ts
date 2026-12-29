@@ -1,28 +1,36 @@
-/** The 3D view: shows the arm and its goal, and turns joints or moves the tip by
+/** The 3D view: shows the machine and its goal, and turns joints or moves the tip by
  * dragging. */
 
 import {
   Color,
   DirectionalLight,
-  GridHelper,
   HemisphereLight,
   PerspectiveCamera,
+  Quaternion,
   Raycaster,
   Scene,
   Vector2,
+  Vector3,
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { ArmMesh } from "./armMesh";
+import { PAGE } from "./colors";
 import { dragJoint, type Grab } from "./drag";
+import { frameOf, type Frame } from "./framing";
 import { Ghost } from "./ghost";
 import { linkPoses } from "./kinematics";
 import type { ArmState, Hello, Mechanism, Preview, Triple } from "./protocol";
+import { RangeRings } from "./rangeRings";
 import { SurroundingsMesh } from "./surroundings";
 import { TipHandle } from "./tipHandle";
+import { upOf } from "./upright";
 
 /** A goal closer than this to the arm is not drawn. */
 const GHOST_FROM = 0.02;
+/** From where the user first sees the machine. */
+const VIEW_FROM = new Vector3(0.6, -0.66, 0.42).normalize();
+const FIELD_OF_VIEW = 32;
 
 /** What the user does in the view. */
 interface Listeners {
@@ -36,12 +44,19 @@ interface Listeners {
 export class ArmView {
   private readonly renderer = new WebGLRenderer({ antialias: true });
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(40, 1, 0.01, 20);
-  private readonly orbit: OrbitControls;
+  private readonly camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.01, 20);
+  private orbit: OrbitControls;
+  private up = new Vector3(0, 0, 1);
   private readonly raycaster = new Raycaster();
   private model: Mechanism | null = null;
   private arm: ArmMesh | null = null;
   private ghost: ArmMesh | null = null;
+  private rings: RangeRings | null = null;
+  private frame: Frame | null = null;
+  private readonly sun = new DirectionalLight(0xffffff, 2.4);
+  private mustTurn = false;
+  private showsRanges = true;
+  private readonly sky = new HemisphereLight(0xffffff, 0xb9bfcc, 2);
   private positions: number[] = [];
   private grab: Grab | null = null;
   private dragged: number[] = [];
@@ -54,26 +69,21 @@ export class ArmView {
     private readonly container: HTMLElement,
     private readonly on: Listeners,
   ) {
-    this.scene.background = new Color(0xeceef0);
+    this.scene.background = new Color(PAGE);
     this.camera.up.set(0, 0, 1);
-    this.camera.position.set(0.75, -0.8, 0.55);
-    const sun = new DirectionalLight(0xffffff, 2.2);
-    sun.position.set(1, -1.5, 2.5);
-    const grid = new GridHelper(1.2, 12, 0xaab2b8, 0xd3d8dc);
-    grid.rotation.x = Math.PI / 2;
-    this.scene.add(new HemisphereLight(0xffffff, 0x9aa3a9, 1.6), sun, grid);
+    this.renderer.shadowMap.enabled = true;
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.radius = 6;
+    this.scene.add(this.sky, this.sun, this.sun.target);
     this.scene.add(this.tip.ball, this.surroundings.group);
 
     const canvas = this.renderer.domElement;
     container.prepend(canvas);
-    this.orbit = new OrbitControls(this.camera, canvas);
-    this.orbit.target.set(0, 0, 0.2);
-    this.orbit.update();
-    this.orbit.addEventListener("change", () => this.draw());
-
     // Capture runs before the orbit control sees the press, so that a press on
     // the arm does not also turn the view.
     canvas.addEventListener("pointerdown", (event) => this.press(event), { capture: true });
+    this.orbit = this.orbitAround();
     canvas.addEventListener("pointermove", (event) => this.move(event));
     canvas.addEventListener("pointerup", () => {
       if (this.tip.isHeld) this.on.tip(this.tip.drop());
@@ -84,10 +94,18 @@ export class ArmView {
     new ResizeObserver(() => this.resize()).observe(container);
   }
 
+  /** The control keeps the direction that is up from the time when it is made. */
+  private orbitAround(): OrbitControls {
+    this.camera.up.copy(this.up);
+    const orbit = new OrbitControls(this.camera, this.renderer.domElement);
+    orbit.addEventListener("change", () => this.draw());
+    return orbit;
+  }
+
   hello({ model, floor, boxes }: Hello): void {
-    this.surroundings.show({ floor, boxes });
     // Only a new model may end a drag.
     if (JSON.stringify(model) !== JSON.stringify(this.model)) this.setModel(model);
+    this.surroundings.show({ floor, boxes }, this.up, this.frame?.lowest ?? 0, this.frame?.radius ?? 0.3);
     this.draw();
   }
 
@@ -100,21 +118,81 @@ export class ArmView {
     this.release();
     this.arm?.dispose();
     this.ghost?.dispose();
-    this.arm = this.ghost = null;
+    this.rings?.dispose();
+    this.arm = this.ghost = this.rings = null;
     this.model = model;
+    if (!model) this.frame = null;
     if (model) {
+      this.measure(model);
       this.arm = new ArmMesh(model, false);
       this.ghost = new ArmMesh(model, true);
-      this.scene.add(this.arm.group, this.ghost.group);
+      this.rings = new RangeRings(model, this.frame!.radius);
+      this.emphasize(null);
+      this.scene.add(this.arm.group, this.ghost.group, this.rings.group);
     }
     this.draw();
+  }
+
+  /** Whether the user looks at the ranges of all joints here. */
+  setShowsRanges(showsRanges: boolean): void {
+    this.showsRanges = showsRanges;
+    this.emphasize(this.grab?.joint ?? null);
+    this.draw();
+  }
+
+  /** Makes the range of a joint clear while the user moves it. */
+  private emphasize(held: number | null): void {
+    this.rings?.emphasize(this.showsRanges, held);
+  }
+
+  /** A better model of the same machine does not turn the view that the user chose. */
+  private measure(model: Mechanism): void {
+    const last = this.frame;
+    const up = upOf(model);
+    this.frame = frameOf(model, up, []);
+    this.mustTurn ||= !up.equals(this.up);
+    this.up = up;
+    this.mustTurn ||= !last || Math.abs(this.frame.radius / last.radius - 1) > 0.5;
+  }
+
+  /** The same direction for a machine whose up is another one. */
+  private turned(direction: Vector3): Vector3 {
+    const turn = new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), this.up);
+    return direction.clone().applyQuaternion(turn);
+  }
+
+  /** Fits the view to a new machine, in the pose that it has now. */
+  private lookAt(model: Mechanism): void {
+    this.mustTurn = false;
+    const { center, radius } = frameOf(model, this.up, [], this.positions);
+    const far = (radius * 1.1) / Math.tan((FIELD_OF_VIEW * Math.PI) / 360);
+    this.camera.near = far / 100;
+    this.camera.far = far * 20;
+    this.camera.position.copy(center).add(this.turned(VIEW_FROM).multiplyScalar(far));
+    this.camera.updateProjectionMatrix();
+    this.orbit.dispose();
+    this.orbit = this.orbitAround();
+    this.orbit.target.copy(center);
+    this.orbit.update();
+    this.sun.position.copy(center).add(
+      this.turned(new Vector3(0.5, -0.7, 2)).multiplyScalar(radius * 1.5),
+    );
+    this.sun.target.position.copy(center);
+    this.sky.position.copy(this.up);
+    const { shadow } = this.sun;
+    const side = radius * 2;
+    Object.assign(shadow.camera, { left: -side, right: side, top: side, bottom: -side });
+    Object.assign(shadow.camera, { near: radius * 0.1, far: radius * 8 });
+    shadow.camera.updateProjectionMatrix();
   }
 
   update({ joints, goals, tip, mode, learning, busy }: ArmState): void {
     const positions = joints.map((position) => position ?? 0);
     this.positions = positions;
     this.busy = busy;
+    if (this.model && this.mustTurn) this.lookAt(this.model);
     this.arm?.place(positions);
+    this.rings?.place(positions);
     this.tip.follow(mode === "ready" && learning === null && !busy ? tip : null);
     const wanted = this.grab
       ? this.dragged
@@ -129,7 +207,7 @@ export class ArmView {
     this.draw();
   }
 
-  /** Lets go of the arm, for example because the user pressed Stop. */
+  /** Lets go of the machine, for example because the user pressed Stop. */
   release(): void {
     if (this.tip.isHeld) {
       this.tip.cancel();
@@ -140,6 +218,7 @@ export class ArmView {
     this.grab = null;
     this.orbit.enabled = true;
     this.arm?.highlight(null);
+    this.emphasize(null);
     this.on.hold(null, joint);
   }
 
@@ -160,6 +239,7 @@ export class ArmView {
     this.dragged = [...this.positions];
     this.renderer.domElement.setPointerCapture(event.pointerId);
     this.arm?.highlight(hit.link);
+    this.emphasize(joint);
     this.on.hold(joint, null);
   }
 

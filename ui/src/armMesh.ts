@@ -1,4 +1,4 @@
-/** Shapes of the arm's links, placed by joint positions. */
+/** Shapes of the machine's links, placed by joint positions. */
 
 import {
   CapsuleGeometry,
@@ -9,11 +9,10 @@ import {
   Vector3,
   type Object3D,
 } from "three";
+import { NOT_KNOWN, PARTS, PRIMARY } from "./colors";
 import { linkPoses } from "./kinematics";
 import type { Mechanism } from "./protocol";
 
-const LINK_COLORS = [0x4a545c, 0xe9e6df, 0xc9ced2];
-const MOTION = 0x0b6bcb;
 const UP = new Vector3(0, 1, 0);
 
 export class ArmMesh {
@@ -24,7 +23,13 @@ export class ArmMesh {
     private readonly model: Mechanism,
     private readonly ghost: boolean,
   ) {
+    // A part whose joint is not known has a place that is only a guess.
+    const guessed = new Set(
+      model.joints.filter(({ axis }) => axis.status === "unknown").map(({ child }) => child),
+    );
     this.links = model.links.map((link, index) => {
+      const isGuess = !ghost && guessed.has(index);
+      const own = isGuess ? NOT_KNOWN : PARTS[index % PARTS.length];
       const group = new Group();
       group.matrixAutoUpdate = false;
       group.userData.link = index;
@@ -34,13 +39,18 @@ export class ArmMesh {
         const mesh = new Mesh(
           new CapsuleGeometry(radius, along.length(), 8, 24),
           new MeshStandardMaterial({
-            color: ghost ? MOTION : LINK_COLORS[index % LINK_COLORS.length],
+            color: ghost ? PRIMARY : own,
             roughness: 0.6,
-            transparent: ghost,
-            opacity: ghost ? 0.3 : 1,
+            transparent: ghost || isGuess,
+            opacity: ghost ? 0.25 : isGuess ? 0.45 : 1,
             depthWrite: !ghost,
+            // Where both have the same place, only the machine shows.
+            polygonOffset: ghost,
+            polygonOffsetFactor: 2,
+            polygonOffsetUnits: 2,
           }),
         );
+        mesh.castShadow = !ghost;
         mesh.position.copy(from).addScaledVector(along, 0.5);
         mesh.quaternion.copy(new Quaternion().setFromUnitVectors(UP, along.normalize()));
         group.add(mesh);
@@ -62,8 +72,8 @@ export class ArmMesh {
     if (this.ghost) return;
     this.links.forEach((group, index) => {
       for (const mesh of group.children as Mesh<CapsuleGeometry, MeshStandardMaterial>[]) {
-        mesh.material.emissive.setHex(index === link ? MOTION : 0);
-        mesh.material.emissiveIntensity = 0.45;
+        mesh.material.emissive.setHex(index === link ? PRIMARY : 0);
+        mesh.material.emissiveIntensity = 0.6;
       }
     });
   }

@@ -11,7 +11,7 @@ export function describe(step: Step): string {
     case "path":
       return `Follow the shown path, ${step.seconds.toFixed(1)} s`;
     case "gripper":
-      return step.open ? "Open the gripper" : "Close the gripper";
+      return step.open ? "Open the grip" : "Close the grip";
     case "wait":
       return `Wait ${step.seconds} s`;
     case "repeat": {

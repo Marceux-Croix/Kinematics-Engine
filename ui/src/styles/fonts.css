@@ -1,0 +1,29 @@
+/* Instrument Sans and Fragment Mono, SIL Open Font License 1.1. The license texts
+   are beside the files, in public/fonts. */
+@font-face {
+  font-family: "Instrument Sans";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/instrument-sans-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/instrument-sans-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/instrument-sans-latin-700-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Fragment Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/fragment-mono-latin-400-normal.woff2") format("woff2");
+}

@@ -1,0 +1,95 @@
+/* Joints: the dial, the list of facts, and the list with the sliders. */
+
+.dial {
+  display: block;
+  width: 40px;
+  height: 40px;
+}
+
+.dial .orbit {
+  fill: none;
+  stroke: var(--oui-line);
+  stroke-width: 1.5;
+}
+
+.dial .range {
+  fill: none;
+  stroke: var(--oui-primary);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.dial .now {
+  fill: var(--oui-text);
+}
+
+.dial.unknown .range {
+  stroke: var(--oui-needs-input);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 4;
+}
+
+.facts,
+.joints {
+  border-top: 1px solid var(--oui-line);
+}
+
+.facts li,
+.joints li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--oui-line);
+}
+
+.facts b,
+.joints label {
+  display: block;
+  font-weight: 500;
+}
+
+.facts b::first-letter,
+.joints label::first-letter {
+  text-transform: uppercase;
+}
+
+.facts small,
+.joints small {
+  display: block;
+  color: var(--oui-text-dim);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.facts .numbers {
+  text-align: right;
+}
+
+.facts .reason,
+.joints .reason {
+  grid-column: 2 / -1;
+  margin-top: 4px;
+  color: var(--oui-needs-input);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.joints .turn {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.joints output {
+  font: 500 16px/20px var(--oui-font-sans);
+}
+
+.joints .held-now label,
+.joints .held-now output {
+  color: var(--oui-primary);
+}

@@ -1,6 +1,11 @@
+@import "./styles/fonts.css";
+@import "./styles/tokens.css";
+
 body {
   margin: 12mm;
-  font: 15px/1.45 system-ui, sans-serif;
+  background: var(--oui-bg);
+  color: var(--oui-text);
+  font: 400 16px/24px var(--oui-font-sans);
 }
 
 svg {
@@ -18,4 +23,21 @@ svg {
   .how {
     display: none;
   }
+}
+
+button {
+  min-height: 36px;
+  margin-left: 8px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--oui-primary);
+  color: var(--oui-text-inv);
+  font: 500 14px/20px var(--oui-font-sans);
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--oui-text);
+  outline-offset: 2px;
 }

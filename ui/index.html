@@ -3,25 +3,40 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
     <title>Kinematics Engine workbench</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/styles/index.css" />
   </head>
   <body>
-    <header>
+    <header class="masthead">
+      <div class="brand">
+        <svg viewBox="0 0 26 26" fill="none" stroke-linecap="round" aria-hidden="true">
+          <circle cx="13" cy="13" r="10.5" stroke="#c9cedc" stroke-width="1.5" />
+          <path d="M4.5 19.2A10.5 10.5 0 0 1 19.2 4.5" stroke="#0e7490" stroke-width="3" />
+          <circle cx="19.2" cy="4.5" r="3.5" fill="#10131c" />
+        </svg>
+        <span>Kinematics Engine</span>
+      </div>
       <nav id="screens" aria-label="Screens"></nav>
-      <p id="status" role="status">Connecting</p>
+      <div class="status">
+        <span id="simulated" class="tag" hidden>Simulated</span>
+        <i id="tone" class="dot" data-tone="off"></i>
+        <span id="status" role="status">Connecting</span>
+      </div>
       <button id="stop" type="button">Stop <kbd>space</kbd></button>
     </header>
-    <main>
-      <section id="view" aria-label="Arm">
-        <p id="hint"></p>
+    <main id="workspace" class="workspace">
+      <section class="stage" aria-label="Machine">
+        <div id="views" class="views">
+          <figure id="model" class="view model" hidden>
+            <figcaption>Learned model</figcaption>
+            <p id="hint" class="hint"></p>
+          </figure>
+        </div>
       </section>
-      <aside>
-        <p id="notice" role="alert"></p>
-        <button id="action" type="button" hidden></button>
-        <div id="panel"></div>
-        <div id="pictures"></div>
+      <aside id="side" class="side">
+        <div id="panel" class="details"></div>
       </aside>
     </main>
     <script type="module" src="/src/main.ts"></script>

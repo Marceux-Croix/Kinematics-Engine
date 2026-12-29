@@ -1,0 +1,67 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+}
+
+body {
+  margin: 0;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--oui-bg);
+  color: var(--oui-text);
+  font: 400 14px/20px var(--oui-font-sans);
+  -webkit-font-smoothing: antialiased;
+  scrollbar-color: var(--oui-scrollbar) transparent;
+}
+
+:where(h1, h2, h3, p, ul, ol, figure) {
+  margin: 0;
+}
+
+:where(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+
+:where(button, input, select) {
+  font: inherit;
+  color: inherit;
+}
+
+:where(a) {
+  color: var(--oui-primary);
+  text-underline-offset: 3px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--oui-text);
+  outline-offset: 2px;
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.dim {
+  color: var(--oui-text-dim);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

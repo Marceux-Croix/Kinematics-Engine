@@ -6,36 +6,15 @@ import { linkPoses } from "./kinematics";
 import {
   unpackPicture,
   type ArmState,
-  type Joint,
-  type Learned,
   type Mechanism,
   type Sequence,
   type Step,
-  type Triple,
 } from "./protocol";
 import { pattern } from "./pattern";
 import { change, move, remove } from "./steps";
+import { joint, model, ready } from "./testMachine";
 import { TipHandle } from "./tipHandle";
 import { describeState } from "./words";
-
-const known = <T>(value: T): Learned<T> => ({ value, deviation: 0, status: "verified" });
-
-function joint(index: number, axis: Triple, kind: "rotating" | "sliding" = "rotating"): Joint {
-  return {
-    name: `joint ${index + 1}`,
-    parent: index,
-    child: index + 1,
-    kind: known(kind),
-    origin: known({ rotation: [0, 0, 0, 1] as const, translation: [0, 0, 0.2] as Triple }) as Joint["origin"],
-    axis: known(axis),
-    range: known<[number, number]>([-1.5, 1.5]),
-  };
-}
-
-const model: Mechanism = {
-  links: ["base", "upper", "fore"].map((name) => ({ name, shape: [[[0, 0, 0], [0, 0, 0.2], 0.02]] })),
-  joints: [joint(0, [0, 1, 0]), joint(1, [0, 1, 0])],
-};
 
 const camera = new PerspectiveCamera(40, 1.5, 0.01, 20);
 camera.up.set(0, 0, 1);
@@ -84,22 +63,7 @@ test("a picture message is unpacked", () => {
 });
 
 describe("words for the user", () => {
-  const ready: ArmState = {
-    type: "state",
-    joints: [0],
-    goals: [null],
-    tip: null,
-    motors: [],
-    mode: "ready",
-    learning: null,
-    running: null,
-    busy: false,
-    bumped: [],
-    notice: null,
-    skeletons: [],
-  };
-
-  test("a locked arm asks for the safety check before anything else", () => {
+  test("a locked machine asks for the safety check before anything else", () => {
     const words = describeState({ ...ready, mode: "locked" });
     expect(words.first?.command).toEqual({ type: "area_is_clear" });
     expect(words.notice).toContain("power switch");

@@ -1,60 +1,89 @@
-/** One row per joint: its name, its measured angle and a slider. */
+/** One row per joint: its dial, its measured position, a slider, and two buttons that
+ * turn the joint while they are held. */
 
+import { Dial } from "./dial";
+import { make } from "./elements";
+import { heldButton } from "./held";
+import { icon } from "./icons";
+import { jointFacts } from "./jointFacts";
 import type { Mechanism } from "./protocol";
+import { jointUnit, scaleOf, write } from "./units";
 
 interface Row {
   item: HTMLLIElement;
+  dial: Dial;
   reading: HTMLOutputElement;
   slider: HTMLInputElement;
   show(position: number): string;
 }
 
-const DEGREES = 180 / Math.PI;
+interface Listeners {
+  slide(joint: number, position: number): void;
+  /** Called again and again while a button is held. */
+  jog(joint: number, speed: number): void;
+  letGo(): void;
+}
 
 export class JointList {
+  readonly element = make("ol", { className: "joints" });
   private rows: Row[] = [];
+  private shown = "";
+  private positions: (number | null)[] = [];
 
-  constructor(
-    private readonly list: HTMLElement,
-    private readonly onSlide: (joint: number, position: number) => void,
-  ) {}
+  constructor(private readonly on: Listeners) {}
 
+  /** Only a new model makes new rows. A redraw would take a slider or a held button out
+   * of the user's hand. */
   setModel(model: Mechanism | null): void {
+    const text = JSON.stringify(model);
+    if (text === this.shown) return;
+    this.shown = text;
+    const scale = scaleOf(model);
     this.rows = (model?.joints ?? []).map((joint, index) => {
-      const item = document.createElement("li");
-      const label = document.createElement("label");
-      const reading = document.createElement("output");
-      const slider = document.createElement("input");
-      const top = document.createElement("div");
-      top.className = "reading";
-      label.textContent = joint.name;
-      label.htmlFor = slider.id = `joint-${index}`;
-      slider.type = "range";
-      slider.step = "any";
+      const facts = jointFacts(joint, scale);
+      const unit = jointUnit(joint, scale);
+      const dial = new Dial(joint);
+      const reading = make("output");
+      const slider = make("input", { type: "range", step: "any", id: `joint-${index}` });
       [slider.min, slider.max] = joint.range.value.map(String) as [string, string];
-      slider.addEventListener("input", () => this.onSlide(index, slider.valueAsNumber));
-      top.append(label, reading);
-      item.append(top, slider);
-      const show = (position: number) =>
-        joint.kind.value === "sliding"
-          ? position.toFixed(3)
-          : `${(position * DEGREES).toFixed(1)}\u00b0`;
-      return { item, reading, slider, show };
+      slider.addEventListener("input", () => this.on.slide(index, slider.valueAsNumber));
+      const turn = (speed: number) => {
+        const jog = () => this.on.jog(index, speed);
+        const held = heldButton("", jog, () => this.on.letGo());
+        held.classList.add("square");
+        held.append(icon(speed < 0 ? "minus" : "plus"));
+        held.ariaLabel = `${joint.name} ${speed < 0 ? "down" : "up"}, while held`;
+        return held;
+      };
+      const name = make("label", { htmlFor: slider.id }, joint.name);
+      const item = make(
+        "li",
+        {},
+        dial.element,
+        make("div", {}, name, make("small", {}, facts.range)),
+        reading,
+        make("div", { className: "turn" }, turn(-1), slider, turn(1)),
+      );
+      if (facts.reason) item.append(make("p", { className: "reason" }, facts.reason));
+      return { item, dial, reading, slider, show: (position) => write(unit, position, 1) };
     });
-    this.list.replaceChildren(...this.rows.map((row) => row.item));
+    this.element.replaceChildren(...this.rows.map((row) => row.item));
+    this.update(this.positions, this.positions.map(() => null));
   }
 
   update(positions: (number | null)[], goals: (number | null)[]): void {
-    this.rows.forEach(({ reading, slider, show }, joint) => {
+    this.positions = positions;
+    this.rows.forEach(({ dial, reading, slider, show }, joint) => {
       const position = positions[joint] ?? null;
-      reading.value = position === null ? "not reported" : show(position);
-      if (document.activeElement !== slider || goals[joint] === null) {
+      reading.value = position === null ? "Not reported" : show(position);
+      dial.show(position);
+      if (document.activeElement !== slider || (goals[joint] ?? null) === null) {
         slider.value = String(goals[joint] ?? position ?? 0);
       }
     });
   }
 
   hold(joint: number | null): void {
-    this.rows.forEach(({ item }, index) => item.classList.toggle("held", index === joint));
+    this.rows.forEach(({ item }, index) => item.classList.toggle("held-now", index === joint));
   }
 }

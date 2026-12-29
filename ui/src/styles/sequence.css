@@ -1,0 +1,68 @@
+.title-field {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.steps {
+  border-top: 1px solid var(--oui-line);
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 4px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--oui-line);
+}
+
+.steps .number {
+  color: var(--oui-text-dim);
+  font: 400 12px/20px var(--oui-font-mono);
+}
+
+.steps li > input {
+  height: 28px;
+  padding: 0 6px;
+  background: none;
+  box-shadow: none;
+  font-weight: 500;
+}
+
+.steps li > input:hover {
+  background: var(--oui-additive-soft);
+}
+
+.steps .tools {
+  display: flex;
+}
+
+.steps p {
+  grid-column: 2 / -1;
+  padding-left: 6px;
+  color: var(--oui-text-dim);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.steps p input {
+  width: 52px;
+  height: 32px;
+  margin: 2px 0;
+  padding: 0 8px;
+}
+
+.steps li.now {
+  background: color-mix(in srgb, var(--oui-primary) 8%, var(--oui-bg));
+  box-shadow: -3px 0 0 var(--oui-primary);
+}
+
+.steps li.now .number {
+  padding-left: 6px;
+  color: var(--oui-primary);
+}
+
+.steps li .wrong {
+  color: var(--oui-danger);
+}

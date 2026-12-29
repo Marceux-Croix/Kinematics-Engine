@@ -1,0 +1,97 @@
+/* The wait while the machine learns itself. */
+
+.wait .figure {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.wait .share {
+  font: 500 44px/48px var(--oui-font-sans);
+  letter-spacing: -0.02em;
+}
+
+.wait .clock {
+  color: var(--oui-text-dim);
+}
+
+.wait .parts {
+  border-top: 1px solid var(--oui-line);
+}
+
+.wait .parts li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 0 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--oui-line);
+  color: var(--oui-text-dim);
+}
+
+.wait .parts b {
+  font-weight: 500;
+}
+
+.wait .parts .mark {
+  width: 12px;
+  height: 12px;
+  margin: 4px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--oui-ink-4);
+}
+
+.wait .parts [data-state="done"] .mark {
+  background: var(--oui-data-confirmed);
+  box-shadow: none;
+}
+
+.wait .parts [data-state="now"] {
+  color: var(--oui-text);
+}
+
+.wait .parts [data-state="now"] .mark {
+  box-shadow: inset 0 0 0 3px var(--oui-accent);
+  animation: breathe 2s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  50% {
+    transform: scale(0.72);
+  }
+}
+
+.wait progress {
+  display: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  margin-top: 10px;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--oui-additive);
+}
+
+.wait [data-state="now"] progress {
+  display: block;
+}
+
+.wait progress::-webkit-progress-bar {
+  background: none;
+}
+
+.wait progress::-webkit-progress-value {
+  border-radius: 2px;
+  background: var(--oui-accent);
+  transition: width var(--oui-dur-3) var(--oui-ease-std);
+}
+
+.wait progress::-moz-progress-bar {
+  background: var(--oui-accent);
+}
+
+.wait .calm {
+  margin-top: 16px;
+  color: var(--oui-text-dim);
+}

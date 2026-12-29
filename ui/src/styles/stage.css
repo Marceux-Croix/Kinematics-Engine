@@ -1,0 +1,168 @@
+/* The stage has one large view, and below it a strip with the other views and the
+   motors. */
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 392px;
+  min-height: 0;
+}
+
+.stage {
+  container-type: inline-size;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px;
+}
+
+.views {
+  --small: clamp(168px, 32cqw, 440px);
+  display: grid;
+  grid-template-columns: repeat(var(--count, 1), var(--small)) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) calc(var(--small) * 9 / 16);
+  gap: 16px;
+  height: 100%;
+}
+
+.view {
+  position: relative;
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--oui-radius-card);
+  background: var(--oui-panel-2);
+}
+
+.view.is-main {
+  grid-row: 1;
+  grid-column: 1 / -1;
+}
+
+/* The canvas keeps the shape of its picture, so that a click on it has a place in
+   the picture. */
+.picture {
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+
+.picture .sheet {
+  position: relative;
+  width: min(100cqw, 100cqh * var(--ratio));
+  aspect-ratio: var(--ratio);
+}
+
+.picture canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--oui-radius-card);
+}
+
+.picture.is-waiting .sheet {
+  visibility: hidden;
+}
+
+.picture .waiting {
+  position: absolute;
+  color: var(--oui-text-dim);
+}
+
+.picture:not(.is-waiting) .waiting {
+  display: none;
+}
+
+/* The space beside a large picture is page, not a frame. */
+.picture.is-main:not(.is-waiting) {
+  background: none;
+}
+
+.clickable canvas {
+  cursor: crosshair;
+}
+
+.is-lost .picture canvas,
+.is-lost .model canvas {
+  opacity: 0.35;
+}
+
+.view figcaption,
+.view .enlarge {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--oui-text);
+}
+
+.view figcaption {
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: var(--oui-radius-tag);
+  font: 500 12px/18px var(--oui-font-sans);
+  pointer-events: none;
+}
+
+/* The names come from the program in small letters. */
+.view figcaption::first-letter {
+  text-transform: uppercase;
+}
+
+.view .enlarge {
+  z-index: 1;
+  right: 8px;
+  top: 8px;
+}
+
+.view.is-main .enlarge {
+  display: none;
+}
+
+.model {
+  background: none;
+}
+
+.model:not(.is-main)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--oui-line);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.model canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  touch-action: none;
+}
+
+.model .hint {
+  position: absolute;
+  left: 16px;
+  bottom: 12px;
+  max-width: 60ch;
+  padding: 2px 8px;
+  margin-left: -8px;
+  border-radius: var(--oui-radius-tag);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--oui-text-dim);
+  pointer-events: none;
+}
+
+.model:not(.is-main) .hint,
+.model.is-main figcaption {
+  display: none;
+}
+
+.no-camera {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--oui-text-dim);
+  text-align: center;
+}
+
+.views.has-one {
+  grid-template-columns: minmax(0, 1fr);
+}

@@ -9,16 +9,16 @@ import {
   type Camera,
   type Raycaster,
 } from "three";
+import { PRIMARY } from "./colors";
 import type { Triple } from "./protocol";
 
-const COLOR = 0x0b6bcb;
 /** Radius as a share of the distance to the viewer, so it stays easy to hit. */
 const SIZE = 0.014;
 
 export class TipHandle {
   readonly ball = new Mesh(
     new SphereGeometry(1, 24, 16),
-    new MeshBasicMaterial({ color: COLOR, depthTest: false, transparent: true, opacity: 0.85 }),
+    new MeshBasicMaterial({ color: PRIMARY, depthTest: false, transparent: true, opacity: 0.85 }),
   );
   private plane: Plane | null = null;
 
