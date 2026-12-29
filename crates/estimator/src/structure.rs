@@ -5,32 +5,66 @@
 //! the order of the links. Grouping points by common motion follows Sturm,
 //! Plagemann and Burgard (2008) and the published AutoURDF method.
 
-use crate::{Observations, Track, path::moves_along};
+use crate::{
+    Observations, Track,
+    drives::{Drives, Share, as_joints, find_drives},
+    path::moves_along,
+    separate::with_single_moves,
+};
+use mechanism::JointKind;
 use nalgebra::Vector2;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Structure {
-    /// The motor that carries each motor. `None` for a motor on the base.
+    /// The joint that carries each joint. `None` for a joint on the base.
     pub parent: Vec<Option<usize>>,
-    /// The motor whose link each track is on. `None` when the point never moved.
+    /// The joint whose link each track is on. `None` when the point never moved.
     pub link_of_track: Vec<Option<usize>>,
+    /// How each joint is taken to move at the start of the search.
+    pub kinds: Vec<JointKind>,
+    /// The motors that drive each joint. Two joints can have the same motor.
+    pub drives: Vec<Vec<Share>>,
+    /// For each motor, what is not known about it, in words for the user.
+    pub notes: Vec<Option<&'static str>>,
 }
 
 impl Structure {
-    /// Motors between the base and `motor`, base first, `motor` included.
-    pub fn chain(&self, motor: usize) -> Vec<usize> {
-        let mut chain = vec![motor];
+    /// Joints between the base and `joint`, base first, `joint` included.
+    pub fn chain(&self, joint: usize) -> Vec<usize> {
+        let mut chain = vec![joint];
         while let Some(parent) = self.parent[chain[chain.len() - 1]] {
             chain.push(parent);
         }
         chain.reverse();
         chain
     }
+
+    /// The first joint that the motor drives. `None` when no camera sees it move anything.
+    pub fn joint_of(&self, motor: usize) -> Option<usize> {
+        let drives = |shares: &Vec<Share>| shares.iter().any(|(m, _)| *m == motor);
+        self.drives.iter().position(drives)
+    }
+
+    /// For each motor, the motor of the joint that carries its joint.
+    pub fn carriers_of_motors(&self) -> Vec<Option<usize>> {
+        let carrier = |motor| {
+            let above = self.parent[self.joint_of(motor)?]?;
+            Some(self.drives[above][0].0).filter(|other| *other != motor)
+        };
+        (0..self.notes.len()).map(carrier).collect()
+    }
+
+    /// The same pictures, with one movement for each joint in place of the motors.
+    pub(crate) fn as_joints(&self, seen: &Observations) -> Observations {
+        as_joints(seen, &self.drives)
+    }
 }
 
 /// `noise` is the usual tracking error in pixels.
 pub fn find_structure(seen: &Observations, noise: f64) -> Structure {
-    let motors = seen.motor_count();
+    let Drives { joints, notes } = find_drives(seen, noise);
+    let seen = &with_single_moves(&as_joints(seen, &joints), noise);
+    let motors = joints.len();
     let responses: Vec<Vec<Option<bool>>> = (0..motors)
         .map(|motor| responses_to(seen, motor, noise))
         .collect();
@@ -67,6 +101,9 @@ pub fn find_structure(seen: &Observations, noise: f64) -> Structure {
     let mut structure = Structure {
         parent,
         link_of_track: vec![],
+        kinds: vec![JointKind::Rotating; motors],
+        drives: joints,
+        notes,
     };
 
     // A point near a joint's axis hardly moves with that joint, so each point

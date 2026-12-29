@@ -4,9 +4,11 @@
 
 use crate::{
     Fit, Observations,
+    drives::moved_by,
     init::fine_options,
     parallel::side_by_side,
     residuals::{Motions, predicted},
+    separate::largest_moves,
     solver::covariance,
 };
 
@@ -28,8 +30,12 @@ pub fn best_next(
     noise: f64,
     candidates: &[Vec<f64>],
 ) -> Option<NextPose> {
+    let seen = &fit.structure.as_joints(seen);
     let error = tip_error(fit, seen, noise)?;
-    let after = |candidate: &Vec<f64>| tip_error(fit, &imagine(fit, seen, candidate), noise);
+    let after = |candidate: &Vec<f64>| {
+        let moves = moved_by(candidate, &fit.structure.drives);
+        tip_error(fit, &imagine(fit, seen, &moves), noise)
+    };
     side_by_side(candidates, after)
         .into_iter()
         .enumerate()
@@ -44,7 +50,8 @@ pub fn best_next(
 }
 
 /// Usual error of the tip from the errors of all solved joint axes. An error in the
-/// direction of an axis counts by its distance to the tip.
+/// direction of an axis counts by its distance to the tip, or by the way that a joint
+/// slides.
 fn tip_error(fit: &Fit, seen: &Observations, noise: f64) -> Option<f64> {
     let points = || fit.points.iter().flatten();
     let first = (0..fit.screws.len()).find(|&motor| fit.structure.parent[motor].is_none())?;
@@ -60,7 +67,13 @@ fn tip_error(fit: &Fit, seen: &Observations, noise: f64) -> Option<f64> {
         let variance = |index: usize| covariance[(start + index, start + index)].max(0.0);
         let near = place_of(fit, motor);
         let reach = farthest(&near);
-        (variance(0) + variance(1)) * reach * reach + variance(2) + variance(3)
+        let turned = variance(0) + variance(1);
+        if fit.screws[motor].slides() {
+            let travel = fit.ratios[motor] * largest_moves(seen)[motor];
+            turned * travel * travel
+        } else {
+            turned * reach * reach + variance(2) + variance(3)
+        }
     });
     let size = farthest(&place_of(fit, first));
     (size > 0.0).then(|| squares.sum::<f64>().sqrt() / size)

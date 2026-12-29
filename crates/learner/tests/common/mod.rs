@@ -8,7 +8,8 @@ use nalgebra::{Point3, Vector3};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use sim::*;
 
-/// Angle in degrees between the learned and the true axis of each joint.
+/// Angle in degrees between the learned and the true axis of the joint of each motor. A
+/// motor that no camera saw move anything has no learned axis, which counts as 90 degrees.
 pub fn axis_errors(world: &SimWorld, camera: &CameraModel, start: &Truth, fit: &Fit) -> Vec<f64> {
     let mechanism = &world.design().mechanism;
     let to_camera = camera.pose.value.inverse();
@@ -18,9 +19,16 @@ pub fn axis_errors(world: &SimWorld, camera: &CameraModel, start: &Truth, fit: &
             let sign = mechanism.actuation.terms[motor].ratio.signum();
             let truth: Vector3<f64> =
                 to_camera * (start.link_poses[motor + 1] * (joint.axis.value * sign));
-            truth.angle(&fit.screws[motor].direction).to_degrees()
+            let learned = fit.structure.joint_of(motor);
+            learned.map_or(90.0, |j| truth.angle(&fit.screws[j].direction).to_degrees())
         })
         .collect()
+}
+
+/// Whether the joint of a motor is known.
+pub fn is_known(fit: &Fit, motor: usize) -> bool {
+    let joint = fit.structure.joint_of(motor);
+    joint.is_some_and(|joint| fit.doubt(joint).is_none())
 }
 
 /// The usual and the largest error of the tip, as shares of the arm's reach. Moves the
@@ -44,7 +52,10 @@ pub fn tip_error(
     let frame = start.link_poses[2];
     let axis = frame * design.joints[1].axis.value;
     let true_distance = (frame.translation.vector - eye).cross(&axis).norm();
-    let screw = fit.screws[1];
+    let Some(second) = fit.structure.joint_of(1) else {
+        return [f64::INFINITY; 2];
+    };
+    let screw = fit.screws[second];
     let learned_distance = screw.through.coords.cross(&screw.direction).norm();
     let size = true_distance / learned_distance;
     let to_world = |point: Point3<f64>| -> Point3<f64> {
@@ -52,9 +63,12 @@ pub fn tip_error(
         camera.pose.value * Point3::from(in_camera.coords * size)
     };
 
-    let joints = learned.joints.len();
+    let joints = design.joints.len();
     let spot = start.link_poses[joints].inverse()
-        * to_world(tip.place(&learned, &vec![0.0; joints]).unwrap());
+        * to_world(
+            tip.place(&learned, &vec![0.0; learned.joints.len()])
+                .unwrap(),
+        );
     let reach = world.design().reach();
     let mut rng = StdRng::seed_from_u64(99);
     let mut errors: Vec<f64> = (0..20)
@@ -65,7 +79,11 @@ pub fn tip_error(
                 .map(|j| start.joints[j] + ratio(j) * moves[j])
                 .collect();
             let real = mechanism::link_poses(design, &truth).unwrap()[joints] * spot;
-            let predicted = to_world(tip.place(&learned, &moves).unwrap());
+            let drives = fit.structure.drives.iter();
+            let turned: Vec<f64> = drives
+                .map(|shares| shares.iter().map(|(m, share)| share * moves[*m]).sum())
+                .collect();
+            let predicted = to_world(tip.place(&learned, &turned).unwrap());
             (predicted - real).norm() / reach
         })
         .collect();

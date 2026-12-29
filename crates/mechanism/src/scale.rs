@@ -1,6 +1,6 @@
 //! Gives the mechanism its size from one length that the user measured.
 
-use crate::{JointId, Learned, Mechanism, kinematics::link_poses};
+use crate::{JointId, JointKind, Learned, Mechanism, kinematics::link_poses};
 use nalgebra::{Point3, Vector3};
 use thiserror::Error;
 
@@ -16,7 +16,7 @@ pub enum ScaleError {
 const TOO_NEAR: f64 = 0.05;
 
 impl Mechanism {
-    /// Pairs of neighboring joints whose axes lie apart, with the distance between
+    /// Pairs of neighboring turning joints whose axes lie apart, with the distance between
     /// the axes in the units of the mechanism. A person can measure this distance
     /// on the arm, from the center of one joint to the center of the next.
     pub fn measurable_distances(&self) -> Vec<([JointId; 2], f64)> {
@@ -59,7 +59,9 @@ impl Mechanism {
             let joint = self
                 .joints
                 .get(id.0)
-                .filter(|joint| joint.axis.is_known())?;
+                .filter(|joint| joint.axis.is_known())
+                // A sliding joint has a direction but no line to measure from.
+                .filter(|joint| joint.kind.value == JointKind::Rotating)?;
             let pose = poses[joint.child.0];
             Some((pose.translation.vector.into(), pose * joint.axis.value))
         };

@@ -173,16 +173,17 @@ fn learn_with_a_bump(at: Duration) -> Observations {
     let truth = world.truth();
     let mut errors = vec![];
     for (motor, joint) in design.joints.iter().enumerate() {
+        let learned = fit.structure.joint_of(motor).unwrap();
         let sign = design.actuation.terms[motor].ratio.signum();
         let axis = truth.link_poses[motor + 1] * (joint.axis.value * sign);
         let axis = first.inverse() * axis;
-        let error = axis.angle(&fit.screws[motor].direction).to_degrees();
+        let error = axis.angle(&fit.screws[learned].direction).to_degrees();
         println!(
             "joint {}: {:?}, {error:.2} deg",
             motor + 1,
-            fit.doubt(motor)
+            fit.doubt(learned)
         );
-        assert!(error < 5.0 || fit.doubt(motor).is_some());
+        assert!(error < 5.0 || fit.doubt(learned).is_some());
         errors.push(error);
     }
     errors.sort_by(f64::total_cmp);

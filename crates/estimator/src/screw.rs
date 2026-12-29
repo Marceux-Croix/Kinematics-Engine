@@ -1,18 +1,41 @@
-//! A joint axis as a line in space.
+//! A joint axis: a line to turn about, or a direction to slide along.
 
+use mechanism::JointKind;
 use nalgebra::{Isometry3, Point3, Rotation3, Translation3, Unit, UnitQuaternion, Vector3};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Screw {
+    pub kind: JointKind,
     pub direction: Unit<Vector3<f64>>,
+    /// A place on the axis. It means nothing for a sliding joint.
     pub through: Point3<f64>,
 }
 
 impl Screw {
-    pub fn motion(&self, angle: f64) -> Isometry3<f64> {
-        let rotation = UnitQuaternion::from_axis_angle(&self.direction, angle);
-        let fixed = self.through.coords;
-        Isometry3::from_parts(Translation3::from(fixed - rotation * fixed), rotation)
+    /// Motion of the carried part, by an angle or by a length.
+    pub fn motion(&self, amount: f64) -> Isometry3<f64> {
+        match self.kind {
+            JointKind::Rotating => {
+                let rotation = UnitQuaternion::from_axis_angle(&self.direction, amount);
+                let fixed = self.through.coords;
+                Isometry3::from_parts(Translation3::from(fixed - rotation * fixed), rotation)
+            }
+            JointKind::Sliding => Translation3::from(self.direction.into_inner() * amount).into(),
+            JointKind::Fixed => Isometry3::identity(),
+        }
+    }
+
+    /// How a point moves for each unit of joint movement.
+    pub fn velocity(&self, point: &Point3<f64>) -> Vector3<f64> {
+        match self.kind {
+            JointKind::Rotating => self.direction.cross(&(point - self.through)),
+            JointKind::Sliding => self.direction.into_inner(),
+            JointKind::Fixed => Vector3::zeros(),
+        }
+    }
+
+    pub fn slides(&self) -> bool {
+        self.kind == JointKind::Sliding
     }
 
     /// Two unit vectors that complete a frame with the direction.
@@ -34,6 +57,7 @@ impl Screw {
         Self {
             direction: Unit::new_normalize(turn * self.direction.into_inner()),
             through: self.through + a * change[2] + b * change[3],
+            ..*self
         }
     }
 

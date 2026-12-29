@@ -41,6 +41,13 @@ fn only_axes_that_lie_apart_can_be_measured() {
 }
 
 #[test]
+fn a_sliding_joint_has_no_line_to_measure_from() {
+    let mut arm = arm();
+    arm.joints[2].kind = Learned::estimated(JointKind::Sliding, 0.0);
+    assert_eq!(arm.measurable_distances(), []);
+}
+
+#[test]
 fn one_length_sets_the_scale() {
     let mut arm = arm();
     arm.set_measured([JointId(1), JointId(2)], 140.0).unwrap();

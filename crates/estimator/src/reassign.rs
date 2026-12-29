@@ -62,7 +62,7 @@ pub(crate) fn reassign(fit: &mut Fit, seen: &Observations, noise: f64) -> usize 
 
 /// The middle error of a track. The tracker can take a whole link for something else
 /// in one picture, and an average would then condemn all its points.
-fn usual_error(fit: &Fit, seen: &Observations, motions: &Motions, track: usize) -> f64 {
+pub(crate) fn usual_error(fit: &Fit, seen: &Observations, motions: &Motions, track: usize) -> f64 {
     let mut errors: Vec<f64> = (0..seen.motors.len())
         .filter(|&pose| seen.tracks[track].pixels[pose].is_some())
         .map(|pose| error(fit, seen, motions, track, pose).map_or(f64::INFINITY, |e| e.norm()))

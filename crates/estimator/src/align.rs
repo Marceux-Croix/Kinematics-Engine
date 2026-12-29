@@ -7,12 +7,13 @@ use nalgebra::{
 };
 
 /// The size factor and the place that move `from` onto `to`. The size factor
-/// applies first.
-pub(crate) fn same_frame(from: &[Screw], to: &[Screw]) -> (f64, Isometry3<f64>) {
+/// applies first. Each axis comes with the movement of its joint for each unit of motor
+/// movement.
+pub(crate) fn same_frame(from: &[(Screw, f64)], to: &[(Screw, f64)]) -> (f64, Isometry3<f64>) {
     let spread: Matrix3<f64> = from
         .iter()
         .zip(to)
-        .map(|(a, b)| b.direction.into_inner() * a.direction.transpose())
+        .map(|((a, _), (b, _))| b.direction.into_inner() * a.direction.transpose())
         .sum();
     let svd = spread.svd(true, true);
     let (left, right) = (svd.u.expect("asked for"), svd.v_t.expect("asked for"));
@@ -20,11 +21,17 @@ pub(crate) fn same_frame(from: &[Screw], to: &[Screw]) -> (f64, Isometry3<f64>) 
     let flip = Matrix3::from_diagonal(&Vector3::new(1.0, 1.0, sign));
     let turn = Rotation3::from_matrix_unchecked(left * flip * right);
 
-    // Each moved axis point must lie on its partner's line. That is linear in
-    // the size factor and the shift.
+    // Each moved axis point must lie on its partner's line. A sliding joint has no line,
+    // but both answers must slide it equally far. Both are linear in the size factor
+    // and the shift.
     let mut system = DMatrix::zeros(3 * from.len(), 4);
     let mut target = DVector::zeros(3 * from.len());
-    for (index, (a, b)) in from.iter().zip(to).enumerate() {
+    for (index, ((a, travel), (b, goal))) in from.iter().zip(to).enumerate() {
+        if b.slides() {
+            system[(3 * index, 0)] = *travel;
+            target[3 * index] = *goal;
+            continue;
+        }
         let direction = b.direction.into_inner();
         let off_line = Matrix3::identity() - direction * direction.transpose();
         let turned = off_line * (turn * a.through.coords);
@@ -49,11 +56,13 @@ pub(crate) fn same_frame(from: &[Screw], to: &[Screw]) -> (f64, Isometry3<f64>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mechanism::JointKind;
     use nalgebra::{Point3, Unit};
 
     #[test]
     fn recovers_a_known_move() {
         let line = |d: [f64; 3], p: [f64; 3]| Screw {
+            kind: JointKind::Rotating,
             direction: Unit::new_normalize(Vector3::from(d)),
             through: Point3::from(p),
         };
@@ -66,8 +75,20 @@ mod tests {
         let to = from.map(|screw| Screw {
             direction: place * screw.direction,
             through: place * (screw.through * 1.7),
+            ..screw
         });
-        let (scale, found) = same_frame(&from, &to);
+        check(&from.map(|s| (s, 1.0)), &to.map(|s| (s, 1.0)), &place);
+        // One joint that slides. The place on its axis says nothing.
+        let [mut from, mut to] = [from.map(|s| (s, 0.2)), to.map(|s| (s, 0.34))];
+        for (screw, _) in [&mut from[2], &mut to[2]] {
+            screw.kind = JointKind::Sliding;
+            screw.through = Point3::new(7.0, 7.0, 7.0);
+        }
+        check(&from, &to, &place);
+    }
+
+    fn check(from: &[(Screw, f64)], to: &[(Screw, f64)], place: &Isometry3<f64>) {
+        let (scale, found) = same_frame(from, to);
         assert!((scale - 1.7).abs() < 1e-9);
         assert!((found.inverse() * place).translation.vector.norm() < 1e-9);
         assert!(found.rotation.angle_to(&place.rotation) < 1e-9);

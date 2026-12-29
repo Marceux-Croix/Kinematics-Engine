@@ -1,121 +1,11 @@
 //! Learns random arms from exact point tracks with small noise, and compares the
 //! answer with the arm's true design. No lens data reaches the estimator.
 
-use estimator::{Fit, Observations, Track, best_next, find_structure, fit, refine, to_mechanism};
-use mechanism::{CameraModel, link_poses};
-use nalgebra::{Point3, Vector3};
-use rand::{RngExt, SeedableRng, rngs::StdRng};
-use sim::{ArmDesign, random_arm, random_geared_arm, see_points, surface_points, webcam};
+mod common;
 
-const SIZE: [f64; 2] = [1280.0, 720.0];
-
-struct Case {
-    design: ArmDesign,
-    cameras: Vec<CameraModel>,
-    start: Vec<f64>,
-    seen: Observations,
-    true_links: Vec<usize>,
-}
-
-/// One reference pose, six small moves of each joint alone, then mixed poses.
-fn watch(seed: u64, joints: usize, cameras: usize, noise: f64) -> Case {
-    watch_design(random_arm(seed, joints), seed, cameras, noise)
-}
-
-fn watch_design(design: ArmDesign, seed: u64, cameras: usize, noise: f64) -> Case {
-    let joints = design.mechanism.joints.len();
-    let mut rng = StdRng::seed_from_u64(seed ^ 0xABCD);
-    let view = rng.random_range(45.0..75.0);
-    let size = SIZE.map(|side| side as u32);
-    let cameras: Vec<_> = [Point3::new(0.9, -0.5, 0.6), Point3::new(-0.3, -1.0, 0.45)]
-        .into_iter()
-        .take(cameras)
-        .map(|eye| webcam("test", eye, Point3::new(0.0, 0.0, 0.25), view, size))
-        .collect();
-    let start: Vec<f64> = (0..joints).map(|_| rng.random_range(-0.5..0.5)).collect();
-    let mut poses = vec![start.clone()];
-    for joint in 0..joints {
-        for step in [-0.45, -0.3, -0.15, 0.15, 0.3, 0.45] {
-            let mut pose = start.clone();
-            pose[joint] += step;
-            poses.push(pose);
-        }
-    }
-    for _ in 0..30 {
-        poses.push(
-            start
-                .iter()
-                .map(|q| q + rng.random_range(-0.6..0.6))
-                .collect(),
-        );
-    }
-
-    let points = surface_points(&design, 24, seed);
-    let mut tracks = vec![];
-    let mut true_links = vec![];
-    for (camera, model) in cameras.iter().enumerate() {
-        let pictures: Vec<_> = poses
-            .iter()
-            .map(|pose| see_points(&design, model, SIZE, pose, &points))
-            .collect();
-        for (index, point) in points.iter().enumerate() {
-            let mut blur = || noise * gaussian(&mut rng);
-            let pixels = pictures
-                .iter()
-                .map(|picture| picture[index].map(|[x, y]| [x + blur(), y + blur()]));
-            tracks.push(Track {
-                camera,
-                pixels: pixels.collect(),
-            });
-            true_links.push(point.link);
-        }
-    }
-    let map = &design.mechanism.actuation;
-    let motors = poses.iter().map(|pose| {
-        (0..joints)
-            .map(|j| map.motor_goal(mechanism::JointId(j), pose[j]).unwrap().1)
-            .collect()
-    });
-    let seen = Observations {
-        picture_sizes: vec![SIZE; cameras.len()],
-        motors: motors.collect(),
-        tracks,
-    };
-    Case {
-        design,
-        cameras,
-        start,
-        seen,
-        true_links,
-    }
-}
-
-fn gaussian(rng: &mut StdRng) -> f64 {
-    let (a, b): (f64, f64) = (rng.random_range(1e-12..1.0), rng.random_range(0.0..1.0));
-    (-2.0 * a.ln()).sqrt() * (std::f64::consts::TAU * b).cos()
-}
-
-/// Angle in degrees between each learned and true axis, in the camera's frame.
-/// A joint that the fit marks as unknown is left out.
-fn axis_errors(case: &Case, fit: &Fit) -> Vec<f64> {
-    let mechanism = &case.design.mechanism;
-    let poses = link_poses(mechanism, &case.start).unwrap();
-    let to_camera = case.cameras[0].pose.value.inverse();
-    (0..mechanism.joints.len())
-        .filter(|&joint| fit.solved[joint])
-        .map(|joint| {
-            let sign = mechanism.actuation.terms[joint].ratio.signum();
-            let truth: Vector3<f64> =
-                to_camera * (poses[joint + 1] * (mechanism.joints[joint].axis.value * sign));
-            truth.angle(&fit.screws[joint].direction).to_degrees()
-        })
-        .collect()
-}
-
-fn median(mut values: Vec<f64>) -> f64 {
-    values.sort_by(f64::total_cmp);
-    values[values.len() / 2]
-}
+use common::*;
+use estimator::{best_next, find_structure, fit, refine, to_mechanism};
+use sim::random_geared_arm;
 
 #[test]
 fn structure_matches_the_true_arm() {
@@ -179,7 +69,9 @@ fn joint_order_is_right_for_hard_arms() {
         let joints = 3 + seed as usize % 4;
         let case = watch(seed, joints, 1, 0.3);
         let fit = fit(&case.seen, &find_structure(&case.seen, 0.3), 0.3).unwrap();
-        let found: Vec<_> = (0..joints).filter(|&m| fit.solved[m]).collect();
+        let found: Vec<_> = (0..joints)
+            .filter(|&m| solved_joint(&fit, m).is_some())
+            .collect();
         println!(
             "arm {seed}: {:?}, {} of {joints} solved, {:.2} px, {:.2?}",
             fit.structure.parent,
@@ -195,7 +87,7 @@ fn joint_order_is_right_for_hard_arms() {
                 fit.structure
                     .link_of_track
                     .iter()
-                    .filter(|l| **l == Some(motor))
+                    .filter(|l| l.is_some() && **l == fit.structure.joint_of(motor))
                     .count(),
             );
             println!(
@@ -210,18 +102,19 @@ fn joint_order_is_right_for_hard_arms() {
         }
         for (index, &motor) in found.iter().enumerate() {
             let error = axis_errors(&case, &fit)[index];
+            let joint = solved_joint(&fit, motor).unwrap();
             println!(
                 "  joint {}: {error:.2} deg, rival {:?}",
                 motor + 1,
-                fit.rivals[motor]
+                fit.rivals[joint]
             );
             assert!(
-                error < 3.0 || fit.doubt(motor).is_some(),
+                error < 3.0 || fit.doubt(joint).is_some(),
                 "arm {seed}: joint {} is wrong but reported as certain",
                 motor + 1
             );
             assert_eq!(
-                fit.structure.parent[motor],
+                fit.structure.carriers_of_motors()[motor],
                 motor.checked_sub(1),
                 "arm {seed}"
             );
@@ -243,12 +136,14 @@ fn gear_ratios_are_learned() {
             .collect();
         let case = watch_design(design, seed, 1, 0.3);
         let fit = fit(&case.seen, &find_structure(&case.seen, 0.3), 0.3).unwrap();
-        for motor in (0..5).filter(|&motor| fit.doubt(motor).is_none()) {
-            let error = fit.ratios[motor] / truth[motor] - 1.0;
+        for (motor, truth) in truth.iter().enumerate() {
+            let joint = solved_joint(&fit, motor).filter(|&joint| fit.doubt(joint).is_none());
+            let Some(joint) = joint else { continue };
+            let error = fit.ratios[joint] / truth - 1.0;
             println!(
                 "arm {seed} joint {}: true ratio {:.3}, error {:.2}%",
                 motor + 1,
-                truth[motor],
+                truth,
                 100.0 * error
             );
             worst = worst.max(error.abs());
@@ -273,7 +168,7 @@ fn a_few_wrong_pictures_do_not_cost_a_joint() {
         }
     }
     let fit = fit(&case.seen, &find_structure(&case.seen, 0.3), 0.3).unwrap();
-    assert!(fit.solved.iter().all(|solved| *solved), "{:?}", fit.solved);
+    assert!((0..5).all(|motor| solved_joint(&fit, motor).is_some()));
     let errors = axis_errors(&case, &fit);
     assert!(errors.iter().all(|error| *error < 1.5), "{errors:.2?}");
 }
@@ -384,10 +279,12 @@ fn survey_of_unseen_arms() {
             .map(|i| mechanism::MotorAddress(i.to_string()))
             .collect();
         let learned = to_mechanism(&fit, &case.seen, &names).joints;
-        let solved: Vec<_> = (0..joints).filter(|&m| fit.solved[m]).collect();
+        let solved: Vec<_> = (0..joints)
+            .filter(|&m| solved_joint(&fit, m).is_some())
+            .collect();
         for (&motor, error) in solved.iter().zip(axis_errors(&case, &fit)) {
-            let axis = &learned[motor].axis;
-            let ordered = fit.structure.parent[motor] == motor.checked_sub(1);
+            let axis = &learned[solved_joint(&fit, motor).unwrap()].axis;
+            let ordered = fit.structure.carriers_of_motors()[motor] == motor.checked_sub(1);
             match axis.deviation.filter(|_| axis.is_known()) {
                 Some(deviation) => {
                     let expected = deviation.to_degrees();

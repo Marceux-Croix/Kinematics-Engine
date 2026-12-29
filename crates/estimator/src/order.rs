@@ -13,11 +13,17 @@ const CLEARLY_BETTER: f64 = 0.01;
 
 /// Tries changes of the order, one at a time, while they clearly help. A change may not
 /// contradict more of what the moves of single motors showed than the order before. Joint
-/// axes and points stay as they are. Returns the total error.
-pub(crate) fn improve_order(fit: &mut Fit, seen: &Observations, noise: f64) -> f64 {
+/// axes and points stay as they are. `single` has poses in which each motor moves alone.
+/// Returns the total error.
+pub(crate) fn improve_order(
+    fit: &mut Fit,
+    seen: &Observations,
+    single: &Observations,
+    noise: f64,
+) -> f64 {
     let limit = 4.0 * noise;
     let mut cost = assign_links(fit, seen, limit);
-    let evidence = Evidence::new(seen, noise);
+    let evidence = Evidence::new(single, noise);
     loop {
         let against = evidence.against(&fit.structure.parent);
         let best = changes(&fit.structure.parent)
@@ -76,6 +82,9 @@ fn changes(parent: &[Option<usize>]) -> Vec<Vec<Option<usize>>> {
     let tree = Structure {
         parent: parent.to_vec(),
         link_of_track: vec![],
+        kinds: vec![],
+        drives: vec![],
+        notes: vec![],
     };
     let motors = parent.len();
     let mut found = vec![];

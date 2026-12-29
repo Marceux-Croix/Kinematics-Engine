@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{axis_errors, tip_error, truth_from_below};
+use common::{axis_errors, is_known, tip_error, truth_from_below};
 use device::Camera;
 use estimator::{find_structure, fit};
 use learner::{InformedExplorer, Plan, Tools, watch_arm};
@@ -92,9 +92,10 @@ fn learn_with(design: ArmDesign, cameras: usize, poor: Option<u64>, plan: &Plan)
     let all_errors = axis_errors(&world, &models[0], &start, &fit);
     let mut errors: Vec<f64> = vec![];
     for (motor, error) in all_errors.into_iter().enumerate() {
-        let known = fit.doubt(motor).is_none();
-        let parent = fit.structure.parent[motor];
-        let apart = fit.disagreement[motor].to_degrees();
+        let known = is_known(&fit, motor);
+        let joint = fit.structure.joint_of(motor);
+        let parent = joint.and_then(|joint| fit.structure.parent[joint]);
+        let apart = joint.map_or(0.0, |joint| fit.disagreement[joint].to_degrees());
         println!(
             "  joint {}: known {known}, {error:.2} deg, parts {apart:.2} deg apart, parent {parent:?}",
             motor + 1

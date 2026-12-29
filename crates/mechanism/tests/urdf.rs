@@ -77,3 +77,32 @@ fn an_arm_without_a_size_is_refused() {
     arm.millimeters_per_unit = None;
     assert_eq!(to_urdf(&arm), Err(UrdfError::NoScale));
 }
+
+/// One motor turn of one radian slides the joint by half a unit, which is 0.1 meters.
+#[test]
+fn a_sliding_joint_has_its_range_speed_and_force_in_meters() {
+    let mut arm = arm();
+    arm.joints[1].kind = Learned::estimated(JointKind::Sliding, 0.0);
+    let motor = MotorAddress("7".into());
+    arm.actuators.push(Actuator {
+        address: motor.clone(),
+        reports_position: true,
+        reports_load: false,
+        torque_limit: Some(2.0),
+        speed_limit: Some(3.0),
+    });
+    arm.actuation.terms.push(ActuationTerm {
+        motor,
+        joint: JointId(1),
+        ratio: -0.5,
+    });
+    let text = to_urdf(&arm).unwrap();
+    let joint = text.split("<joint ").nth(2).unwrap();
+    assert!(joint.contains("type=\"prismatic\""));
+    let value = |name| numbers(joint, name)[0][0];
+    let close = |name, wanted: f64| assert!((value(name) - wanted).abs() < 1e-6, "{name}");
+    close("lower", -0.2);
+    close("upper", 0.3);
+    close("velocity", 0.3);
+    close("effort", 20.0);
+}

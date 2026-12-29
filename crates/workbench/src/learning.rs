@@ -307,10 +307,13 @@ impl Limits {
         let count = self.motors.len();
         for index in 0..count {
             progress(index as f64 / count as f64);
-            if !self.model.joints[index].axis.is_known() {
+            let motor = MotorAddress(self.motors[index].id.0.clone());
+            // The ends of a joint that shares its motor are not looked for yet.
+            let joint = self.model.actuation.own_joint(&motor);
+            let Some(joint) = joint.filter(|j| self.model.joints[j.0].axis.is_known()) else {
                 continue;
-            }
-            let Some(ends) = self.probe(index)? else {
+            };
+            let Some(ends) = self.probe(index, joint)? else {
                 continue;
             };
             for end in ends {
@@ -321,10 +324,10 @@ impl Limits {
             let mut range = ends.map(|end| {
                 let mut pose = self.start.clone();
                 pose[index] = end.position();
-                joints(&self.model, &pose)[index]
+                joints(&self.model, &pose)[joint.0]
             });
             range.sort_by(f64::total_cmp);
-            self.model.joints[index].range = match why_open(&ends) {
+            self.model.joints[joint.0].range = match why_open(&ends) {
                 None => Learned::estimated(range, END_ERROR),
                 Some(reason) => Learned::unknown(range, reason),
             };
@@ -335,9 +338,9 @@ impl Limits {
 
     /// The two ends of one motor. After a safety stop, the search waits for the
     /// person and starts again. `None` when it stops again and again.
-    fn probe(&mut self, index: usize) -> anyhow::Result<Option<[End; 2]>> {
+    fn probe(&mut self, index: usize, joint: JointId) -> anyhow::Result<Option<[End; 2]>> {
         let model = self.model.clone();
-        let range = model.joints[index].range.value;
+        let range = model.joints[joint.0].range.value;
         let around = Surroundings {
             blocks: self.blocks.clone(),
             table: None,
@@ -345,7 +348,7 @@ impl Limits {
         let checker = ContactChecker::new(&model, &around, clearance(&model));
         let is_free = |motors: &[f64]| checker.is_free(&joints(&model, motors));
         let visited = range.map(|end| {
-            let goal = model.actuation.motor_goal(JointId(index), end);
+            let goal = model.actuation.motor_goal(joint, end);
             goal.map_or(self.start[index], |(_, position)| position)
         });
         for _ in 0..TRIES {
