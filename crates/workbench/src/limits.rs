@@ -46,7 +46,7 @@ fn why_open(ends: &[End; 2]) -> Option<&'static str> {
     } else if is(Open::NoLoad) {
         Some("the motor cannot feel an end, so it keeps to the places that it has visited")
     } else if is(Open::TurnsFar) {
-        Some("no end within half a turn, so it keeps to that")
+        Some("no end within half a turn of its motor, so it keeps to that")
     } else {
         None
     }
