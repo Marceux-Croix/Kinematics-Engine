@@ -21,10 +21,15 @@ use nalgebra::{Point2, Point3, Vector2, Vector3};
 pub(crate) const FEWEST: usize = 6;
 const IN_SAMPLE: usize = 3;
 const SAMPLES: usize = 96;
+/// Most samples of points near each other, and how many neighbors they come from.
+const MOST_LOCAL: usize = 160;
+const NEIGHBORS: usize = 12;
 /// Samples are solved in this many poses, and judged in all.
 const FEW_POSES: usize = 9;
 /// A point belongs to a part when it usually misses by less than this many times the noise.
-const NEAR: f64 = 2.2;
+/// Tracks of real pictures drift, so each wider limit is for data that shows no parts with
+/// the one before.
+pub(crate) const NEAR: [f64; 3] = [2.2, 3.0, 4.0];
 const THREADS: usize = 8;
 
 /// Points that move as one part.
@@ -41,16 +46,19 @@ pub(crate) struct Scene<'a> {
     /// The reference pose and those of the motor alone.
     pub poses: Vec<usize>,
     pub noise: f64,
+    /// One of `NEAR`.
+    pub near: f64,
 }
 
 impl<'a> Scene<'a> {
-    pub fn new(single: &'a Observations, joint: usize, noise: f64) -> Self {
+    pub fn new(single: &'a Observations, joint: usize, noise: f64, near: f64) -> Self {
         let alone = single.poses_of_motor_alone(joint);
         Self {
             seen: single,
             joint,
             poses: std::iter::once(0).chain(alone).collect(),
             noise,
+            near,
         }
     }
 
@@ -101,7 +109,7 @@ impl<'a> Scene<'a> {
             };
             let start = on_plane(fit, self.joint, pixel);
             if let Some((place, error)) = part.place_point(&motion, start)
-                && error < NEAR * self.noise
+                && error < self.near * self.noise
             {
                 group.tracks.push(track);
                 group.motion.points.push(place);
@@ -192,7 +200,7 @@ pub(crate) fn turning_part(blank: &Fit, scene: &Scene, tracks: &[usize]) -> Opti
         let motion = motion_of_joint(&fit, joint, scene.amounts(fit.ratios[joint]));
         (scene.followers(&fit, motion, tracks), fit)
     };
-    let samples = samples(tracks);
+    let samples = samples(scene.seen, tracks);
     let found = in_threads(&samples, |sample| {
         let (group, fit) = collect(sample, &short);
         (group.tracks.len(), (group, fit))
@@ -237,7 +245,7 @@ pub(crate) fn moving_parts(crank: &Fit, scene: &Scene, tracks: &[usize]) -> Vec<
     let mut left = tracks.to_vec();
     let mut parts = vec![];
     while left.len() >= FEWEST {
-        let samples = samples(&left);
+        let samples = samples(scene.seen, &left);
         let found = in_threads(&samples, |sample| {
             let looks = scene.looks(sample, &few);
             let rough = scene.part(crank, &short, &looks).solve(starts(sample));
@@ -311,20 +319,35 @@ fn in_threads<T: Send>(
     all.max_by_key(|result| result.0).map(|(_, result)| result)
 }
 
-/// Samples of the tracks, the same in each run.
-fn samples(tracks: &[usize]) -> Vec<Vec<usize>> {
+/// Samples of the tracks, the same in each run. Some come from the whole picture, and they
+/// show a large part well. The others hold points near each other, because a part with few
+/// points hardly ever fills a sample of the first kind.
+fn samples(seen: &Observations, tracks: &[usize]) -> Vec<Vec<usize>> {
     let mut random = Random(tracks.len() as u64);
-    let sample = |index: usize| {
-        let mut sample = vec![tracks[index % tracks.len()]];
-        while sample.len() < IN_SAMPLE.min(tracks.len()) {
-            let next = tracks[random.below(tracks.len())];
+    let mut sample = |first: usize, among: &[usize]| {
+        let mut sample = vec![first];
+        while sample.len() < IN_SAMPLE.min(among.len()) {
+            let next = among[random.below(among.len())];
             if !sample.contains(&next) {
                 sample.push(next);
             }
         }
         sample
     };
-    (0..SAMPLES).map(sample).collect()
+    let mut all: Vec<Vec<usize>> = (0..SAMPLES)
+        .map(|index| sample(tracks[index % tracks.len()], tracks))
+        .collect();
+    let place = |track: usize| seen.tracks[track].pixels[0].map(Point2::from);
+    for index in 0..tracks.len().min(MOST_LOCAL) {
+        let first = tracks[index * tracks.len() / tracks.len().min(MOST_LOCAL)];
+        let Some(here) = place(first) else { continue };
+        let away = |track: usize| place(track).map_or(f64::INFINITY, |at| (at - here).norm());
+        let mut near = tracks.to_vec();
+        near.sort_by(|a, b| away(*a).total_cmp(&away(*b)));
+        near.truncate(NEIGHBORS);
+        all.push(sample(first, &near));
+    }
+    all
 }
 
 /// Numbers that look random and are the same in each run, so that a solution repeats.

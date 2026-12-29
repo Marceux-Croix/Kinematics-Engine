@@ -6,13 +6,12 @@
 
 use crate::{
     Fit, Observations,
+    dolly::dolly,
     front::bring_to_front,
-    init::mean_depth,
     mirror::mirrored,
     parallel::side_by_side,
     solver::{Options, solve, total_cost},
 };
-use nalgebra::{Point3, Vector3};
 
 /// Focal length of a usual webcam, as a multiple of the picture width.
 const USUAL: f64 = 0.95;
@@ -51,25 +50,6 @@ pub(crate) fn try_usual_lens(
 
 /// Moves the arm along the line of sight to where a usual lens shows it in the same size.
 fn with_usual_lens(fit: &Fit) -> Fit {
-    let mut near = Fit {
-        covariance: None,
-        ..fit.clone()
-    };
-    let depth = mean_depth(fit);
-    let lens = &mut near.lenses[0];
-    let usual = USUAL * 2.0 * lens.center[0];
-    let step = depth * (usual / lens.focal - 1.0);
-    lens.focal = usual;
-    // Each point keeps its line of sight at the middle depth, and its own relief.
-    let place = |point: Point3<f64>| point + Vector3::z() * step;
-    for point in near.points.iter_mut().flatten() {
-        *point = place(*point);
-    }
-    for screw in &mut near.screws {
-        screw.through = place(screw.through);
-    }
-    for pin in &mut near.pins {
-        pin.axis.through = place(pin.axis.through);
-    }
-    near
+    let lens = &fit.lenses[0];
+    dolly(fit, USUAL * 2.0 * lens.center[0] / lens.focal)
 }

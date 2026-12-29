@@ -8,6 +8,7 @@ mod look_again;
 mod pairs;
 mod probe;
 mod routine;
+mod wider;
 
 pub use explore::{Explorer, InformedExplorer};
 pub use look::LearnError;

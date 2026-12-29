@@ -48,11 +48,7 @@ impl Eyes<'_> {
     /// again and then goes on.
     pub fn move_to(&mut self, goals: &[f64]) -> Result<(), LearnError> {
         for _ in 0..HELD_TRIES {
-            for (motor, goal) in self.motors.iter().zip(goals) {
-                self.bus.set_goal(motor, *goal)?;
-            }
-            let rest = self.wait_until_still()?;
-            if rest.iter().zip(goals).all(|(a, b)| (a - b).abs() < ARRIVED) {
+            if self.try_move_to(goals)? {
                 return Ok(());
             }
             (self.wait)(HELD_PAUSE);
@@ -79,6 +75,16 @@ impl Eyes<'_> {
             before = now;
         }
         Err(LearnError::NotStill(self.motors[restless].clone()))
+    }
+
+    /// Moves every motor once and tells whether all of them arrived. A motor that something
+    /// holds is not pushed again.
+    pub fn try_move_to(&mut self, goals: &[f64]) -> Result<bool, LearnError> {
+        for (motor, goal) in self.motors.iter().zip(goals) {
+            self.bus.set_goal(motor, *goal)?;
+        }
+        let rest = self.wait_until_still()?;
+        Ok(rest.iter().zip(goals).all(|(a, b)| (a - b).abs() < ARRIVED))
     }
 
     /// Arrives at a pose from below in every joint, so that loose gears always

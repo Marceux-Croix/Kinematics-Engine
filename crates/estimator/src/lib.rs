@@ -8,6 +8,7 @@ mod axis_start;
 mod bodies;
 mod cameras;
 mod coupled;
+mod dolly;
 mod drives;
 mod evidence;
 mod far_view;

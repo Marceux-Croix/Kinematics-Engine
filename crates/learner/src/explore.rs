@@ -1,19 +1,29 @@
 //! Chooses the mixed poses that the arm visits after each motor moved alone.
 
-use crate::{doubts::doubted_pairs, pairs::paired_poses};
-use estimator::{Fit, Observations, best_next, examine, find_structure, fit, refine};
+use crate::{doubts::doubted_pairs, pairs::paired_poses, wider::wide_turns};
+use estimator::{Fit, Observations, best_next, examine, find_structure, fit, most_telling, refine};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use std::collections::VecDeque;
 
 /// Turns of the joints when those in doubt are moved again, as shares of the reach.
 const SMALLER: f64 = 0.7;
 const ELSEWHERE: f64 = 0.5;
+/// Most times that wider moves are planned.
+const WIDE_ROUNDS: usize = 2;
+/// Two answers are told apart by a pose where they differ by this many times the noise.
+const TELLING: f64 = 2.0;
 
 /// Chooses where the arm goes next.
 pub trait Explorer {
     /// Motor positions for the next pose, or `None` when more poses would not help.
     /// Each motor stays within `reach` of its start.
     fn next(&mut self, seen: &Observations, reach: f64) -> Option<Vec<f64>>;
+
+    /// A pose farther out than the usual reach, where the present answer needs one. No motor
+    /// goes farther than `widest` from its start. This is asked before each `next`.
+    fn farther(&mut self, _seen: &Observations, _widest: f64) -> Option<Vec<f64>> {
+        None
+    }
 }
 
 /// First turns each joint together with the one that it carries. Then tries random poses
@@ -39,6 +49,8 @@ pub struct InformedExplorer {
     /// Most times that the joints in doubt are moved again.
     pub rounds: usize,
     again: VecDeque<Vec<f64>>,
+    wide: VecDeque<Vec<f64>>,
+    wide_rounds: usize,
     answer: Option<Fit>,
 }
 
@@ -56,6 +68,8 @@ impl InformedExplorer {
             chosen: 0,
             rounds: 2,
             again: VecDeque::new(),
+            wide: VecDeque::new(),
+            wide_rounds: 0,
             answer: None,
         }
     }
@@ -68,16 +82,21 @@ impl InformedExplorer {
             .collect()
     }
 
+    /// The present answer with its doubts. Without one, the search starts afresh.
+    fn examined(&mut self, seen: &Observations) -> Option<Fit> {
+        match self.answer.take() {
+            Some(answer) => Some(examine(&answer, seen, self.noise)),
+            None => fit(seen, &find_structure(seen, self.noise), self.noise).ok(),
+        }
+    }
+
     /// The next pose that moves a joint in doubt, or `None` when all joints are known or
     /// more looks did not help.
     fn look_at_doubts(&mut self, seen: &Observations, reach: f64) -> Option<Vec<f64>> {
         if self.again.is_empty() && self.rounds > 0 {
             self.rounds -= 1;
-            let answer = match self.answer.take() {
-                Some(answer) => examine(&answer, seen, self.noise),
-                // The last round did not end the doubts, so the search starts afresh.
-                None => fit(seen, &find_structure(seen, self.noise), self.noise).ok()?,
-            };
+            // When the last round did not end the doubts, this starts afresh.
+            let answer = self.examined(seen)?;
             for (one, other) in doubted_pairs(&answer) {
                 for [first, second] in [[1.0, 1.0], [1.0, -1.0], [-1.0, 1.0], [-1.0, -1.0]] {
                     // The other joints stand elsewhere, so each part is seen from a new side.
@@ -93,6 +112,38 @@ impl InformedExplorer {
 }
 
 impl Explorer for InformedExplorer {
+    fn farther(&mut self, seen: &Observations, widest: f64) -> Option<Vec<f64>> {
+        let is_early = self.pairs.as_ref().is_none_or(|pairs| !pairs.is_empty());
+        if is_early || self.chosen < self.most {
+            return None;
+        }
+        if self.wide.is_empty() && self.wide_rounds < WIDE_ROUNDS {
+            self.wide_rounds += 1;
+            // The structure in a doubted answer may be from the first few poses.
+            let answer = self
+                .examined(seen)
+                .filter(|answer| {
+                    (0..answer.solved.len()).all(|joint| answer.doubt(joint).is_none())
+                })
+                .or_else(|| self.examined(seen));
+            // The second time, the other motors stand elsewhere.
+            let elsewhere = ELSEWHERE * widest * (self.wide_rounds - 1) as f64;
+            let rest = match elsewhere > 0.0 {
+                true => self.random_pose(&seen.motors[0], elsewhere),
+                false => seen.motors[0].clone(),
+            };
+            let turns = wide_turns(answer.as_ref(), seen, self.noise, &rest, widest);
+            match turns {
+                Some(turns) => self.wide = turns.into(),
+                None => {
+                    self.answer = answer;
+                    self.wide_rounds = WIDE_ROUNDS;
+                }
+            }
+        }
+        self.wide.pop_front()
+    }
+
     fn next(&mut self, seen: &Observations, reach: f64) -> Option<Vec<f64>> {
         let plan = || paired_poses(seen, self.noise, reach).into();
         if let Some(pose) = self.pairs.get_or_insert_with(plan).pop_front() {
@@ -114,6 +165,11 @@ impl Explorer for InformedExplorer {
         let mut poses: Vec<Vec<f64>> = (0..self.candidates)
             .map(|_| self.random_pose(&start, reach))
             .collect();
+        let telling = most_telling(&answer, seen, self.noise, &poses);
+        if let Some(telling) = telling.filter(|telling| telling.apart > TELLING) {
+            // Both answers must be solved again, so the next search starts afresh.
+            return Some(poses.swap_remove(telling.index));
+        }
         let best = best_next(&answer, seen, self.noise, &poses);
         self.answer = Some(answer);
         if let Some(best) = best {

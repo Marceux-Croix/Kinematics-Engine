@@ -17,6 +17,9 @@ use vision::{Drift, Gray, Steady, Tracker, Usual};
 pub struct Plan {
     /// Farthest move of a motor from its start, in radians.
     pub reach: f64,
+    /// Farthest move of a motor from its start, in radians, for an answer that needs more
+    /// than `reach`. The way there goes step by step, and ends where something holds a motor.
+    pub widest: f64,
     /// Largest move between two looks. The tracker must bridge it.
     pub step: f64,
     /// Each pose is reached from this far below, in radians. It must be more than
@@ -30,6 +33,7 @@ impl Default for Plan {
     fn default() -> Self {
         Self {
             reach: 0.45,
+            widest: 1.2,
             step: 0.09,
             take_up: 0.05,
             pictures: 4,
@@ -114,10 +118,14 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
                 target[motor] += turn;
                 target
             }
-            None => match tools.explorer.next(&watcher.seen, plan.reach) {
-                Some(target) => target,
-                None => break,
-            },
+            None => {
+                let explorer = &mut *tools.explorer;
+                let target = explorer
+                    .farther(&watcher.seen, plan.widest)
+                    .or_else(|| explorer.next(&watcher.seen, plan.reach));
+                let Some(target) = target else { break };
+                target
+            }
         };
         if watcher.visit(&target)? {
             // The new view has not seen any motor move alone yet.
@@ -229,15 +237,22 @@ impl Watcher<'_> {
     fn visit(&mut self, target: &[f64]) -> Result<bool, LearnError> {
         let before = self.seen.motors.len();
         let farthest = target.iter().zip(&self.start).map(|(a, b)| (a - b).abs());
-        let steps = (farthest.fold(0.0, f64::max) / self.plan.step)
-            .ceil()
-            .max(1.0) as usize;
+        let farthest = farthest.fold(0.0, f64::max);
+        let steps = (farthest / self.plan.step).ceil().max(1.0) as usize;
         let mut moves: Vec<Vec<Gray>> = vec![vec![]; self.lanes.len()];
         for step in 1..=steps {
             let part = step as f64 / steps as f64;
             let pairs = self.start.iter().zip(target);
             let goal: Vec<f64> = pairs.map(|(a, b)| a + (b - a) * part).collect();
-            self.eyes.move_from_below(&goal, self.plan.take_up)?;
+            if part * farthest > self.plan.reach + self.plan.step {
+                // Nothing is known of the space out here.
+                let below: Vec<f64> = goal.iter().map(|at| at - self.plan.take_up).collect();
+                if !(self.eyes.try_move_to(&below)? && self.eyes.try_move_to(&goal)?) {
+                    break;
+                }
+            } else {
+                self.eyes.move_from_below(&goal, self.plan.take_up)?;
+            }
             self.seen.motors.push(self.eyes.positions()?);
             for (pictures, picture) in moves.iter_mut().zip(self.eyes.look()?) {
                 pictures.push(picture);

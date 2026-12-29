@@ -128,7 +128,8 @@ impl Fit {
             || self.is_strained
             || self.has_unknown_part
             || self.has_unclear_lens()
-            || self.unclear_kind.contains(&true);
+            || self.unclear_kind.contains(&true)
+            || self.pixel_error > UNEXPLAINED * self.noise;
         in_doubt && (is_open || joints.clone().any(is_shared))
     }
 
