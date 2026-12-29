@@ -128,6 +128,46 @@ describe.each(situations)("when %s", (_, hello, state) => {
   });
 });
 
+const drawerOf = (title: string) =>
+  [...document.querySelectorAll<HTMLDetailsElement>("#panel details")].find(
+    (each) => each.querySelector("summary")?.textContent === title,
+  )!;
+
+test("U2: Drive folds its buttons and sliders until they are asked for", () => {
+  tell(learned);
+  tell(moving);
+  const show = (name: string) => press(tabs().find((tab) => tab.textContent === name)!);
+  const controls = () =>
+    [...document.querySelectorAll("#panel button, #panel input, #panel select")].filter(isShown);
+  show("Drive");
+  const fold = drawerOf("Buttons and sliders");
+  expect(fold.open).toBe(false);
+  expect(fold.querySelectorAll("input[type=range]").length).toBe(model.joints.length);
+  expect(controls()).toEqual([]);
+  // Every browser reaches a summary with the Tab key and opens it with Enter. The DOM
+  // of this test does not say so, so the test checks that it is one, not taken out of
+  // that order.
+  const line = fold.firstElementChild as HTMLElement;
+  expect(line.tagName).toBe("SUMMARY");
+  expect(line.getAttribute("tabindex")).toBeNull();
+  press(line);
+  expect(fold.open).toBe(true);
+  expect(controls().length).toBeGreaterThan(0);
+  show("Model");
+  show("Drive");
+  expect(drawerOf("Buttons and sliders").open).toBe(true);
+  press(line);
+});
+
+test("U2: on Sequence only the main action stands out", () => {
+  tell(learned);
+  tell(moving);
+  press(tabs().at(-1)!);
+  expect(primaries().map((button) => button.textContent)).toEqual(["Add this position"]);
+  const run = [...document.querySelectorAll("#panel button")].find((b) => b.textContent === "Run")!;
+  expect(run.className).toBe("btn");
+});
+
 /** The one place where the space bar is not Stop: while the user writes a name. */
 test("U3: in a text field the space bar writes a space", () => {
   tell(learned);

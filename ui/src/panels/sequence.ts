@@ -15,7 +15,7 @@ export class SequencePanel implements Panel {
   readonly element = make("div");
   private readonly title = make("input", { type: "text", maxLength: 60, ariaLabel: "Name of the sequence", className: "title-field" });
   private readonly list = make("ol", { className: "steps" });
-  private readonly run = button("Run", () => this.setAsking(true), "btn strong");
+  private readonly run = button("Run", () => this.setAsking(true));
   private readonly guide = button("Show a motion by hand", () => this.send({ type: "guide" }));
   private readonly saved = make("div", { className: "row" });
   private readonly empty = make("p", { className: "dim" }, "There are no steps yet.");
