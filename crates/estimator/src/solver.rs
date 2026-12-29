@@ -5,7 +5,8 @@
 use crate::{
     Fit, Observations, Screw,
     model::{CAMERA_SIZE, LENS_SIZE, SCREW_SIZE},
-    residuals::{Motions, Row, error, row},
+    residuals::{Motions, error, row},
+    sums::{PointBlock, Sums},
 };
 use nalgebra::{DMatrix, DVector, Matrix3, Vector2, Vector3};
 
@@ -85,7 +86,7 @@ pub(crate) fn focal_excess(fit: &Fit, camera: usize) -> f64 {
     (share / share.clamp(FOCAL_RANGE[0], FOCAL_RANGE[1])).ln()
 }
 
-const PENALTY_BEHIND: f64 = 1e4;
+pub(crate) const PENALTY_BEHIND: f64 = 1e4;
 /// How strongly loops must close: a pin that is apart by a thousandth of its distance from
 /// the camera costs as much as an error of three pixels.
 const CLOSE_PULL: f64 = 9e6;
@@ -96,14 +97,6 @@ struct Normal {
     shared: DMatrix<f64>,
     gradient: DVector<f64>,
     points: Vec<PointBlock>,
-}
-
-#[derive(Clone)]
-struct PointBlock {
-    square: Matrix3<f64>,
-    gradient: Vector3<f64>,
-    /// Shared column with its coupling to the point.
-    coupling: Vec<(usize, Vector3<f64>)>,
 }
 
 pub(crate) fn solve(mut fit: Fit, seen: &Observations, options: &Options) -> Fit {
@@ -226,7 +219,7 @@ fn tie(normal: &mut Normal, fit: &Fit) {
     }
 }
 
-fn huber(error: f64, limit: f64) -> f64 {
+pub(crate) fn huber(error: f64, limit: f64) -> f64 {
     if error <= limit {
         error * error
     } else {
@@ -267,20 +260,25 @@ fn median_error(fit: &Fit, seen: &Observations) -> f64 {
 fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
     let size = fit.shared_size();
     let motions = Motions::with_slopes(fit, seen);
-    let empty = PointBlock {
-        square: Matrix3::zeros(),
-        gradient: Vector3::zeros(),
-        coupling: vec![],
-    };
     let mut normal = Normal {
         shared: DMatrix::zeros(size, size),
         gradient: DVector::zeros(size),
-        points: vec![empty; seen.tracks.len()],
+        points: vec![PointBlock::empty(); seen.tracks.len()],
     };
-    for (track, pose) in sightings(fit, seen) {
-        if let Some(row) = row(fit, seen, &motions, track, pose) {
-            normal.add(&row, options.weight(row.error.norm()));
+    let mut sums = Sums::new();
+    for track in (0..seen.tracks.len()).filter(|&track| fit.uses(track)) {
+        for pose in 0..seen.motors.len() {
+            let Some(row) = row(fit, seen, &motions, track, pose) else {
+                continue;
+            };
+            if !sums.fits(&row) {
+                normal.take(&sums, track);
+                sums.begin(&row);
+            }
+            sums.add(&row, options.weight(row.error.norm()));
         }
+        normal.take(&sums, track);
+        sums = Sums::new();
     }
     for closed in motions
         .loops
@@ -346,21 +344,12 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
 }
 
 impl Normal {
-    fn add(&mut self, row: &Row, weight: f64) {
-        let block = &mut self.points[row.track];
-        block.square += row.point.transpose() * row.point * weight;
-        block.gradient += row.point.transpose() * row.error * weight;
-        for &(a, effect) in &row.shared {
-            self.gradient[a] += weight * effect.dot(&row.error);
-            let pull = row.point.transpose() * effect * weight;
-            match block.coupling.iter_mut().find(|(column, _)| *column == a) {
-                Some((_, total)) => *total += pull,
-                None => block.coupling.push((a, pull)),
-            }
-            for &(b, other) in &row.shared {
-                self.shared[(a, b)] += weight * effect.dot(&other);
-            }
-        }
+    fn take(&mut self, sums: &Sums, track: usize) {
+        sums.spread(
+            &mut self.shared,
+            &mut self.gradient,
+            &mut self.points[track],
+        );
     }
 }
 

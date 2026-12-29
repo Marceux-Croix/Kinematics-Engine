@@ -40,8 +40,10 @@ mod second_part;
 mod separate;
 mod settle_linkage;
 mod solver;
+mod split_view;
 mod straight;
 mod structure;
+mod sums;
 mod telling_pose;
 mod upright;
 

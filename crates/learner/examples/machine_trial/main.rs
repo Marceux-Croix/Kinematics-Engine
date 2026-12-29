@@ -7,18 +7,27 @@
 //! The line holds: the words, links right, links not known, links wrong, loops learned, real
 //! loops, pixel error, poses, by what share the machine is learned too near, the first doubt, and for each learned link the real
 //! link, whether it is known, the largest error of its direction in degrees and of its place
-//! as a share of the size of the machine. The seconds come last.
+//! as a share of the size of the machine. The seconds that the program thought, the seconds that
+//! the machine moved, and the seconds of the whole trial come last.
+//!
+//! With `EXACT` the points come from the design with this much noise in pixels, and no picture
+//! is made. `SHOW` prints the learned joints and how far the learning is. `TIPS` prints how far
+//! the learned machine misses the ends of its branches, in millimeters, with one length given.
 
 #[path = "../../tests/common/mod.rs"]
 #[allow(dead_code)]
 mod common;
+mod exact;
 mod judge;
+mod timed;
+mod tips;
 
 use common::truth_from_below;
 use device::Camera;
-use estimator::{Observations, find_structure, fit, to_mechanism};
+use estimator::{Fit, Observations, find_structure, fit, to_mechanism};
+use exact::watch_exact;
 use judge::Exam;
-use learner::{InformedExplorer, Plan, Tools, watch_arm};
+use learner::{Explorer, InformedExplorer, Plan, Tools, watch_arm};
 use mechanism::MotorAddress;
 use neural::{Model, NeuralTracker, TrackerFiles};
 use sim::*;
@@ -26,8 +35,10 @@ use std::{
     env, fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
-    time::Instant,
+    time::{Duration, Instant},
 };
+use timed::Timed;
+use tips::tip_errors;
 use vision::{ClassicTracker, Tracker};
 
 /// Usual error of the point tracker, in pixels.
@@ -71,7 +82,8 @@ fn learn(
         views.push(webcam_around(&world, beside, view, SIZE));
     }
     let mut cameras: Vec<Box<dyn Camera>> = views
-        .into_iter()
+        .iter()
+        .cloned()
         .enumerate()
         .map(|(index, view)| {
             let faults = WebcamFaults::poor(seed + 100 * index as u64);
@@ -82,15 +94,40 @@ fn learn(
     let plan = Plan::default();
     let start = truth_from_below(&world, plan.take_up);
     let earlier = kept.as_ref().and_then(|file| fs::read_to_string(file).ok());
-    let seen: Observations = match earlier {
-        Some(text) => serde_json::from_str(&text).expect("a file that this program wrote"),
-        None => watch(&world, &mut cameras, &plan, seed)?,
+    let mut explorer = Timed {
+        explorer: InformedExplorer::new(NOISE, seed),
+        notes: kept.as_ref().map(|file| file.with_extension("part")),
+        spent: Duration::ZERO,
     };
+    let exact = env::var("EXACT").ok();
+    let exact = exact.map(|noise| noise.parse::<f64>().expect("a noise in pixels"));
+    let moved_since = world.clock().now();
+    let seen: Observations = match (earlier, exact) {
+        (Some(text), _) => serde_json::from_str(&text).expect("a file that this program wrote"),
+        (None, Some(noise)) => {
+            watch_exact(&world, &views, SIZE, &plan, (noise, seed), &mut explorer)
+        }
+        (None, None) => watch(&world, &mut cameras, &plan, &mut explorer)?,
+    };
+    let moved = world.clock().now() - moved_since;
     if let Some(file) = kept {
         let text = serde_json::to_string(&seen).expect("plain numbers");
         fs::write(file, text).expect("the folder of `SEEN` can be written");
     }
-    let fit = fit(&seen, &find_structure(&seen, NOISE), NOISE).map_err(|e| e.to_string())?;
+    let thinks = Instant::now();
+    let structure = find_structure(&seen, NOISE);
+    if env::var("SHOW").is_ok() {
+        for (joint, carrier) in structure.parent.iter().enumerate() {
+            let own = structure.link_of_track.iter();
+            let own = own.filter(|link| **link == Some(joint)).count();
+            eprintln!("first look: joint {joint} on {carrier:?}, {own} points");
+        }
+    }
+    let fit = fit(&seen, &structure, NOISE).map_err(|e| e.to_string())?;
+    let thought = (explorer.spent + thinks.elapsed()).as_secs();
+    if env::var("SHOW").is_ok() {
+        show(&fit);
+    }
     let motors = seen.motors[0].len();
     let names: Vec<_> = (0..motors).map(|m| MotorAddress(m.to_string())).collect();
     let learned = to_mechanism(&fit, &seen, &names);
@@ -104,6 +141,20 @@ fn learn(
     let ranges: Vec<_> = (0..motors).map(range).collect();
     let exam = Exam::new(&world, start, &seen.motors[0], &ranges);
     let (verdicts, too_near) = exam.judge(&learned, &seen.motors[0], &model);
+    if env::var("TIPS").is_ok() {
+        let design = &world.design().mechanism;
+        let found = tip_errors(&exam, &learned, &seen.motors[0], &model, design, &verdicts);
+        match found {
+            Some(found) => eprintln!(
+                "tips: {} of {} poses, median {:.2} mm, worst {:.2} mm",
+                found.tips,
+                exam.poses.len(),
+                found.errors[found.errors.len() / 2],
+                found.errors[found.errors.len() - 1]
+            ),
+            None => eprintln!("tips: none is known"),
+        }
+    }
     let known: Vec<_> = verdicts.iter().filter(|verdict| verdict.is_known).collect();
     let wrong = known
         .iter()
@@ -118,7 +169,7 @@ fn learn(
         .collect();
     let doubt = (0..fit.solved.len()).find_map(|joint| fit.doubt(joint));
     Ok(format!(
-        "{},{},{wrong},{},{},{:.2},{},{too_near:.3},{},{}",
+        "{},{},{wrong},{},{},{:.2},{},{too_near:.3},{},{},{thought},{:.0}",
         known.len() - wrong,
         verdicts.len() - known.len(),
         learned.loops.len(),
@@ -126,15 +177,39 @@ fn learn(
         fit.pixel_error,
         seen.motors.len(),
         doubt.unwrap_or("").replace(',', ";"),
-        details.join(" | ")
+        details.join(" | "),
+        moved.as_secs_f64()
     ))
+}
+
+fn show(fit: &Fit) {
+    for joint in 0..fit.solved.len() {
+        let own = fit.structure.link_of_track.iter().zip(&fit.points);
+        let own = own.filter(|(link, point)| **link == Some(joint) && point.is_some());
+        eprintln!(
+            "joint {joint} on {:?} by {:.2?}, {:?}, {} points, apart {:.2} degrees, rival {:.2?}, {}",
+            fit.structure.parent[joint],
+            fit.structure.drives[joint],
+            fit.screws[joint].kind,
+            own.count(),
+            fit.disagreement[joint].to_degrees(),
+            fit.rivals[joint],
+            fit.doubt(joint).unwrap_or("known")
+        );
+    }
+    let focal = fit.lenses.iter().map(|lens| lens.focal);
+    eprintln!(
+        "focal lengths {:.0?}, notes {:?}",
+        focal.collect::<Vec<_>>(),
+        fit.structure.notes
+    );
 }
 
 fn watch(
     world: &SimWorld,
     cameras: &mut [Box<dyn Camera>],
     plan: &Plan,
-    seed: u64,
+    explorer: &mut dyn Explorer,
 ) -> Result<Observations, String> {
     let neural = env::var("NEURAL").ok().map(|folder| {
         let files = TrackerFiles::in_folder(Path::new(&folder)).expect("the tracker files");
@@ -147,14 +222,20 @@ fn watch(
             None => Box::<ClassicTracker>::default(),
         }
     };
+    let begun = Instant::now();
     let clock = world.clock().clone();
     let tools = Tools {
         bus: &mut SimMotorBus::new(world.clone()),
         cameras,
         wait: &mut |time| clock.wait(time),
         tracker: &tracker,
-        explorer: &mut InformedExplorer::new(NOISE, seed),
-        progress: &mut |_| {},
+        explorer,
+        progress: &mut |done| {
+            if env::var("SHOW").is_ok() {
+                let seconds = begun.elapsed().as_secs();
+                eprintln!("{:.0} percent after {seconds} s", 100.0 * done);
+            }
+        },
     };
     let watched = watch_arm(tools, plan).map_err(|error| error.to_string())?;
     Ok(watched.seen)

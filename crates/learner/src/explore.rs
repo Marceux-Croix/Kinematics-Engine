@@ -1,6 +1,10 @@
 //! Chooses the mixed poses that the arm visits after each motor moved alone.
 
-use crate::{doubts::doubted_pairs, pairs::paired_poses, wider::wide_turns};
+use crate::{
+    doubts::doubted_pairs,
+    pairs::paired_poses,
+    wider::{USUAL, wide_turns},
+};
 use estimator::{Fit, Observations, best_next, examine, find_structure, fit, most_telling, refine};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use std::collections::VecDeque;
@@ -129,7 +133,7 @@ impl Explorer for InformedExplorer {
             let needs_more = answer.as_ref().is_none_or(Fit::asks_for_wider_moves);
             if needs_more {
                 // The second time, the other motors stand elsewhere.
-                let elsewhere = ELSEWHERE * widest * self.wide_rounds as f64;
+                let elsewhere = ELSEWHERE * USUAL * widest * self.wide_rounds as f64;
                 let rest = match self.wide_rounds {
                     0 => seen.motors[0].clone(),
                     _ => self.random_pose(&seen.motors[0], elsewhere),

@@ -67,7 +67,15 @@ pub(crate) fn solve_all(
     }
     give_up_on_unseen_joints(&mut best);
     best = solve(best, seen, &fine_options(noise));
-    Ok(take_back_points(best, seen, single, noise))
+    let mut best = take_back_points(best, seen, single, noise);
+    // A dropped point went to the link that missed it the least, which says nothing. What its
+    // own movement showed is a better guess.
+    let links = structure.link_of_track.iter().zip(&best.points);
+    let links = links
+        .zip(&best.structure.link_of_track)
+        .map(|((shown, point), last)| if point.is_none() { *shown } else { *last });
+    best.structure.link_of_track = links.collect();
+    Ok(best)
 }
 
 /// Gives points that were dropped another chance. While the fit is still rough, a

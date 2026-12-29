@@ -17,6 +17,8 @@ type Pair = (Point3<f64>, Vector3<f64>);
 
 /// What was learned about one link.
 pub struct Verdict {
+    /// The learned link.
+    pub learned: usize,
     /// The real link that moves most like it.
     pub link: usize,
     pub is_known: bool,
@@ -28,10 +30,25 @@ pub struct Verdict {
 
 /// Test positions of the motors, within what was visited, and the real poses there.
 pub struct Exam {
-    start: Truth,
-    moves: Vec<Vec<f64>>,
-    poses: Vec<Truth>,
+    pub start: Truth,
+    pub moves: Vec<Vec<f64>>,
+    pub poses: Vec<Truth>,
     size: f64,
+}
+
+/// Where the learned machine puts its links when its motors have moved by `moves` from
+/// `reference`.
+pub fn learned_poses(learned: &Mechanism, reference: &[f64], moves: &[f64]) -> Vec<Isometry3<f64>> {
+    let position = |joint: usize| {
+        let own = |name: &mechanism::MotorAddress| {
+            let motor = learned.actuators.iter().position(|a| a.address == *name)?;
+            Some(reference[motor] + moves[motor])
+        };
+        let joint = mechanism::JointId(joint);
+        learned.actuation.joint_position(joint, own).unwrap_or(0.0)
+    };
+    let driven: Vec<f64> = (0..learned.joints.len()).map(position).collect();
+    link_poses(learned, &solve_passive(learned, &driven)).unwrap()
 }
 
 impl Exam {
@@ -89,18 +106,7 @@ impl Exam {
         camera: &CameraModel,
     ) -> (Vec<Verdict>, f64) {
         let eye = learned.cameras[0].pose.value;
-        let at = |moves: &[f64]| {
-            let position = |joint: usize| {
-                let own = |name: &mechanism::MotorAddress| {
-                    let motor = learned.actuators.iter().position(|a| a.address == *name)?;
-                    Some(reference[motor] + moves[motor])
-                };
-                let joint = mechanism::JointId(joint);
-                learned.actuation.joint_position(joint, own).unwrap_or(0.0)
-            };
-            let driven: Vec<f64> = (0..learned.joints.len()).map(position).collect();
-            link_poses(learned, &solve_passive(learned, &driven)).unwrap()
-        };
+        let at = |moves: &[f64]| learned_poses(learned, reference, moves);
         let first = at(&vec![0.0; reference.len()]);
         let tests: Vec<_> = self.moves.iter().map(|moves| at(moves)).collect();
         let motions = |link: usize| -> Vec<Isometry3<f64>> {
@@ -176,6 +182,7 @@ impl Exam {
                     worst[1] = worst[1].max(miss.norm());
                 }
                 Verdict {
+                    learned: link,
                     link: *real,
                     is_known: known(link),
                     turn: worst[0].to_degrees(),

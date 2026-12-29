@@ -7,7 +7,11 @@
 use crate::{
     Fit, Observations, Screw,
     front::bring_to_front,
-    solver::{Options, fair_cost, solve},
+    init::place_missing_points,
+    parallel::side_by_side,
+    reassign::reassign,
+    solver::{Options, fair_cost, solve, total_cost},
+    split_view::cameras_disagree,
 };
 use nalgebra::{Point3, Unit, Vector3};
 
@@ -27,42 +31,172 @@ pub(crate) fn settle_mirrors(
 ) -> Fit {
     let mut rivals = vec![None; fit.screws.len()];
     let mut open = vec![];
-    for motor in 0..fit.screws.len() {
-        if !fit.solved[motor] {
-            continue;
-        }
-        let Some(twin) = mirrored(&fit, motor) else {
-            continue;
-        };
-        // The swapped start is rough. Points far off must pull it into place first.
-        let mut twin = solve(twin, seen, rough);
-        bring_to_front(&mut twin, seen);
-        let twin = solve(solve(twin, seen, rough), seen, options);
-        let noise = (fit.pixel_error.min(twin.pixel_error) / 1.177).powi(2);
-        let lead = (fair_cost(&twin, seen, options) - fair_cost(&fit, seen, options)) / noise;
-        let better = if lead < 0.0 { &twin } else { &fit };
-        let other = if lead < 0.0 { &fit } else { &twin };
-        let is_open = lead.abs() < CLEAR_WIN;
-        let before = open.len();
-        for joint in beyond(&fit, motor) {
-            let turn = better.screws[joint]
-                .direction
-                .angle(&other.screws[joint].direction);
-            if turn > SAME_AXIS {
-                rivals[joint] = is_open.then_some(turn);
-                if is_open && open.len() == before {
-                    open.push(without_others(other));
+    let mut left: Vec<usize> = (0..fit.screws.len()).filter(|&m| fit.solved[m]).collect();
+    // Branches do not carry each other, but the parts of a linkage hang together.
+    let base = |fit: &Fit, joint: usize| match fit.pins.is_empty() && fit.parallel.is_empty() {
+        true => fit.structure.chain(joint)[0],
+        false => 0,
+    };
+    // All twins are solved at the same time. When one wins, those of the later joints on its
+    // branch start again from the new answer.
+    while !left.is_empty() {
+        let twins = side_by_side(&left, |&motor| twin_of(&fit, seen, motor, rough, options));
+        let mut changed: Vec<usize> = vec![];
+        let mut again = vec![];
+        for (&motor, twin) in left.iter().zip(twins) {
+            let own_base = base(&fit, motor);
+            if changed.contains(&own_base) {
+                again.push(motor);
+                continue;
+            }
+            let Some(Twin { fit: twin, lead }) = twin else {
+                continue;
+            };
+            let better = if lead < 0.0 { &twin } else { &fit };
+            let other = if lead < 0.0 { &fit } else { &twin };
+            let is_open = lead.abs() < CLEAR_WIN;
+            let before = open.len();
+            for joint in beyond(&fit, motor) {
+                let turn = better.screws[joint]
+                    .direction
+                    .angle(&other.screws[joint].direction);
+                if turn > SAME_AXIS {
+                    rivals[joint] = is_open.then_some(turn);
+                    if is_open && open.len() == before {
+                        open.push(without_others(other));
+                    }
                 }
             }
+            if lead < 0.0 {
+                fit = match changed.is_empty() {
+                    true => twin,
+                    false => with_branch(&fit, &twin, own_base),
+                };
+                changed.push(own_base);
+            }
         }
-        if lead < 0.0 {
-            fit = twin;
+        if changed.len() > 1 {
+            // The branches come from answers with slightly different cameras.
+            fit = solve(solve(fit, seen, rough), seen, options);
         }
+        left = again;
     }
     fit.rivals = rivals;
     // What an earlier call found is out of date.
     fit.others = open;
     fit
+}
+
+/// The answer with one branch taken from another answer for the same points.
+fn with_branch(fit: &Fit, other: &Fit, base: usize) -> Fit {
+    let is_near = |joint: usize| fit.structure.chain(joint)[0] == base;
+    let mut mixed = Fit {
+        covariance: None,
+        ..fit.clone()
+    };
+    for joint in (0..fit.screws.len()).filter(|&joint| is_near(joint)) {
+        mixed.screws[joint] = other.screws[joint];
+        mixed.ratios[joint] = other.ratios[joint];
+    }
+    for track in 0..fit.points.len() {
+        if fit.structure.link_of_track[track].is_some_and(is_near) {
+            mixed.points[track] = other.points[track];
+            mixed.structure.link_of_track[track] = other.structure.link_of_track[track];
+        }
+    }
+    mixed
+}
+
+/// The answer with a part swapped, solved again.
+struct Twin {
+    fit: Fit,
+    /// How much worse it is than the answer, in squared standard deviations.
+    lead: f64,
+}
+
+fn twin_of(
+    fit: &Fit,
+    seen: &Observations,
+    motor: usize,
+    rough: &Options,
+    options: &Options,
+) -> Option<Twin> {
+    let mut twin = mirrored(fit, motor)?;
+    // Where the cameras disagree on a branch, the points of one of them were dropped. In the
+    // right image they fit again, so both answers are then judged by all points.
+    let is_split = cameras_disagree(fit, seen, fit.structure.chain(motor)[0]);
+    if is_split {
+        place_missing_points(&mut twin, seen);
+    } else if let Some(branch) = only_branch(fit, seen, motor) {
+        // On a machine with branches, the own points of a branch usually settle it, in a
+        // small part of the time.
+        let alone = settled(fit, twin.clone(), &branch, [rough, options], false);
+        let turned = |joint: usize| {
+            let [old, new] = [fit, &alone.fit].map(|fit| fit.screws[joint].direction);
+            old.angle(&new)
+        };
+        if alone.lead > 2.0 * CLEAR_WIN {
+            return Some(alone);
+        }
+        // The swap can also fall back to where it came from. Then there is no second answer.
+        if beyond(fit, motor)
+            .into_iter()
+            .all(|j| turned(j) < SAME_AXIS)
+        {
+            return None;
+        }
+    }
+    Some(settled(fit, twin, seen, [rough, options], is_split))
+}
+
+/// Solves a twin and compares it with the answer that it comes from. `by_all` also counts
+/// the points that an answer dropped.
+fn settled(
+    fit: &Fit,
+    twin: Fit,
+    seen: &Observations,
+    [rough, options]: [&Options; 2],
+    by_all: bool,
+) -> Twin {
+    // The swapped start is rough. Points far off must pull it into place first.
+    let mut twin = solve(twin, seen, rough);
+    bring_to_front(&mut twin, seen);
+    let mut twin = solve(solve(twin, seen, rough), seen, options);
+    if by_all {
+        reassign(&mut twin, seen, fit.noise);
+        twin = solve(twin, seen, options);
+    }
+    let cost = if by_all { fair_cost } else { total_cost };
+    let noise = (fit.pixel_error.min(twin.pixel_error) / 1.177).powi(2);
+    let lead = (cost(&twin, seen, options) - cost(fit, seen, options)) / noise;
+    Twin { fit: twin, lead }
+}
+
+/// The points on the branch of a joint, from the base on, in the poses in which the branch
+/// moves. `None` when these points are most of the machine.
+fn only_branch(fit: &Fit, seen: &Observations, motor: usize) -> Option<Observations> {
+    const MOST: f64 = 0.6;
+    const STILL: f64 = 2e-3;
+    let base = |joint: usize| fit.structure.chain(joint)[0];
+    let own_base = base(motor);
+    let is_near = |track: usize| fit.structure.link_of_track[track].map(base) == Some(own_base);
+    let used: Vec<usize> = (0..fit.points.len()).filter(|&t| fit.uses(t)).collect();
+    let near = used.iter().filter(|&&track| is_near(track)).count();
+    // The parts of a loop can stand on several joints of the base.
+    if !fit.pins.is_empty() || near as f64 > MOST * used.len() as f64 {
+        return None;
+    }
+    let joints: Vec<usize> = (0..fit.screws.len())
+        .filter(|&joint| base(joint) == own_base)
+        .collect();
+    let moves = |pose: &usize| joints.iter().any(|&j| seen.moved(*pose, j).abs() > STILL);
+    let mut branch = seen.only_poses((1..seen.motors.len()).filter(moves));
+    for (index, track) in branch.tracks.iter_mut().enumerate() {
+        if !is_near(index) {
+            track.pixels.fill(None);
+        }
+    }
+    Some(branch)
 }
 
 fn without_others(fit: &Fit) -> Fit {
