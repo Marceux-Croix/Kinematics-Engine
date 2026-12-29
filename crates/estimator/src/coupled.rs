@@ -7,7 +7,7 @@
 
 use crate::{
     Fit, Observations, Structure, reassign::usual_error, residuals::Motions,
-    structure::responses_to,
+    separate::largest_moves, structure::responses_to,
 };
 use nalgebra::{Matrix2, SymmetricEigen, Vector2};
 
@@ -20,6 +20,9 @@ const FAR_OFF: f64 = 3.0;
 /// A gear can bend one joint to the motion of two parts. Its points then all miss by a
 /// little: usually by this many times the noise. The right joint misses by about 1.2.
 const STRAINED: f64 = 1.4;
+/// Only a turn as small as this (radians, 7 degrees) can look like parts that slide. Real
+/// tracks also miss by more than the noise, so faster joints are not judged this way.
+const SMALL_TURN: f64 = 0.12;
 const ROUNDS: usize = 10;
 
 /// Joints that leave `fewest` or more of their points unexplained, and a good part of
@@ -47,19 +50,26 @@ pub(crate) fn poor_joints(
         .collect()
 }
 
-/// Joints with a gear whose points usually miss by more than the noise explains.
+/// Joints with a very slow gear whose points usually miss by more than the noise explains.
 pub(crate) fn strained_joints(fit: &Fit, seen: &Observations, noise: f64) -> Vec<usize> {
     let motions = Motions::new(fit, seen);
-    let is_strained = |joint: &usize| {
+    let reach = largest_moves(seen);
+    let usual_miss = |joint: usize| {
         let own = (0..fit.points.len())
-            .filter(|&t| fit.uses(t) && fit.structure.link_of_track[t] == Some(*joint));
+            .filter(|&t| fit.uses(t) && fit.structure.link_of_track[t] == Some(joint));
         let mut errors: Vec<f64> = own.map(|t| usual_error(fit, seen, &motions, t)).collect();
         errors.sort_by(f64::total_cmp);
-        let middle = errors.get(errors.len() / 2);
-        middle.is_some_and(|middle| *middle > STRAINED * noise)
+        errors.get(errors.len() / 2).copied().unwrap_or(0.0)
     };
-    let geared = (0..fit.solved.len()).filter(|&joint| fit.has_gear(joint));
-    geared.filter(is_strained).collect()
+    (0..fit.solved.len())
+        .filter(|&joint| fit.has_gear(joint))
+        .filter(|&joint| is_strained(fit.ratios[joint] * reach[joint], usual_miss(joint) / noise))
+        .collect()
+}
+
+/// `turn` is the largest turn of the joint, and `miss` counts in times the noise.
+fn is_strained(turn: f64, miss: f64) -> bool {
+    turn < SMALL_TURN && miss > STRAINED
 }
 
 /// Points on the link of a joint that clearly move with its motor.
@@ -187,6 +197,19 @@ mod tests {
         assert!(groups[..9].iter().all(|g| *g == groups[0]));
         assert!(groups[9..].iter().all(|g| *g != groups[0]));
         assert!(!groups[0], "the second jaw is the faster one");
+    }
+
+    #[test]
+    fn only_a_small_turn_that_misses_is_strained() {
+        assert!(
+            is_strained(0.04, 1.7),
+            "two slides that look like a slow turn"
+        );
+        assert!(
+            !is_strained(0.04, 1.2),
+            "a slow gear that explains its points"
+        );
+        assert!(!is_strained(0.3, 1.9), "a usual gear on real tracks");
     }
 
     #[test]

@@ -61,12 +61,12 @@ const DISAGREE: f64 = 0.0436;
 const UNEXPLAINED: f64 = 2.0;
 
 /// Why the kind of a joint is not known.
-pub(crate) const TURNS_OR_SLIDES: &str =
+const TURNS_OR_SLIDES: &str =
     "the motion is too small to tell whether this part turns or slides; let it move farther";
 
-/// Why nothing is known about a machine of which one joint stands for several.
-pub(crate) const NOT_UNDERSTOOD: &str =
-    "one part moves in a way that the program does not understand yet";
+/// Why no direction is known when every part slides.
+pub(crate) const ONLY_SLIDES: &str =
+    "every part only slides, so the pictures do not show the true directions";
 
 impl Fit {
     /// Why a joint must not be trusted, in words for the user, or `None` when it
@@ -78,9 +78,9 @@ impl Fit {
         } else if chain.iter().any(|&m| self.unclear_kind[m]) {
             Some(TURNS_OR_SLIDES)
         } else if self.only_slides() {
-            Some("every part only slides, so the pictures do not show the true directions")
+            Some(ONLY_SLIDES)
         } else if self.is_strained {
-            Some(NOT_UNDERSTOOD)
+            Some("one part moves in a way that the program does not understand yet")
         } else if self.has_unclear_lens() {
             Some(
                 "the pictures do not show the lens well enough; let more joints move, or move farther",

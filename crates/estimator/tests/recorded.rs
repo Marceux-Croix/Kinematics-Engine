@@ -22,6 +22,11 @@ fn solve_saved_observations() {
         let known: Vec<bool> = (0..fit.screws.len())
             .map(|m| fit.doubt(m).is_none())
             .collect();
+        let kinds: Vec<_> = fit.screws.iter().map(|screw| screw.kind).collect();
+        println!("  {kinds:?}, ratios {:.3?}", fit.ratios);
+        println!("  notes {:?}", fit.structure.notes);
+        let doubts: Vec<_> = (0..fit.screws.len()).filter_map(|m| fit.doubt(m)).collect();
+        println!("  strained {}, doubts {doubts:?}", fit.is_strained);
         println!("  known {known:?}, apart {:.3?} rad", fit.disagreement);
     }
 }

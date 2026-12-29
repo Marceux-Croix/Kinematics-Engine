@@ -31,6 +31,14 @@ fn learn(design: ArmDesign, seed: u64, reach: f64, cameras: usize) -> Learned {
         assert!(radius.is_finite() && (end - start).norm().is_finite());
         assert!((end - start).norm() > 1e-6);
     }
+    let slides_only = fit.screws.iter().all(|screw| screw.kind == Sliding);
+    for joint in &model.joints {
+        let is_no_surer = joint.axis.is_known() || !joint.kind.is_known();
+        assert!(
+            is_no_surer || slides_only,
+            "a kind is no surer than its axis"
+        );
+    }
     for (index, joint) in model.joints.iter().enumerate() {
         println!(
             "seed {seed} joint {index}: {:?}, known {}, parent {:?}, parts apart {:.2} deg, {:?}",

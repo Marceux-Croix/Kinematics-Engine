@@ -2,7 +2,7 @@
 
 use crate::{
     Fit, Observations,
-    model::{CAMERA_SIZE, NOT_UNDERSTOOD, TURNS_OR_SLIDES},
+    model::{CAMERA_SIZE, ONLY_SLIDES},
     upright::upward,
 };
 use mechanism::{
@@ -122,16 +122,13 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
     mechanism
 }
 
-fn kind(fit: &Fit, motor: usize) -> Learned<JointKind> {
-    let kind = fit.screws[motor].kind;
-    if !fit.solved[motor] {
-        Learned::unknown(kind, "the camera cannot see this part well enough")
-    } else if fit.is_strained {
-        Learned::unknown(kind, NOT_UNDERSTOOD)
-    } else if fit.unclear_kind[motor] {
-        Learned::unknown(kind, TURNS_OR_SLIDES)
-    } else {
-        Learned::estimated(kind, 0.0)
+/// The kind of a joint is no surer than its axis. Only a machine that slides everywhere has
+/// known kinds without known directions.
+fn kind(fit: &Fit, joint: usize) -> Learned<JointKind> {
+    let kind = fit.screws[joint].kind;
+    match fit.doubt(joint) {
+        Some(reason) if reason != ONLY_SLIDES => Learned::unknown(kind, reason),
+        _ => Learned::estimated(kind, 0.0),
     }
 }
 
