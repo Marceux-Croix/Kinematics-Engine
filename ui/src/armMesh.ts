@@ -13,7 +13,7 @@ import {
 import { ConvexGeometry } from "three/addons/geometries/ConvexGeometry.js";
 import { NOT_KNOWN, PARTS, PRIMARY } from "./colors";
 import { linkPoses } from "./kinematics";
-import { shellOf } from "./linkShape";
+import { radiiOf, shellOf } from "./linkShape";
 import type { Mechanism } from "./protocol";
 
 const UP = new Vector3(0, 1, 0);
@@ -30,6 +30,7 @@ export class ArmMesh {
     const guessed = new Set(
       model.joints.filter(({ axis }) => axis.status === "unknown").map(({ child }) => child),
     );
+    const radii = radiiOf(model.links);
     this.links = model.links.map((link, index) => {
       const isGuess = !ghost && guessed.has(index);
       const own = isGuess ? NOT_KNOWN : PARTS[index % PARTS.length];
@@ -57,10 +58,10 @@ export class ArmMesh {
       };
       const shell = shellOf(link);
       if (shell) add(new ConvexGeometry(shell));
-      for (const [start, end, radius] of shell ? [] : link.shape) {
+      for (const [bar, [start, end]] of shell ? [] : link.shape.entries()) {
         const from = new Vector3(...start);
         const along = new Vector3(...end).sub(from);
-        const mesh = add(new CapsuleGeometry(radius, along.length(), 8, 24));
+        const mesh = add(new CapsuleGeometry(radii[index]![bar]!, along.length(), 8, 24));
         mesh.position.copy(from).addScaledVector(along, 0.5);
         mesh.quaternion.copy(new Quaternion().setFromUnitVectors(UP, along.normalize()));
       }

@@ -47,6 +47,18 @@ pub(crate) fn without_wild_points(mut fit: Fit) -> Fit {
     fit
 }
 
+/// The points of one link without those far away from the others, in the same order.
+pub(crate) fn near_points(mut points: Vec<Point3<f64>>) -> Vec<Point3<f64>> {
+    let Some(place) = usual_place(&points) else {
+        return points;
+    };
+    let away = |point: &Point3<f64>| (point - place).norm();
+    if let Some(usual) = usual(points.iter().map(away).collect()) {
+        points.retain(|point| away(point) <= FAR * usual);
+    }
+    points
+}
+
 /// The middle one of the values.
 pub(crate) fn usual(mut values: Vec<f64>) -> Option<f64> {
     if values.is_empty() {
@@ -87,6 +99,18 @@ mod tests {
         let kept = without_wild_points(fit).points;
         assert_eq!(kept.iter().flatten().count(), 4);
         assert!(kept[4].is_none());
+    }
+
+    #[test]
+    fn a_link_loses_only_its_point_far_away() {
+        let part: Vec<_> = (0..12)
+            .map(|n| Point3::new(0.01 * f64::from(n), 0.02 * f64::from(n % 3), 0.0))
+            .collect();
+        let mut points = part.clone();
+        points.insert(5, Point3::new(20.0, -1400.0, 3.0));
+        assert_eq!(near_points(points), part);
+        assert_eq!(near_points(vec![]), vec![]);
+        assert_eq!(near_points(vec![Point3::origin()]).len(), 1);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { shellOf } from "./linkShape";
+import { radiiOf, shellOf } from "./linkShape";
 import type { Triple } from "./protocol";
 import { grid, points } from "./testMachines";
 
@@ -18,6 +18,16 @@ const rod = Array.from({ length: 40 }, (_, n): Triple => [
 
 test("a long thin part keeps its bar", () => {
   expect(shellOf(link(rod))).toBeNull();
+});
+
+test("a bar that is wider than long gets a usual thickness, a long one keeps its own", () => {
+  const bar = (length: number, radius: number) => ({
+    name: "part",
+    shape: [[[0, 0, 0], [0, 0, length], radius]] as [Triple, Triple, number][],
+  });
+  const all = [bar(0.05, 0.14), bar(0.2, 0.02), bar(0.2, 0.03), bar(0.5, 0.1), bar(0.03, 0.02)];
+  expect(radiiOf([{ name: "base", shape: [] }, ...all]).flat()).toEqual([0.06, 0.02, 0.03, 0.1, 0.02]);
+  expect(radiiOf([])).toEqual([]);
 });
 
 test("a few loose points beside a rod do not make it wide", () => {

@@ -46,6 +46,23 @@ export function shellOf(link: Mechanism["links"][number]): Vector3[] | null {
   return points.flatMap((point) => [point.clone().add(half), point.clone().sub(half)]);
 }
 
+/** A bar this many times as thick as the usual bar of the machine is not drawn thicker. */
+const THICKEST = 2;
+
+/** The radius to draw each bar of the machine with. Joints that lie near each other, with
+ * points far beside them, make a bar that is wider than long: a large ball, which hides
+ * where the part is. It gets a usual thickness. */
+export function radiiOf(links: Mechanism["links"]): number[][] {
+  const all = links.flatMap(({ shape }) => shape.map(([, , radius]) => radius));
+  const most = THICKEST * (all.length ? median(all) : 0);
+  return links.map(({ shape }) =>
+    shape.map(([from, to, radius]) => {
+      const length = new Vector3(...from).distanceTo(new Vector3(...to));
+      return length < 2 * radius ? Math.min(radius, most) : radius;
+    }),
+  );
+}
+
 const longest = (vectors: Vector3[]) =>
   vectors.reduce((best, each) => (each.lengthSq() > best.lengthSq() ? each : best)).clone();
 

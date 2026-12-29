@@ -5,6 +5,7 @@ use crate::{
     model::{CAMERA_SIZE, ONLY_SLIDES},
     residuals::Motions,
     upright::upward,
+    wild_points::near_points,
 };
 use mechanism::{
     ActuationTerm, Actuator, CameraModel, Drive, Joint, JointId, JointKind, Learned, Link, LinkId,
@@ -39,11 +40,10 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
     for joint in 0..fit.screws.len() {
         let parent = fit.structure.parent[joint];
         let parent_frame = parent.map_or(root, frame_of);
-        let points = fit.points.iter().zip(&fit.structure.link_of_track);
-        let points = points
-            .filter(|(_, link)| **link == Some(joint))
-            .filter_map(|(point, _)| *point)
-            .map(|point| Learned::estimated(frame_of(joint).inverse_transform_point(&point), 0.0));
+        let points: Vec<_> = points_on(fit, joint)
+            .iter()
+            .map(|point| Learned::estimated(frame_of(joint).inverse_transform_point(point), 0.0))
+            .collect();
         let [tilt, shift] = screw_deviation(fit, joint);
         let origin = parent_frame.inv_mul(&frame_of(joint));
         let axis = to_root * fit.screws[joint].direction.into_inner();
@@ -51,7 +51,6 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
             Some(reason) => Learned::unknown(axis, reason),
             None => Learned::estimated(axis, tilt.max(fit.disagreement[joint])),
         };
-        let points: Vec<_> = points.collect();
         let next = (0..fit.screws.len()).filter(|&m| fit.structure.parent[m] == Some(joint));
         let ends: Vec<Point3<f64>> = next
             .map(|m| frame_of(joint).inverse_transform_point(&anchors[m]))
@@ -221,14 +220,7 @@ fn root_frame(fit: &Fit) -> Isometry3<f64> {
 /// The place on a joint's axis nearest the points that the joint carries. A sliding joint
 /// has no line, so it is the point nearest the joint before it, or an end of the first link.
 fn anchor(fit: &Fit, motor: usize) -> Point3<f64> {
-    let on_link = |want: usize| {
-        fit.points
-            .iter()
-            .zip(&fit.structure.link_of_track)
-            .filter(move |(_, link)| **link == Some(want))
-            .filter_map(|(point, _)| *point)
-    };
-    let points: Vec<Point3<f64>> = on_link(motor).collect();
+    let points = points_on(fit, motor);
     if points.is_empty() {
         return fit.screws[motor].through;
     }
@@ -242,6 +234,16 @@ fn anchor(fit: &Fit, motor: usize) -> Point3<f64> {
         return *nearest.expect("there are points");
     }
     fit.screws[motor].nearest_to(&middle.into()).through
+}
+
+/// The solved points that a joint carries, without those far away.
+fn points_on(fit: &Fit, joint: usize) -> Vec<Point3<f64>> {
+    let all = fit.points.iter().zip(&fit.structure.link_of_track);
+    near_points(
+        all.filter(|(_, link)| **link == Some(joint))
+            .filter_map(|(point, _)| *point)
+            .collect(),
+    )
 }
 
 /// Usual error of the axis direction (radians) and of its place.
