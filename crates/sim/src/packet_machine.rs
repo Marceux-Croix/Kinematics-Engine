@@ -141,7 +141,38 @@ fn channels() -> ChannelDesign {
     }
 }
 
+/// How the motors turn the two parts that can be seen.
+#[derive(Clone, Copy)]
+struct Gears {
+    /// Meters of a jaw for one radian of its motor.
+    pitch: f64,
+    /// Radians of the roller for one radian of its motor.
+    roller: f64,
+    /// Stops of the three motors, in radians.
+    stops: [[f64; 2]; 3],
+}
+
 pub fn packet_machine(seed: u64) -> ArmDesign {
+    let gears = Gears {
+        pitch: PITCH,
+        roller: 1.0,
+        stops: [[-2.2, 2.2], [-3.0, 3.0], [-3.0, 3.0]],
+    };
+    built(seed, gears)
+}
+
+/// The same machine with a fine screw and a gear: each part needs several turns of its
+/// motor from one stop to the other.
+pub fn screw_machine(seed: u64) -> ArmDesign {
+    let gears = Gears {
+        pitch: PITCH / 4.0,
+        roller: 0.25,
+        stops: [[-8.8, 8.8], [-10.0, 10.0], [-3.0, 3.0]],
+    };
+    built(seed, gears)
+}
+
+fn built(seed: u64, gears: Gears) -> ArmDesign {
     let mut rng = StdRng::seed_from_u64(seed);
     let base = Isometry3::rotation(Vector3::z() * YAW.to_radians());
     let geared = |motor, ratio| Follow::Geared {
@@ -151,9 +182,13 @@ pub fn packet_machine(seed: u64) -> ArmDesign {
     };
     // The third motor has no joint: what it turns cannot be seen.
     let linkage = Linkage {
-        stops: vec![[-2.2, 2.2], [-3.0, 3.0], [-3.0, 3.0]],
+        stops: gears.stops.to_vec(),
         start: vec![0.0; 3],
-        follows: vec![geared(0, PITCH), geared(0, -PITCH), geared(1, 1.0)],
+        follows: vec![
+            geared(0, gears.pitch),
+            geared(0, -gears.pitch),
+            geared(1, gears.roller),
+        ],
     };
     let ranges = linkage.ranges();
     let joint = |index: usize, kind, place: [f64; 3], axis| Joint {

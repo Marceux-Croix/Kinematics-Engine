@@ -3,6 +3,7 @@
 use super::*;
 use crate::devices;
 use device::{MotorBus, MotorId};
+use mechanism::Status;
 use safety::GuardedBus;
 use std::sync::atomic::AtomicBool;
 
@@ -89,4 +90,24 @@ fn the_ends_of_the_driven_joint_of_a_linkage_are_found() {
     // The linkage would touch its base before the other stop, so the search halts.
     assert!(low > real[0] && low < -0.5, "{found:?} {real:?}");
     assert!(!found.is_known());
+}
+
+#[test]
+fn ends_that_lie_several_motor_turns_away_are_found() {
+    for (joint, narrowed) in [(0, [-0.002, 0.002]), (2, [-0.1, 0.1])] {
+        let (mut limits, bus, truth) = narrow("screw-7", joint, narrowed);
+        // Only the drive of this joint is searched, which saves time.
+        for (other, known) in limits.model.joints.iter_mut().enumerate() {
+            if (other == 2) != (joint == 2) {
+                known.axis.status = Status::Unknown;
+            }
+        }
+        let model = find(limits, &bus);
+        let (found, real) = (&model.joints[joint].range, truth.joints[joint].range.value);
+        assert!(found.is_known(), "{found:?}");
+        for end in 0..2 {
+            let off = (found.value[end] - real[end]).abs();
+            assert!(off < 0.02 * real[1], "{found:?} {real:?}");
+        }
+    }
 }

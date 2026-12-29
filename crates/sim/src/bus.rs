@@ -1,8 +1,21 @@
 //! The simulated motors behind the motor interface.
 
-use crate::SimWorld;
+use crate::{Coupling, SimWorld};
 use device::{DeviceError, MotorBus, MotorId, MotorInfo, MotorState};
 use std::f64::consts::PI;
+
+/// Where a motor may be told to go: one turn, or more for a motor whose stops lie
+/// farther apart.
+fn range(world: &SimWorld, index: usize) -> [f64; 2] {
+    let stops = match &world.design().coupling {
+        Coupling::Linked(linkage) => linkage.stops.get(index).copied(),
+        Coupling::Serial => None,
+    };
+    match stops {
+        Some([low, high]) if low < -PI || high > PI => [(low - 1.0).min(-PI), (high + 1.0).max(PI)],
+        _ => [-PI, PI],
+    }
+}
 
 pub struct SimMotorBus {
     world: SimWorld,
@@ -24,10 +37,11 @@ impl MotorBus for SimMotorBus {
         let actuators = &self.world.design().mechanism.actuators;
         Ok(actuators
             .iter()
-            .map(|actuator| MotorInfo {
+            .enumerate()
+            .map(|(index, actuator)| MotorInfo {
                 id: MotorId(actuator.address.0.clone()),
                 model: "simulated servo".into(),
-                range: [-PI, PI],
+                range: range(&self.world, index),
                 max_speed: 3.0,
                 reports_position: actuator.reports_position,
                 reports_load: actuator.reports_load,
@@ -53,7 +67,8 @@ impl MotorBus for SimMotorBus {
         if !position.is_finite() {
             return Err(DeviceError::InvalidGoal(id.0.clone()));
         }
-        let goal = position.clamp(-PI, PI);
+        let [low, high] = range(&self.world, index);
+        let goal = position.clamp(low, high);
         self.world.with_servo(index, |servo| servo.goal = goal);
         Ok(())
     }

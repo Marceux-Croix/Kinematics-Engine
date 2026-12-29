@@ -47,7 +47,7 @@ pub use fourbar::{four_bar, four_bar_lengths, open_four_bar};
 pub use leap_hand::leap_hand;
 pub use linkage::{Follow, FourBar, Linkage};
 pub use mesh::{Facet, Mesh};
-pub use packet_machine::packet_machine;
+pub use packet_machine::{packet_machine, screw_machine};
 pub use random::{random_arm, random_geared_arm};
 pub use raster::Hit;
 pub use scene::Scene;
