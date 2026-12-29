@@ -3,7 +3,6 @@
 
 use anyhow::{Context, bail};
 use device::Camera;
-use mechanism::Mechanism;
 use nalgebra::Point3;
 use safety::GuardedBus;
 use sim::{SimCamera, SimWorld, WebcamFaults, design_by_name, webcam, webcam_around};
@@ -12,10 +11,6 @@ use std::{net::UdpSocket, process::Command};
 pub struct Devices {
     pub motors: GuardedBus,
     pub cameras: Vec<Box<dyn Camera>>,
-    /// A model to display before anything is learned. Only a simulator has one.
-    pub known_model: Option<Mechanism>,
-    /// Height of the simulated table.
-    pub known_floor: Option<f64>,
     /// Pulls the joints of a simulated arm as a person would.
     pub hand: Option<Hand>,
 }
@@ -41,8 +36,6 @@ pub fn open(motors: &str, cameras: &[String]) -> anyhow::Result<Devices> {
     Ok(Devices {
         motors: GuardedBus::start(safety)?,
         cameras,
-        known_model: world.as_ref().map(|world| world.design().mechanism.clone()),
-        known_floor: world.as_ref().map(|_| 0.0),
         hand: world.map(|world| Box::new(move |pulls: &[Option<f64>]| world.hold(pulls)) as Hand),
     })
 }

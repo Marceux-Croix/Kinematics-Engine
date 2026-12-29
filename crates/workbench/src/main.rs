@@ -82,11 +82,8 @@ async fn main() -> anyhow::Result<()> {
     let arm = Arm::new(Parts {
         bus: devices.motors,
         cameras: pictures.shared.clone(),
-        knowledge: Knowledge {
-            model: devices.known_model,
-            floor: devices.known_floor,
-            ..Knowledge::default()
-        },
+        // The program knows nothing about a machine before it has learned it.
+        knowledge: Knowledge::default(),
         recorder,
         desk: Desk::new(options.sequences),
         plugins: plugins.clone(),

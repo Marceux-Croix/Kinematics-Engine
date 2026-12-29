@@ -6,7 +6,7 @@ import type { MainAction, Panel } from "./panel";
 
 export class ConnectPanel implements Panel {
   readonly name = "Connect";
-  readonly hint = "Drag the background to look around.";
+  readonly hint = "The program knows only the motors now. The arm appears here after it has learned itself.";
   readonly element = make("div");
   private readonly found = make("p");
 

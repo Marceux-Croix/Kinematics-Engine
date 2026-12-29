@@ -55,7 +55,7 @@ export class LearnPanel implements Panel {
     const words =
       learning !== null
         ? learning < 0.65
-          ? "The arm makes small moves and watches itself. This takes about three minutes."
+          ? "The arm makes small moves and watches itself. This can take ten minutes."
           : "The joints are known. Now the arm feels for the end of each joint, with little force."
         : this.learned
           ? "The arm knows itself."
