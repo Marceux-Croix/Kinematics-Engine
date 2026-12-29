@@ -2,10 +2,9 @@
 
 use crate::{
     Gray,
-    corners::find_corners,
     flow::{Patch, follow},
     neighbors::{guess, supported},
-    on_machine::on_machine,
+    points::pick_points,
     search::shift,
 };
 use std::thread;
@@ -21,11 +20,16 @@ pub trait Tracker {
 
     /// Goes back to the first picture, because the arm is there again.
     fn restart(&mut self);
+
+    /// Follows the points through a whole move, which begins at the first picture. A
+    /// tracker that looks at several pictures at once does better here than in `next`.
+    fn follow(&mut self, pictures: Vec<Gray>) -> Vec<Vec<Option<[f64; 2]>>> {
+        self.restart();
+        pictures.into_iter().map(|now| self.next(now)).collect()
+    }
 }
 
 const LEVELS: usize = 4;
-const POINTS: usize = 260;
-const SPACING: f32 = 7.0;
 /// Brightness change, in steps of 255, that counts as movement.
 pub const VISIBLE_CHANGE: f32 = 14.0;
 /// A point is lost when following it back misses its start by this many pixels.
@@ -53,15 +57,7 @@ struct Point {
 
 impl Tracker for ClassicTracker {
     fn start(&mut self, first: Gray, moving: &[Gray]) -> Vec<[f64; 2]> {
-        let on = on_machine(&first, moving, VISIBLE_CHANGE);
-        let near_machine = |x: usize, y: usize| {
-            let around = [(0, 0), (3, 0), (0, 3), (6, 3), (3, 6)];
-            around
-                .iter()
-                .any(|(dx, dy)| on[(y + dy - 3) * first.width + x + dx - 3])
-        };
-        let corners = find_corners(&first, near_machine, POINTS, SPACING);
-        self.points = corners
+        self.points = pick_points(&first, moving)
             .into_iter()
             .map(|start| Point {
                 start,
@@ -209,6 +205,6 @@ fn multiply(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
 }
 
 /// Pixel centers lie half a pixel in from the corner of the picture.
-fn center(place: [f32; 2]) -> [f64; 2] {
+pub fn center(place: [f32; 2]) -> [f64; 2] {
     place.map(|value| f64::from(value) + 0.5)
 }

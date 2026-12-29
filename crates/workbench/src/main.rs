@@ -7,6 +7,7 @@ mod bumps;
 mod control;
 mod desk;
 mod devices;
+mod following;
 mod knowledge;
 mod learning;
 mod overlay;
@@ -20,6 +21,7 @@ mod server;
 use arm::{Arm, Parts};
 use clap::Parser;
 use desk::Desk;
+use following::Following;
 use knowledge::Knowledge;
 use plugin_desk::PluginDesk;
 use std::{net::SocketAddr, path::PathBuf};
@@ -58,6 +60,10 @@ struct Options {
     /// Folder for the plugins.
     #[arg(long, default_value = "plugins")]
     plugins: PathBuf,
+
+    /// Folder with the files of the neural tracker.
+    #[arg(long, default_value = "models/locotrack")]
+    tracker_files: PathBuf,
 
     /// Lets the named plugin run as a program with all your rights, and approves a
     /// driver. Repeat for more.
@@ -100,6 +106,7 @@ async fn main() -> anyhow::Result<()> {
         recorder,
         desk: Desk::new(options.sequences),
         plugins: plugins.clone(),
+        following: Following::new(options.tracker_files),
         record_pictures: options.record_pictures,
         hand: devices.hand,
     })?;

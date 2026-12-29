@@ -8,12 +8,16 @@ mod gray;
 mod near;
 mod neighbors;
 mod on_machine;
+mod points;
 mod search;
+mod sharpen;
 mod steady;
 mod tracker;
 
 pub use change::Usual;
 pub use drift::Drift;
 pub use gray::{Gray, average};
+pub use points::pick_points;
+pub use sharpen::Sharpener;
 pub use steady::Steady;
-pub use tracker::{ClassicTracker, Tracker, VISIBLE_CHANGE};
+pub use tracker::{ClassicTracker, Tracker, VISIBLE_CHANGE, center};

@@ -7,11 +7,12 @@
 use crate::{
     explore::Explorer,
     look::{Eyes, LearnError},
+    look_again::is_bumped,
 };
 use device::{Camera, MotorBus, MotorId};
 use estimator::{Observations, Track};
 use std::{collections::VecDeque, time::Duration};
-use vision::{Gray, Steady, Tracker, Usual};
+use vision::{Drift, Gray, Steady, Tracker, Usual};
 
 pub struct Plan {
     /// Farthest move of a motor from its start, in radians.
@@ -156,14 +157,29 @@ struct Lane {
 impl Watcher<'_> {
     fn begin(&mut self) -> Result<(), LearnError> {
         self.eyes.move_from_below(&self.start, self.plan.take_up)?;
-        let first = self.eyes.look()?;
         self.seen.motors.push(self.eyes.positions()?);
-        let moving = self.show_movement()?;
+        let (first, moving) = self.look_undisturbed()?;
         for (camera, picture) in first.into_iter().enumerate() {
             let lane = self.open_view(camera, picture, &moving);
             self.lanes.push(lane);
         }
         Ok(())
+    }
+
+    /// The start pose and what moves, seen from cameras that stood still meanwhile.
+    fn look_undisturbed(&mut self) -> Result<(Vec<Gray>, Vec<Vec<Gray>>), LearnError> {
+        for _ in 0..MOST_VIEWS {
+            let first = self.eyes.look()?;
+            let moving = self.show_movement()?;
+            let again = self.eyes.look()?;
+            let still = (0..first.len()).all(|camera| {
+                !is_bumped(&rest_of(&first[camera], camera, &moving), &again[camera])
+            });
+            if still {
+                return Ok((first, moving));
+            }
+        }
+        Err(LearnError::CameraKeepsMoving)
     }
 
     /// Moves each motor a little one way and the other, and takes a picture each time.
@@ -190,13 +206,7 @@ impl Watcher<'_> {
         let size = [first.width as f64, first.height as f64];
         self.seen.picture_sizes.push(size);
         let moved: Vec<Gray> = moving.iter().map(|views| views[camera].clone()).collect();
-        let usual = Usual::new(&first);
-        let steady = Steady::new(first.clone(), |x, y| {
-            let index = y * first.width + x;
-            moved
-                .iter()
-                .any(|other| usual.differs(other, index, vision::VISIBLE_CHANGE))
-        });
+        let steady = rest_of(&first, camera, moving);
         let mut tracker = (self.make_tracker)();
         for place in tracker.start(first, &moved) {
             let mut pixels = vec![None; self.seen.motors.len()];
@@ -222,31 +232,38 @@ impl Watcher<'_> {
         let steps = (farthest.fold(0.0, f64::max) / self.plan.step)
             .ceil()
             .max(1.0) as usize;
-        self.lanes
-            .iter_mut()
-            .for_each(|lane| lane.tracker.restart());
+        let mut moves: Vec<Vec<Gray>> = vec![vec![]; self.lanes.len()];
         for step in 1..=steps {
             let part = step as f64 / steps as f64;
             let pairs = self.start.iter().zip(target);
             let goal: Vec<f64> = pairs.map(|(a, b)| a + (b - a) * part).collect();
             self.eyes.move_from_below(&goal, self.plan.take_up)?;
             self.seen.motors.push(self.eyes.positions()?);
-            let pictures = self.eyes.look()?;
-            for track in &mut self.seen.tracks {
-                track.pixels.push(None);
+            for (pictures, picture) in moves.iter_mut().zip(self.eyes.look()?) {
+                pictures.push(picture);
             }
-            for (lane, picture) in self.lanes.iter_mut().zip(pictures) {
-                let drift = lane.steady.drift(&picture);
-                let places = lane.tracker.next(picture);
+        }
+        self.note_places(before, moves);
+        self.eyes.move_to(&self.start)?;
+        self.look_for_bumps(before)
+    }
+
+    /// Follows the points of each camera through a move that begins at pose `from`.
+    fn note_places(&mut self, from: usize, moves: Vec<Vec<Gray>>) {
+        for track in &mut self.seen.tracks {
+            track.pixels.resize(self.seen.motors.len(), None);
+        }
+        for (lane, pictures) in self.lanes.iter_mut().zip(moves) {
+            let drifts: Vec<Drift> = pictures.iter().map(|now| lane.steady.drift(now)).collect();
+            let followed = lane.tracker.follow(pictures);
+            for (step, (places, drift)) in followed.into_iter().zip(drifts).enumerate() {
                 let own = self.seen.tracks.iter_mut();
                 let own = own.filter(|track| track.camera == lane.view);
                 for (track, place) in own.zip(places) {
-                    *track.pixels.last_mut().expect("just added") = place.map(|p| drift.undo(p));
+                    track.pixels[from + step] = place.map(|place| drift.undo(place));
                 }
             }
         }
-        self.eyes.move_to(&self.start)?;
-        self.look_for_bumps(before)
     }
 
     /// Opens a new view for each camera that no longer stands where it did, and
@@ -267,8 +284,7 @@ impl Watcher<'_> {
             return Err(LearnError::CameraKeepsMoving);
         }
         self.eyes.move_from_below(&self.start, self.plan.take_up)?;
-        let first = self.eyes.look()?;
-        let moving = self.show_movement()?;
+        let (first, moving) = self.look_undisturbed()?;
         for camera in bumped {
             let old = self.lanes[camera].view;
             for track in &mut self.seen.tracks {
@@ -281,4 +297,15 @@ impl Watcher<'_> {
         }
         Ok(true)
     }
+}
+
+/// What stands still in the first picture of a camera.
+fn rest_of(first: &Gray, camera: usize, moving: &[Vec<Gray>]) -> Steady {
+    let usual = Usual::new(first);
+    Steady::new(first.clone(), |x, y| {
+        let index = y * first.width + x;
+        moving
+            .iter()
+            .any(|views| usual.differs(&views[camera], index, vision::VISIBLE_CHANGE))
+    })
 }
