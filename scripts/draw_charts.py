@@ -86,8 +86,8 @@ def exam_chart(runs):
         rest = ordered[size:]
         everything = sum(int(r["known"]) == JOINTS for r in rest)
         c.text(edge + 20, top + 41, f"any place: all six in {everything} of {len(rest)}", 19, 500, DIM)
-    c.text(48, 816, "Left of the dashed line: good camera places, which the mark counts. Numbers are the run seeds. "
-           "stop: took a swaying curtain for a moving camera.", 17, 400, DIM)
+    c.text(48, 816, "Left of the dashed line: good camera places, which the mark counts. Numbers are run seeds. "
+           "stop: took a curtain for a moving camera.", 17, 400, DIM)
     c.save("chart-exam.svg")
 
 
