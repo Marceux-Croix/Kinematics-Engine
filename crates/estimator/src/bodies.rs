@@ -196,6 +196,9 @@ pub(crate) fn group_of_link(
 /// The largest group of points that turn just as the motor does, with an answer for them.
 /// `blank` holds a usual lens and an unknown joint.
 pub(crate) fn turning_part(blank: &Fit, scene: &Scene, tracks: &[usize]) -> Option<(Group, Fit)> {
+    if tracks.len() < FEWEST {
+        return None;
+    }
     let few: Vec<usize> = scene.few().iter().map(|&at| scene.poses[at]).collect();
     let short = scene.seen.only_poses(few[1..].iter().copied());
     let joint = scene.joint;

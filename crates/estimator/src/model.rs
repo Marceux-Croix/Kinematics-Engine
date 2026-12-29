@@ -137,33 +137,34 @@ impl Fit {
         2 * both.iter().filter(|same| **same).count() >= both.len()
     }
 
-    /// Whether wider moves would help more than other moves of the usual size. That is so for
-    /// a motor that moves several parts, and where the pictures leave two answers open.
+    /// Whether a joint is in doubt or near to it. A wider turn shows its axis better, and it
+    /// settles what a small turn leaves open.
     pub fn asks_for_wider_moves(&self) -> bool {
-        let in_doubt = (0..self.solved.len()).any(|joint| self.doubt(joint).is_some());
-        let is_open = !self.others.is_empty()
-            || self.is_strained
-            || self.has_unknown_part
-            || self.has_short_turn
-            || self.has_unclear_lens()
-            || self.unclear_kind.contains(&true)
-            || self.pixel_error > UNEXPLAINED * self.noise;
-        in_doubt && (is_open || self.moves_several_parts())
+        (0..self.solved.len()).any(|joint| self.needs_another_look(joint))
     }
 
-    /// The motors with a joint that is not known. A loop counts for every motor.
+    /// The motors whose joints need another look, the least certain first. A loop counts for
+    /// every motor.
     pub fn motors_in_doubt(&self) -> Vec<usize> {
         let doubted: Vec<usize> = (0..self.solved.len())
-            .filter(|&joint| self.doubt(joint).is_some())
+            .filter(|&joint| self.needs_another_look(joint))
             .collect();
         let has_doubted_loop = doubted.iter().any(|&joint| self.is_passive(joint));
-        let drives = |motor: usize, joint: usize| {
-            let mut own = self.structure.drives[joint].iter();
-            own.any(|(other, _)| *other == motor)
+        let unsure = |motor: usize| -> Option<f64> {
+            let drives = |joint: usize| {
+                let mut own = self.structure.drives[joint].iter();
+                own.any(|(other, _)| *other == motor)
+            };
+            let own = doubted.iter().filter(|&&joint| drives(joint));
+            let worst = own.map(|&joint| self.disagreement[joint]);
+            let worst = worst.max_by(f64::total_cmp);
+            worst.or(has_doubted_loop.then_some(0.0))
         };
-        (0..self.structure.notes.len())
-            .filter(|&motor| has_doubted_loop || doubted.iter().any(|&joint| drives(motor, joint)))
-            .collect()
+        let mut motors: Vec<(usize, f64)> = (0..self.structure.notes.len())
+            .filter_map(|motor| Some((motor, unsure(motor)?)))
+            .collect();
+        motors.sort_by(|a, b| b.1.total_cmp(&a.1));
+        motors.into_iter().map(|(motor, _)| motor).collect()
     }
 
     fn may_be_driven_otherwise(&self, joint: usize) -> bool {
@@ -502,5 +503,20 @@ mod tests {
         linkage.others.clear();
         linkage.lenses[0].focal = 1.61 * 1280.0;
         assert!((0..3).all(|joint| linkage.doubt(joint).is_some()));
+    }
+
+    #[test]
+    fn a_joint_near_the_limit_of_a_plain_arm_asks_for_a_wider_turn() {
+        let arm = |disagreement| {
+            let mut arm = fit(disagreement);
+            arm.structure.drives = (0..3).map(|motor| vec![(motor, 1.0)]).collect();
+            arm.structure.notes = vec![None; 3];
+            arm
+        };
+        assert!(!arm([0.0; 3]).asks_for_wider_moves());
+        let near = arm([0.0, 0.8 * DISAGREE, 0.9 * DISAGREE]);
+        assert!((0..3).all(|joint| near.doubt(joint).is_none()));
+        assert!(near.asks_for_wider_moves());
+        assert_eq!(near.motors_in_doubt(), [2, 1]);
     }
 }
