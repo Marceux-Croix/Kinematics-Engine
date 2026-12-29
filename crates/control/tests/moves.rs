@@ -384,3 +384,32 @@ fn the_gripper_holds_an_object_and_the_arm_goes_on() {
     assert!(opened && held && carried);
     assert!(bench.world.truth().joints[5] > 0.95);
 }
+
+#[test]
+fn a_tip_step_waits_where_it_arrives_until_it_may_go_on() {
+    let mut bench = Bench::new();
+    let tip = find_tip(&bench.model).unwrap();
+    let mut pose_there = bench.joints();
+    pose_there[0] += 0.3;
+    let place: [f64; 3] = tip.place(&bench.model, &pose_there).unwrap().coords.into();
+    bench.run(vec![
+        Step {
+            name: "there".into(),
+            action: Action::Tip { place },
+        },
+        Step {
+            name: "wait".into(),
+            action: Action::Wait { seconds: 0.1 },
+        },
+    ]);
+    let reached = (0..2000).find_map(|_| bench.cycle().reached);
+    let reached = reached.expect("the tip arrives");
+    assert_eq!(reached[0].place, place);
+    for _ in 0..100 {
+        let cycle = bench.cycle();
+        assert!(!cycle.finished && cycle.reached.is_none());
+    }
+    assert_eq!(bench.mover.progress().unwrap().step, 0);
+    bench.mover.go_on();
+    bench.until_done();
+}

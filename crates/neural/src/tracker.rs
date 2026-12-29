@@ -72,6 +72,26 @@ impl NeuralTracker {
         })
     }
 
+    /// Where the places of the first picture are in a picture that was taken at any
+    /// time later, for example after a long move.
+    pub fn locate(&mut self, first: Gray, places: &[[f64; 2]], now: Gray) -> Vec<Option<Seen>> {
+        let points = places
+            .iter()
+            .map(|place| place.map(|value| (value - 0.5) as f32))
+            .collect();
+        self.since.clear();
+        match self.begin(first, points) {
+            Ok(start) => self.start = Some(start),
+            Err(error) => {
+                self.note(&error);
+                return vec![None; places.len()];
+            }
+        }
+        let found = self.go_on(vec![now]).pop().unwrap_or_default();
+        let mut found = found.into_iter();
+        places.iter().map(|_| found.next().flatten()).collect()
+    }
+
     fn try_follow(&mut self, pictures: &[Gray]) -> Result<Vec<Vec<Found>>, ModelError> {
         for picture in pictures {
             self.since.push(self.model.features(&shrink(picture))?);

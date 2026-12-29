@@ -2,7 +2,7 @@
 
 use crate::grip::Grip;
 use mechanism::MotorDrives;
-use sequence::{Leg, Move};
+use sequence::{Leg, Move, TipTarget};
 use std::{collections::VecDeque, time::Duration};
 
 /// What runs now.
@@ -22,6 +22,9 @@ pub struct Player {
     /// it from the position that the plan expects.
     gripped: Option<(usize, f64)>,
     paused: bool,
+    /// The step that waits for the caller to look at its tips, and their places.
+    holding: Option<usize>,
+    reached: Option<Vec<TipTarget>>,
     /// From 0, stopped, to 1, full speed. Pausing slows the arm down smoothly.
     rate: f64,
 }
@@ -41,6 +44,8 @@ impl Player {
             grip: None,
             gripped: None,
             paused: false,
+            holding: None,
+            reached: None,
             rate: 1.0,
         }
     }
@@ -49,10 +54,40 @@ impl Player {
         self.paused = paused;
     }
 
+    /// The tips that have just arrived. The player then waits until `go_on` or
+    /// `correct`.
+    pub fn take_reached(&mut self) -> Option<Vec<TipTarget>> {
+        self.reached.take()
+    }
+
+    pub fn go_on(&mut self) {
+        self.holding = None;
+    }
+
+    /// Runs `legs` before the rest, and then waits for the same tips again.
+    pub fn correct(&mut self, legs: Vec<Leg>, aim: Vec<TipTarget>) {
+        let Some(step) = self.holding.take() else {
+            return;
+        };
+        let count = legs.len();
+        for (number, mut leg) in legs.into_iter().enumerate().rev() {
+            leg.step = step;
+            leg.aim = if number + 1 == count {
+                aim.clone()
+            } else {
+                vec![]
+            };
+            self.legs.push_front(leg);
+        }
+    }
+
     pub fn progress(&self) -> Option<Progress> {
-        let leg = self.legs.front()?;
+        let step = match self.holding {
+            Some(step) => step,
+            None => self.legs.front()?.step,
+        };
         Some(Progress {
-            step: leg.step,
+            step,
             paused: self.paused,
         })
     }
@@ -71,6 +106,9 @@ impl Player {
         } else {
             (self.rate + change).min(1.0)
         };
+        if self.holding.is_some() {
+            return false;
+        }
         let Some(leg) = self.legs.front() else {
             return true;
         };
@@ -117,11 +155,14 @@ impl Player {
             }
         };
         if done {
-            self.legs.pop_front();
+            if let Some(leg) = self.legs.pop_front().filter(|leg| !leg.aim.is_empty()) {
+                self.holding = Some(leg.step);
+                self.reached = Some(leg.aim);
+            }
             self.elapsed = Duration::ZERO;
             self.grip = None;
         }
-        self.legs.is_empty()
+        self.legs.is_empty() && self.holding.is_none()
     }
 }
 

@@ -50,6 +50,11 @@ impl Following {
         }
     }
 
+    /// The neural tracker, when its files are there.
+    pub fn network(&self) -> Option<Arc<Model>> {
+        self.model().ok()
+    }
+
     fn model(&self) -> Result<Arc<Model>, String> {
         let mut loaded = self.model.lock().expect("no panic while locked");
         if let Some(model) = &*loaded {

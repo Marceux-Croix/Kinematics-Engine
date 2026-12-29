@@ -7,7 +7,7 @@ use crate::{
 };
 use mechanism::{Mechanism, MotorDrives, passive_joints};
 use motion::ContactChecker;
-use sequence::Leg;
+use sequence::{Leg, TipTarget};
 use std::time::Duration;
 
 /// What a motion must respect.
@@ -59,6 +59,8 @@ pub struct Cycle {
     pub blocked: Option<Blocked>,
     /// A planned motion ended in this cycle.
     pub finished: bool,
+    /// Tips that have just arrived. The motion waits until `go_on` or `correct`.
+    pub reached: Option<Vec<TipTarget>>,
 }
 
 /// A dragged joint this close to its goal has arrived, in motor radians.
@@ -111,6 +113,25 @@ impl Mover {
             wait,
             goals: present.to_vec(),
         };
+    }
+
+    /// Whether a plan runs or waits.
+    pub fn is_planned(&self) -> bool {
+        matches!(self.motion, Motion::Plan { .. })
+    }
+
+    /// The rest of the plan follows the tips that arrived.
+    pub fn go_on(&mut self) {
+        if let Motion::Plan { player, .. } = &mut self.motion {
+            player.go_on();
+        }
+    }
+
+    /// Runs a correction, and then waits for the same tips again.
+    pub fn correct(&mut self, legs: Vec<Leg>, aim: Vec<TipTarget>) {
+        if let Motion::Plan { player, .. } = &mut self.motion {
+            player.correct(legs, aim);
+        }
     }
 
     pub fn pause(&mut self, paused: bool) {
@@ -190,6 +211,7 @@ impl Mover {
                 if wait.is_zero() {
                     let present = followed(scene.model, present, goals);
                     cycle.finished = player.next(&drives, goals, &present, seconds);
+                    cycle.reached = player.take_reached();
                     cycle.goals = goals.iter().copied().map(Some).collect();
                 } else {
                     *wait = wait.saturating_sub(Duration::from_secs_f64(seconds));

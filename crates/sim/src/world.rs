@@ -147,6 +147,14 @@ impl SimWorld {
         Truth { joints, link_poses }
     }
 
+    /// Takes the torque off every motor, so that `push_joint` can place the joints
+    /// for a test picture.
+    pub fn let_go(&self) {
+        for servo in &mut self.advance().servos {
+            servo.torque_on = false;
+        }
+    }
+
     /// Moves a joint as a hand would. It has an effect only while torque is off.
     /// A hand has no effect on a linked machine.
     pub fn push_joint(&self, joint: JointId, position: f64) {
