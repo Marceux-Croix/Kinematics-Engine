@@ -116,6 +116,7 @@ pub(crate) fn rough_options(noise: f64) -> Options {
 pub(crate) fn options(noise: f64, iterations: usize, looseness: f64, free: Free) -> Options {
     Options {
         iterations,
+        enough: 1e-9,
         robust: 4.0 * looseness * noise,
         fades: false,
         lens_prior: 30.0 * noise * noise * looseness,

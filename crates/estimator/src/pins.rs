@@ -57,6 +57,9 @@ impl PlaneMotion {
     }
 
     /// The place where this part, whose size is known, is pinned to another one.
+    ///
+    /// A part that hardly turns hides its size: a small part on a short crank then moves as a
+    /// large one on a long crank does. It is taken to be as large as it looks.
     pub fn pinned_to(&self, other: &Self) -> Option<SharedPlace> {
         let (effect, target) = self.rows(3, |pose, row, effect| {
             let apart = self.matrix(pose) - other.matrix(pose);
@@ -66,7 +69,13 @@ impl PlaneMotion {
                 .copy_from(&-other.shifts[pose]);
             -self.shifts[pose]
         });
-        let answer = solve(&effect, &target)?;
+        let answer = if hides_size(&effect) {
+            let sized = &target - effect.column(2);
+            let place = solve(&effect.columns(0, 2).into_owned(), &sized)?;
+            DVector::from_vec(vec![place[0], place[1], 1.0])
+        } else {
+            solve(&effect, &target)?
+        };
         (answer[2] > 0.0).then(|| SharedPlace {
             place: Point2::new(answer[0], answer[1]),
             size: answer[2],
@@ -88,6 +97,18 @@ impl PlaneMotion {
         }
         (effect, target)
     }
+}
+
+/// Whether nearly the same motion comes from another size at another place.
+fn hides_size(effect: &DMatrix<f64>) -> bool {
+    const HARDLY: f64 = 0.05;
+    let mut even = effect.clone();
+    for mut column in even.column_iter_mut() {
+        let length = column.norm().max(1e-12);
+        column /= length;
+    }
+    let sizes = even.singular_values();
+    sizes.min() < HARDLY * sizes.max()
 }
 
 fn solve(effect: &DMatrix<f64>, target: &DVector<f64>) -> Option<DVector<f64>> {
@@ -133,6 +154,14 @@ mod tests {
         let found = crank.pinned_to(&bar.resized(1.0 / 1.7)).unwrap();
         assert!((found.place - Point2::new(1.3, 2.4)).norm() < 1e-9);
         assert!((found.size - 1.7).abs() < 1e-9 && found.apart < 1e-9);
+    }
+
+    #[test]
+    fn a_part_that_hardly_turns_keeps_the_size_that_it_shows() {
+        let (crank, bar) = on_crank(|turn| 0.01 * turn);
+        let found = crank.pinned_to(&bar).unwrap();
+        assert!((found.place - Point2::new(1.3, 2.4)).norm() < 0.01);
+        assert_eq!(found.size, 1.0);
     }
 
     #[test]

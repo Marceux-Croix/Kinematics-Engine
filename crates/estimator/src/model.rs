@@ -2,7 +2,13 @@
 //! camera, at the reference pose, in units that the camera cannot tell apart
 //! from any other scale.
 
-use crate::{Pin, Screw, Structure, drives::Share, loops::PIN_SIZE, solver::focal_excess};
+use crate::{
+    Pin, Screw, Structure,
+    drives::Share,
+    loops::PIN_SIZE,
+    solver::focal_excess,
+    wild_points::{used_points, usual_place},
+};
 use mechanism::Lens;
 use nalgebra::{DMatrix, Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
 
@@ -223,7 +229,7 @@ impl Fit {
     }
 
     /// Whether some motor moves more than one part.
-    fn moves_several_parts(&self) -> bool {
+    pub(crate) fn moves_several_parts(&self) -> bool {
         let drives = &self.structure.drives;
         (0..drives.len()).any(|joint| {
             self.is_passive(joint) || (0..joint).any(|other| drives[other] == drives[joint])
@@ -337,6 +343,18 @@ impl Fit {
             self.structure.link_of_track[track] = Some(joint);
             self.points[track] = Some(place * size);
         }
+    }
+
+    /// Gives each axis by its place beside the points. A place far away on the axis is as good
+    /// for a picture, but a pin there hardly holds the links together where they are.
+    pub(crate) fn with_near_places(mut self) -> Self {
+        if let Some(middle) = usual_place(&used_points(&self)) {
+            let pins = self.pins.iter_mut().map(|pin| &mut pin.axis);
+            for axis in self.screws.iter_mut().chain(pins) {
+                *axis = axis.nearest_to(&middle);
+            }
+        }
+        self
     }
 
     /// Changes the unit of length. Every picture stays the same.

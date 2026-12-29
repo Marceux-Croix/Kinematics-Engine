@@ -19,7 +19,7 @@ type Pair = (Point3<f64>, Vector3<f64>);
 pub struct Verdict {
     /// The learned link.
     pub learned: usize,
-    /// The real link that moves most like it.
+    /// The real link that it is.
     pub link: usize,
     pub is_known: bool,
     /// Largest error of its direction, in degrees.
@@ -99,13 +99,19 @@ impl Exam {
     }
 
     /// One verdict for each learned link, and by what share the machine seems too near.
+    /// `matches` names the real link of each learned part. Without a name it is the one that
+    /// moves most like it.
     pub fn judge(
         &self,
         learned: &Mechanism,
         reference: &[f64],
-        camera: &CameraModel,
+        cameras: &[CameraModel],
+        matches: &[Option<usize>],
     ) -> (Vec<Verdict>, f64) {
-        let eye = learned.cameras[0].pose.value;
+        // A camera that saw too little has no place in the learned machine.
+        let has_place = |camera: &CameraModel| camera.pose.is_known();
+        let judge = learned.cameras.iter().position(has_place).unwrap_or(0);
+        let (eye, camera) = (learned.cameras[judge].pose.value, &cameras[judge]);
         let at = |moves: &[f64]| learned_poses(learned, reference, moves);
         let first = at(&vec![0.0; reference.len()]);
         let tests: Vec<_> = self.moves.iter().map(|moves| at(moves)).collect();
@@ -149,9 +155,12 @@ impl Exam {
             let shift = middle * farther;
             let matches: Vec<(usize, Sums)> = parts
                 .iter()
-                .map(|(motions, places)| {
+                .zip(&links)
+                .map(|((motions, places), link)| {
+                    let own = matches[link - 1];
                     let places: Vec<Pair> = places.iter().map(|place| (*place, shift)).collect();
                     (1..truth.len())
+                        .filter(|real| own.is_none_or(|own| own == *real))
                         .map(|real| (real, Sums::new(motions, &truth[real], &places)))
                         .min_by(|a, b| a.1.least().total_cmp(&b.1.least()))
                         .unwrap()

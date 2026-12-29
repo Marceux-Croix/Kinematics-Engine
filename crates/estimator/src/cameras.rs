@@ -26,7 +26,8 @@ pub(crate) fn with_first(seen: &Observations, other: usize) -> Observations {
     seen
 }
 
-fn swapped(camera: usize, other: usize) -> usize {
+/// The number of a camera in the data of `with_first`.
+pub(crate) fn swapped(camera: usize, other: usize) -> usize {
     match camera {
         0 => other,
         camera if camera == other => 0,
