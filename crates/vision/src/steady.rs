@@ -32,6 +32,11 @@ const CLEAR: f32 = 2000.0;
 const AWAY: f32 = 1.0 / 20.0;
 const ROUND_TRIP: f32 = 0.7;
 const ALIKE: f32 = 0.8;
+/// A mark that shifted less than this, in pixels, stands where it stood.
+const IN_PLACE: f64 = 1.0;
+/// When this share of the marks stands where it stood, the camera did not move: that would
+/// shift them all. The other marks are on things that move by themselves, as a curtain does.
+const ENOUGH_IN_PLACE: f64 = 0.25;
 /// Widest shift that is searched, in pixels of the smallest picture.
 const WIDEST: i32 = 12;
 
@@ -62,6 +67,9 @@ impl Steady {
             return None;
         }
         let shifts = self.shifts_of(&self.still, now);
+        if let Some(shift) = shift_in_place(&shifts, self.still.len()) {
+            return Some(shift);
+        }
         if shifts.len() < FEWEST_AGAIN.max(self.still.len() / 4) {
             return Some(f64::INFINITY);
         }
@@ -72,6 +80,9 @@ impl Steady {
     /// cover many of them, so lost marks say nothing. `None` when few are found again.
     pub fn shift_behind(&self, now: &Gray) -> Option<f64> {
         let shifts = self.shifts_of(&self.background, now);
+        if let Some(shift) = shift_in_place(&shifts, shifts.len()) {
+            return Some(shift);
+        }
         (shifts.len() >= FEWEST_AGAIN).then(|| shifts[shifts.len() / 2])
     }
 
@@ -136,6 +147,14 @@ impl Steady {
         };
         places.iter().map(find).collect()
     }
+}
+
+/// Usual shift of the marks that stand where they stood, when these are enough of `all` marks.
+/// The shifts are sorted.
+fn shift_in_place(shifts: &[f64], all: usize) -> Option<f64> {
+    let standing = shifts.partition_point(|shift| *shift < IN_PLACE);
+    let is_enough = standing >= FEWEST_AGAIN && standing as f64 >= ENOUGH_IN_PLACE * all as f64;
+    is_enough.then(|| shifts[standing / 2])
 }
 
 /// Pixel centers lie half a pixel in from the corner of the picture.
@@ -247,6 +266,28 @@ mod tests {
         assert!(shift < 0.5, "{shift} with {marks} marks");
         let elsewhere = steady.shift(&wall_with_marks(13, 13)).unwrap();
         assert!(elsewhere > 100.0);
+    }
+
+    /// The wall with everything left of `edge` moved to the right, as a curtain before it.
+    fn wall_with_curtain(edge: usize, moved: usize) -> Gray {
+        let wall = wall_behind_bar(0, 0);
+        let from = |x: usize| if x < edge { x.saturating_sub(moved) } else { x };
+        let places = 0..wall.values.len();
+        let values = places.map(|index| wall.at(from(index % wall.width), index / wall.width));
+        Gray {
+            values: values.collect(),
+            ..wall
+        }
+    }
+
+    #[test]
+    fn a_curtain_that_sways_is_not_a_moved_camera() {
+        let steady = Steady::new(wall_with_curtain(400, 0), |_, _| false);
+        let swayed = steady.shift(&wall_with_curtain(400, 6)).unwrap();
+        assert!(swayed < 0.5, "{swayed}");
+        // A moved camera shifts all marks.
+        let bumped = steady.shift(&wall_with_curtain(640, 6)).unwrap();
+        assert!((bumped - 6.0).abs() < 0.5, "{bumped}");
     }
 
     /// Only the edges of a dark arm change visibly when it moves a little.
