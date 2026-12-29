@@ -7,20 +7,25 @@
 //! The line holds: the words, links right, links not known, links wrong, loops learned, real
 //! loops, pixel error, poses, by what share the machine is learned too near, the first doubt, and for each learned link the real
 //! link, whether it is known, the largest error of its direction in degrees and of its place
-//! as a share of the size of the machine. The seconds come last.
+//! as a share of the size of the machine. Then comes the largest error of a passive joint in
+//! degrees over the visited range, for a loop, and the seconds come last.
 
 #[path = "../../tests/common/mod.rs"]
 #[allow(dead_code)]
 mod common;
+mod identity;
 mod judge;
+mod passive;
 
 use common::truth_from_below;
 use device::Camera;
 use estimator::{Observations, find_structure, fit, to_mechanism};
+use identity::{matches, real_links};
 use judge::Exam;
 use learner::{InformedExplorer, Plan, Tools, watch_arm};
 use mechanism::MotorAddress;
 use neural::{Model, NeuralTracker, TrackerFiles};
+use passive::passive_error;
 use sim::*;
 use std::{
     env, fs,
@@ -51,7 +56,8 @@ fn main() {
     let begun = Instant::now();
     let place = [direction, height, distance];
     let result = learn(design, place, view, seed as u64, kept);
-    let result = result.unwrap_or_else(|problem| format!("0,,,,,,,,{}", problem.replace(',', ";")));
+    let result =
+        result.unwrap_or_else(|problem| format!("0,,,,,,,,{},,", problem.replace(',', ";")));
     println!("{},{result},{}", words.join(","), begun.elapsed().as_secs());
 }
 
@@ -71,11 +77,11 @@ fn learn(
         views.push(webcam_around(&world, beside, view, SIZE));
     }
     let mut cameras: Vec<Box<dyn Camera>> = views
-        .into_iter()
+        .iter()
         .enumerate()
         .map(|(index, view)| {
             let faults = WebcamFaults::poor(seed + 100 * index as u64);
-            let camera = SimCamera::new(world.clone(), view, SIZE).with_faults(faults);
+            let camera = SimCamera::new(world.clone(), view.clone(), SIZE).with_faults(faults);
             Box::new(camera) as Box<dyn Camera>
         })
         .collect();
@@ -90,6 +96,7 @@ fn learn(
         let text = serde_json::to_string(&seen).expect("plain numbers");
         fs::write(file, text).expect("the folder of `SEEN` can be written");
     }
+    let real = real_links(world.design(), &views, SIZE, &seen);
     let fit = fit(&seen, &find_structure(&seen, NOISE), NOISE).map_err(|e| e.to_string())?;
     let motors = seen.motors[0].len();
     let names: Vec<_> = (0..motors).map(|m| MotorAddress(m.to_string())).collect();
@@ -102,8 +109,11 @@ fn learn(
         moved.fold([0.0_f64; 2], |[low, high], at| [low.min(at), high.max(at)])
     };
     let ranges: Vec<_> = (0..motors).map(range).collect();
+    let matches = matches(&fit, &real);
     let exam = Exam::new(&world, start, &seen.motors[0], &ranges);
-    let (verdicts, too_near) = exam.judge(&learned, &seen.motors[0], &model);
+    let (verdicts, too_near) = exam.judge(&learned, &seen.motors[0], &views, &matches);
+    let passive = passive_error(world.design(), &learned, &matches, ranges[0]);
+    let passive = passive.map_or(String::new(), |error| format!("{error:.2}"));
     let known: Vec<_> = verdicts.iter().filter(|verdict| verdict.is_known).collect();
     let wrong = known
         .iter()
@@ -118,7 +128,7 @@ fn learn(
         .collect();
     let doubt = (0..fit.solved.len()).find_map(|joint| fit.doubt(joint));
     Ok(format!(
-        "{},{},{wrong},{},{},{:.2},{},{too_near:.3},{},{}",
+        "{},{},{wrong},{},{},{:.2},{},{too_near:.3},{},{},{passive}",
         known.len() - wrong,
         verdicts.len() - known.len(),
         learned.loops.len(),
