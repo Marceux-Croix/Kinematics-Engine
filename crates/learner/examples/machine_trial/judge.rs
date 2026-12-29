@@ -10,7 +10,7 @@ use std::time::Duration;
 
 const TESTS: usize = 20;
 /// The machine may be this many percent nearer or farther than it was learned.
-const MOST_FARTHER: i32 = 25;
+const MOST_FARTHER: i32 = 60;
 
 /// A place and the shift of the whole machine.
 type Pair = (Point3<f64>, Vector3<f64>);

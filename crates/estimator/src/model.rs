@@ -217,15 +217,17 @@ impl Fit {
         self.covariance
             .as_ref()
             .is_some_and(|covariance| covariance[(0, 0)].max(0.0).sqrt() > UNCLEAR)
-            || (self.moves_several_parts() && self.has_lens_at_limit())
+            || (self.moves_several_parts() && self.has_unusual_lens())
     }
 
-    /// Whether only the pull back into the usual range holds the focal length. The parts of
-    /// one motor turn about parallel axes, which show the lens poorly. Every linkage that was
-    /// ever taken for another one had such a lens.
-    fn has_lens_at_limit(&self) -> bool {
-        const TOUCHES: f64 = 1e-3;
-        focal_excess(self, 0).abs() > TOUCHES
+    /// Whether some camera got a lens that is not a usual one. The parts of one motor turn about
+    /// parallel axes, which show the lens poorly. In pictures from a webcam of 55 degrees, right
+    /// answers had views of 52 to 59 degrees, and the one with wrong directions had 36.
+    fn has_unusual_lens(&self) -> bool {
+        /// Focal lengths, as multiples of the picture width: views from 80 to 42 degrees.
+        const USUAL: std::ops::RangeInclusive<f64> = 0.6..=1.3;
+        let share = |lens: &Lens| lens.focal / (2.0 * lens.center[0]);
+        !self.lenses.iter().all(|lens| USUAL.contains(&share(lens)))
     }
 
     /// Whether some motor moves more than one part.
