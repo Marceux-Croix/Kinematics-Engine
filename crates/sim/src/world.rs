@@ -1,7 +1,7 @@
 //! The state of the simulated arm over time, shared by its motors and cameras.
 
-use crate::{ArmDesign, Clock, motor::Servo};
-use mechanism::{JointId, MotorAddress, link_poses};
+use crate::{ArmDesign, Clock, Coupling, motor::Servo};
+use mechanism::{JointId, LinkId, MotorAddress, link_poses};
 use nalgebra::{Isometry3, Vector3, center};
 use std::{
     io,
@@ -50,17 +50,20 @@ pub struct Truth {
 impl SimWorld {
     pub fn new(design: ArmDesign, clock: Clock) -> Self {
         let joints = design.start.clone();
-        let servos: Vec<Servo> = joints
-            .iter()
-            .enumerate()
-            .map(|(index, position)| Servo::at(to_motor(&design, index, *position)))
-            .collect();
+        let servos: Vec<Servo> = match &design.coupling {
+            Coupling::Serial => joints
+                .iter()
+                .enumerate()
+                .map(|(index, position)| Servo::at(to_motor(&design, index, *position)))
+                .collect(),
+            Coupling::Linked(linkage) => linkage.start.iter().map(|p| Servo::at(*p)).collect(),
+        };
         let simulated_to = clock.now();
         Self {
             design: Arc::new(design),
             clock,
             state: Arc::new(Mutex::new(State {
-                hands: vec![None; servos.len()],
+                hands: vec![None; joints.len()],
                 hands_until: Duration::ZERO,
                 servos,
                 joints,
@@ -145,9 +148,11 @@ impl SimWorld {
     }
 
     /// Moves a joint as a hand would. It has an effect only while torque is off.
+    /// A hand has no effect on a linked machine.
     pub fn push_joint(&self, joint: JointId, position: f64) {
         let mut state = self.advance();
-        if state.servos[joint.0].torque_on {
+        let serial = matches!(self.design.coupling, Coupling::Serial);
+        if !serial || state.servos[joint.0].torque_on {
             return;
         }
         let stops = self.design.mechanism.joints[joint.0].range.value;
@@ -200,21 +205,35 @@ impl SimWorld {
             state.simulated_to += Duration::from_secs_f64(steps as f64 * STEP);
         }
         if steps > 0 {
-            let held = now < state.hands_until;
-            for index in 0..state.servos.len() {
-                let pull = state.hands[index].filter(|_| held).map(|place| {
-                    let ratio = self.design.mechanism.actuation.terms[index].ratio;
-                    let away = (place - state.joints[index]) * ratio.signum();
-                    (HAND_STIFFNESS * away).clamp(-HAND_STRENGTH, HAND_STRENGTH)
-                });
-                state.servos[index].push = pull.unwrap_or_default();
-            }
-            let holding = holding_torques(&self.design, &state.joints);
-            for _ in 0..steps {
-                step(&self.design, &mut state, &holding);
+            match &self.design.coupling {
+                Coupling::Serial => self.advance_serial(&mut state, now, steps),
+                Coupling::Linked(linkage) => {
+                    for _ in 0..steps {
+                        linkage.step(&mut state.servos, STEP);
+                    }
+                    let motors: Vec<f64> = state.servos.iter().map(|s| s.position).collect();
+                    state.joints = linkage.joints(&motors);
+                }
             }
         }
         state
+    }
+
+    /// One motor for each joint, with the pull of hands, weight, play and the table.
+    fn advance_serial(&self, state: &mut State, now: Duration, steps: usize) {
+        let held = now < state.hands_until;
+        for index in 0..state.servos.len() {
+            let pull = state.hands[index].filter(|_| held).map(|place| {
+                let ratio = self.design.mechanism.actuation.terms[index].ratio;
+                let away = (place - state.joints[index]) * ratio.signum();
+                (HAND_STIFFNESS * away).clamp(-HAND_STRENGTH, HAND_STRENGTH)
+            });
+            state.servos[index].push = pull.unwrap_or_default();
+        }
+        let holding = holding_torques(&self.design, &state.joints);
+        for _ in 0..steps {
+            step(&self.design, state, &holding);
+        }
     }
 }
 
@@ -295,7 +314,8 @@ fn holding_torques(design: &ArmDesign, joints: &[f64]) -> Vec<f64> {
             let joint = &design.mechanism.joints[index];
             let frame = poses[joint.child.0];
             let axis = frame * joint.axis.value;
-            let torque: f64 = (joint.child.0..poses.len())
+            let torque: f64 = (0..poses.len())
+                .filter(|&link| carries(design, joint.child, link))
                 .map(|link| {
                     let (start, end, _) = design.mechanism.links[link].shape[0];
                     let middle = poses[link] * center(&start, &end);
@@ -306,6 +326,18 @@ fn holding_torques(design: &ArmDesign, joints: &[f64]) -> Vec<f64> {
             -torque / design.rated_torque
         })
         .collect()
+}
+
+/// Whether `link` is `from` or hangs on it.
+fn carries(design: &ArmDesign, from: LinkId, mut link: usize) -> bool {
+    while link != from.0 {
+        let joints = &design.mechanism.joints;
+        match joints.iter().find(|joint| joint.child.0 == link) {
+            Some(joint) => link = joint.parent.0,
+            None => return false,
+        }
+    }
+    true
 }
 
 fn to_motor(design: &ArmDesign, joint: usize, position: f64) -> f64 {

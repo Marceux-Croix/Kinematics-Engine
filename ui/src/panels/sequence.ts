@@ -20,6 +20,9 @@ export class SequencePanel implements Panel {
   private readonly saved = make("div", { className: "row" });
   private readonly empty = make("p", { className: "dim" }, "There are no steps yet.");
   private readonly grip = make("div", { className: "row" });
+  private readonly tipStep = button("Tip at this place", () =>
+    this.send({ type: "add_step", name: null, tip: true }),
+  );
   private isAsking = false;
   private sequence: Sequence = { name: "", model: "", steps: [] };
 
@@ -49,7 +52,7 @@ export class SequencePanel implements Panel {
       drawer(
         "More steps",
         row(
-          button("Tip at this place", () => send({ type: "add_step", name: null, tip: true })),
+          this.tipStep,
           button("Wait", step({ name: "Wait", do: "wait", seconds: 1 })),
           button("Repeat", () => this.addRepeat()),
         ),
@@ -105,6 +108,7 @@ export class SequencePanel implements Panel {
 
   state(state: ArmState): void {
     const { running, mode } = state;
+    this.tipStep.textContent = state.tips.length > 1 ? "Tips at this place" : "Tip at this place";
     const step = running?.step ?? null;
     [...this.list.children].forEach((row, index) => row.classList.toggle("now", index === step));
     this.run.disabled = this.sequence.steps.length === 0 || mode !== "ready" || state.busy;

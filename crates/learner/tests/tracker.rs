@@ -3,8 +3,9 @@
 
 use device::{Camera, MotorBus};
 use nalgebra::Point3;
+use neural::{Model, NeuralTracker, TrackerFiles};
 use sim::*;
-use std::time::Duration;
+use std::{path::Path, sync::Arc, time::Duration};
 use vision::{ClassicTracker, Gray, Tracker, average};
 
 const SIZE: [u32; 2] = [1280, 720];
@@ -53,10 +54,28 @@ impl Scene {
     }
 }
 
-/// For each motor, the share of the points on the moving links that is still
-/// followed after five steps, with the share that is followed at the right place.
 #[test]
-fn points_stay_followed_while_the_arm_swings() {
+fn the_classical_tracker_keeps_points_while_the_arm_swings() {
+    let (right, wrong) = shares(&mut ClassicTracker::default());
+    assert!(wrong < 1.0 / 12.0, "points slide on the arm");
+    assert!(right > 0.3);
+}
+
+#[test]
+fn the_neural_tracker_keeps_most_points_while_the_arm_swings() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models/locotrack");
+    let files = TrackerFiles::in_folder(&folder).expect("run scripts/get-runtime first");
+    let model = Arc::new(Model::load(&files).unwrap());
+    let fault = Arc::default();
+    let (right, wrong) = shares(&mut NeuralTracker::new(model, Arc::clone(&fault)));
+    assert_eq!(*fault.lock().unwrap(), None);
+    assert!(wrong < 1.0 / 12.0, "points slide on the arm");
+    assert!(right > 0.6);
+}
+
+/// After five steps of each motor: the share of the visible points on the moving links that
+/// is followed at the right place, and the share of the followed ones at a wrong place.
+fn shares(tracker: &mut dyn Tracker) -> (f64, f64) {
     let mut scene = Scene::new(3);
     let motors = scene.bus.scan().unwrap();
     let start: Vec<f64> = motors
@@ -66,11 +85,10 @@ fn points_stay_followed_while_the_arm_swings() {
     let first = scene.look(0, 0.0, &start);
     let mut moving = vec![];
     for motor in 0..6 {
-        moving.push(scene.look(motor, 0.09, &start));
-        moving.push(scene.look(motor, -0.09, &start));
+        moving.push(scene.look(motor, 0.18, &start));
+        moving.push(scene.look(motor, -0.18, &start));
     }
     scene.look(0, 0.0, &start);
-    let mut tracker = ClassicTracker::default();
     let places = tracker.start(first, &moving);
     let lens = scene.camera.true_model().clone();
     let truth = scene.world.truth();
@@ -129,6 +147,5 @@ fn points_stay_followed_while_the_arm_swings() {
     }
     let mean = shares.iter().sum::<f64>() / shares.len() as f64;
     println!("share that is followed: {mean:.2}, {wrong} of {all} wrong");
-    assert!(wrong * 12 < all, "points slide on the arm");
-    assert!(mean > 0.3);
+    (mean, wrong as f64 / all as f64)
 }

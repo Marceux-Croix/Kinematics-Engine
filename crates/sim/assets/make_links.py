@@ -83,4 +83,5 @@ def main():
             file.write(rows.tobytes())
 
 
-main()
+if __name__ == "__main__":
+    main()

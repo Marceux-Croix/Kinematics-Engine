@@ -2,13 +2,15 @@
 //! window.
 
 mod connection;
+mod devices;
+mod template;
 mod words;
 
 use anyhow::bail;
 use clap::{Parser, Subcommand};
 use connection::Connection;
 use protocol::Command;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Controls the arm of a running workbench.
 #[derive(Parser)]
@@ -28,8 +30,17 @@ enum Task {
     Status,
     /// Confirms that nobody is near the arm. Only a person may say this.
     AreaIsClear,
-    /// Stops the arm at once.
+    /// Stops the arm at once, and puts every output at rest.
     Stop,
+    /// Lists the outputs and inputs of the machine, and the motors that move
+    /// nothing that the cameras can see.
+    Devices,
+    /// Sets an output, for example a pump or a heater.
+    Output {
+        id: String,
+        #[arg(allow_negative_numbers = true)]
+        value: f64,
+    },
     /// Learns the arm and its limits.
     Learn,
     /// Finds a camera again that was moved.
@@ -42,7 +53,14 @@ enum Task {
     },
     /// Moves the tip to a place, in the units of the model.
     #[command(allow_negative_numbers = true)]
-    Tip { x: f64, y: f64, z: f64 },
+    Tip {
+        x: f64,
+        y: f64,
+        z: f64,
+        /// Which tip, for a machine with several. `status` lists them, from 1.
+        #[arg(long)]
+        tip: Option<usize>,
+    },
     /// Opens or closes the gripper.
     Gripper {
         #[arg(value_parser = ["open", "close"])]
@@ -57,10 +75,18 @@ enum Task {
     /// Works with motion sequences.
     #[command(subcommand)]
     Sequence(SequenceTask),
-    /// Writes the learned arm to a URDF file.
-    Export { file: PathBuf },
+    /// Writes the learned arm to a URDF file, or to a MuJoCo file (MJCF) when the
+    /// name ends in ".xml" or ".mjcf" or the format says so.
+    Export {
+        file: PathBuf,
+        #[arg(long, value_parser = ["urdf", "mjcf"])]
+        format: Option<String>,
+    },
     /// Sends any command as JSON, for example '{"type":"stop"}'.
     Send { json: String },
+    /// Makes a new plugin from a template, builds it and runs its test. No
+    /// workbench is needed.
+    NewPlugin(template::NewPlugin),
 }
 
 #[derive(Subcommand)]
@@ -90,6 +116,9 @@ enum SequenceTask {
 
 fn main() -> anyhow::Result<()> {
     let options = Options::parse();
+    if let Task::NewPlugin(wanted) = &options.task {
+        return template::make(wanted);
+    }
     let workbench = Connection::to(options.port);
     let index = |joint: usize| match joint.checked_sub(1) {
         Some(index) => Ok(index),
@@ -100,8 +129,15 @@ fn main() -> anyhow::Result<()> {
             print!("{}", words::describe(&workbench.state()?));
             return Ok(());
         }
-        Task::Export { file } => {
-            std::fs::write(&file, workbench.urdf()?)?;
+        Task::Devices => {
+            let (hello, state) = (workbench.hello()?, workbench.state()?);
+            print!("{}", devices::describe(&hello, &state));
+            return Ok(());
+        }
+        Task::Output { id, value } => Command::SetOutput { output: id, value },
+        Task::Export { file, format } => {
+            let format = format.unwrap_or_else(|| format_of(&file).into());
+            std::fs::write(&file, workbench.model(&format)?)?;
             println!("Wrote {}.", file.display());
             return Ok(());
         }
@@ -111,6 +147,7 @@ fn main() -> anyhow::Result<()> {
             }
             return Ok(());
         }
+        Task::NewPlugin(_) => unreachable!("answered before"),
         Task::AreaIsClear => Command::AreaIsClear,
         Task::Stop => Command::Stop,
         Task::Learn => Command::Learn,
@@ -119,7 +156,16 @@ fn main() -> anyhow::Result<()> {
             joint: index(joint)?,
             position: degrees.to_radians(),
         },
-        Task::Tip { x, y, z } => Command::MoveTip { place: [x, y, z] },
+        Task::Tip { x, y, z, tip } => Command::MoveTip {
+            place: [x, y, z],
+            tip: tip
+                .map(|number| {
+                    number
+                        .checked_sub(1)
+                        .ok_or_else(|| anyhow::anyhow!("tips are numbered from 1"))
+                })
+                .transpose()?,
+        },
         Task::Gripper { how } => Command::Gripper {
             open: how == "open",
         },
@@ -134,7 +180,10 @@ fn main() -> anyhow::Result<()> {
         Task::Sequence(task) => sequence_command(task),
         Task::Send { json } => serde_json::from_str(&json)?,
     };
-    let waits = !matches!(command, Command::Stop | Command::Pause { .. });
+    let waits = !matches!(
+        command,
+        Command::Stop | Command::Pause { .. } | Command::SetOutput { .. }
+    );
     let answer = workbench.ask(&command)?;
     if !answer.ok {
         bail!("{}", answer.reason.unwrap_or_default());
@@ -150,6 +199,18 @@ fn main() -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+fn format_of(file: &Path) -> &'static str {
+    let ends = |end: &str| {
+        let extension = file.extension();
+        extension.is_some_and(|e| e.eq_ignore_ascii_case(end))
+    };
+    if ends("xml") || ends("mjcf") {
+        "mjcf"
+    } else {
+        "urdf"
+    }
 }
 
 fn sequence_command(task: SequenceTask) -> Command {
@@ -173,6 +234,18 @@ mod tests {
     #[test]
     fn the_options_are_consistent() {
         Options::command().debug_assert();
+    }
+
+    #[test]
+    fn the_name_of_the_file_picks_the_format() {
+        for (name, format) in [
+            ("a.urdf", "urdf"),
+            ("a", "urdf"),
+            ("a.XML", "mjcf"),
+            ("a.mjcf", "mjcf"),
+        ] {
+            assert_eq!(format_of(Path::new(name)), format, "{name}");
+        }
     }
 
     #[test]

@@ -34,6 +34,9 @@ export const ready: ArmState = {
   bumped: [],
   notice: null,
   skeletons: [],
+  tips: [],
+  outputs: [],
+  readings: [],
 };
 
 export const fresh: Hello = {
@@ -45,6 +48,8 @@ export const fresh: Hello = {
   measurable: [],
   boxes: [],
   floor: null,
+  outputs: [],
+  inputs: [],
   sequence: { name: "", model: "", steps: [] },
   saved: [],
   plugins: [],

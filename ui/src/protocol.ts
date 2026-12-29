@@ -22,11 +22,17 @@ export interface Joint {
   origin: Learned<Pose>;
   axis: Learned<Triple>;
   range: Learned<[number, number]>;
+  /** A passive joint has no motor; a closed loop moves it. */
+  drive?: "active" | "passive";
 }
 
 export interface Mechanism {
   links: { name: string; shape: [Triple, Triple, number][] }[];
   joints: Joint[];
+  /** Links that must meet. A robot file (URDF) cannot describe them. */
+  loops?: unknown[];
+  actuators?: { address: string }[];
+  actuation?: { terms: { motor: string; joint: number; ratio: number }[] };
   millimeters_per_unit?: Learned<number> | null;
   /** Where the cameras stand, in the frame of the first link. */
   cameras?: { pose: Learned<Pose> }[];
@@ -45,6 +51,7 @@ export type Box = [Triple, Triple];
 export type Action =
   | { do: "pose"; motors: Record<string, number> }
   | { do: "tip"; place: Triple }
+  | { do: "tips"; targets: { tip: number; place: Triple }[] }
   | { do: "path"; motors: string[]; points: number[][]; seconds: number }
   | { do: "gripper"; open: boolean }
   | { do: "wait"; seconds: number }
@@ -80,6 +87,15 @@ export interface PluginInfo {
   problem: string | null;
 }
 
+/** An output or input that the machine has besides motors and cameras. */
+export interface Channel {
+  id: string;
+  /** What it acts on or measures, in the words of the device. */
+  quantity: string;
+  unit: string;
+  range: [number, number];
+}
+
 export interface Hello {
   type: "hello";
   model: Mechanism | null;
@@ -95,6 +111,8 @@ export interface Hello {
   sequence: Sequence;
   saved: string[];
   plugins: PluginInfo[];
+  outputs: Channel[];
+  inputs: Channel[];
   /** The step that is not possible, with the reason. */
   problem: [number, string] | null;
 }
@@ -113,6 +131,8 @@ export interface ArmState {
   joints: (number | null)[];
   goals: (number | null)[];
   tip: Triple | null;
+  /** Every tip, with where each camera sees it. */
+  tips: TipMark[];
   motors: Motor[];
   mode: "locked" | "ready" | "guiding" | "stopped";
   /** Share of the learning that is done, while the arm learns. */
@@ -124,6 +144,14 @@ export interface ArmState {
   notice: string | null;
   /** For each camera, the learned links in fractions of the picture. */
   skeletons: Line[][];
+  /** What each output is set to. */
+  outputs: { id: string; value: number }[];
+  readings: { id: string; value: number | null }[];
+}
+
+export interface TipMark {
+  place: Triple;
+  seen: ([number, number] | null)[];
 }
 
 /** A planned motion for the ghost arm. */
@@ -142,11 +170,12 @@ export type Command =
   | { type: "area_is_clear" | "stop" | "learn" | "look_again" | "end_jog" }
   | { type: "save_sequence" | "check_sequence" | "guide" | "end_guide" }
   | { type: "set_joint"; joint: number; position: number }
-  | { type: "click"; camera: number; at: [number, number] }
-  | { type: "move_tip"; place: Triple }
+  | { type: "click"; camera: number; at: [number, number]; tip?: number }
+  | { type: "move_tip"; place: Triple; tip?: number }
   | { type: "jog_joint"; joint: number; speed: number }
-  | { type: "jog_tip"; direction: Triple }
+  | { type: "jog_tip"; direction: Triple; tip?: number }
   | { type: "gripper"; open: boolean }
+  | { type: "set_output"; output: string; value: number }
   | { type: "set_gripper"; joint: number | null; open: number; closed: number }
   | { type: "set_length"; joints: [number, number]; millimeters: number }
   | { type: "set_boxes"; boxes: Box[] }

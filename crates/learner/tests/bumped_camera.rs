@@ -1,7 +1,7 @@
 //! A camera is knocked out of its place, after and during the learning.
 
 use device::{Camera, Frame, MotorBus};
-use estimator::{find_structure, fit};
+use estimator::{Observations, find_structure, fit};
 use learner::*;
 use mechanism::Learned;
 use nalgebra::{Isometry3, Point3, Vector3};
@@ -118,10 +118,28 @@ fn the_arm_moving_is_not_a_bump() {
 /// The bump comes in the middle of the single moves.
 #[test]
 fn learning_goes_on_after_a_bump() {
+    let seen = learn_with_a_bump(Duration::from_secs(150));
+    assert_eq!(seen.picture_sizes.len(), 2);
+    let kept = seen.tracks.iter().filter(|track| track.camera == 0);
+    let earlier = kept.flat_map(|track| track.pixels.iter().flatten()).count();
+    assert!(earlier > 1000, "the earlier data was lost");
+}
+
+/// Nothing is learned yet, so the program looks for the moving parts again.
+#[test]
+fn a_bump_during_the_first_look_leaves_one_view() {
+    let seen = learn_with_a_bump(Duration::from_secs(20));
+    assert_eq!(seen.picture_sizes.len(), 1);
+}
+
+/// Checks that the arm is learned well, although its camera is bumped at that time.
+fn learn_with_a_bump(at: Duration) -> Observations {
     let world = SimWorld::new(desktop_arm(), Clock::manual());
     let camera = camera(&world, 1);
-    let start = camera.true_model().clone();
+    let start = camera.true_model().pose.value;
     let bump = camera.bump();
+    let turn = Vector3::new(0.02, -0.04, 0.03);
+    let change = Isometry3::new(Vector3::new(0.01, 0.0, 0.0), turn);
     let mut cameras: Vec<Box<dyn Camera>> = vec![Box::new(camera)];
     let clock = world.clock().clone();
     let mut bumped = false;
@@ -131,10 +149,9 @@ fn learning_goes_on_after_a_bump() {
             cameras: &mut cameras,
             wait: &mut |time| {
                 clock.wait(time);
-                if !bumped && clock.now() > Duration::from_secs(60) {
+                if !bumped && clock.now() > at {
                     bumped = true;
-                    let turn = Vector3::new(0.02, -0.04, 0.03);
-                    bump.by(Isometry3::new(Vector3::new(0.01, 0.0, 0.0), turn));
+                    bump.by(change);
                 }
             },
             tracker: &|| Box::<ClassicTracker>::default(),
@@ -144,17 +161,14 @@ fn learning_goes_on_after_a_bump() {
         &Plan::default(),
     )
     .unwrap();
-    let seen = &watched.seen;
+    let seen = watched.seen;
     println!("{} poses, views {:?}", seen.motors.len(), watched.views);
-    assert_eq!(
-        (seen.picture_sizes.len(), &watched.views[..]),
-        (2, &[1][..])
-    );
-    let kept = seen.tracks.iter().filter(|track| track.camera == 0);
-    let earlier = kept.flat_map(|track| track.pixels.iter().flatten()).count();
-    assert!(earlier > 1000, "the earlier data was lost");
-
-    let fit = fit(seen, &find_structure(seen, NOISE), NOISE).unwrap();
+    let fit = fit(&seen, &find_structure(&seen, NOISE), NOISE).unwrap();
+    // The fit counts from the first view that was kept.
+    let first = match seen.picture_sizes.len() {
+        1 => start * change,
+        _ => start,
+    };
     let design = &world.design().mechanism;
     let truth = world.truth();
     let mut errors = vec![];
@@ -162,7 +176,7 @@ fn learning_goes_on_after_a_bump() {
         let learned = fit.structure.joint_of(motor).unwrap();
         let sign = design.actuation.terms[motor].ratio.signum();
         let axis = truth.link_poses[motor + 1] * (joint.axis.value * sign);
-        let axis = start.pose.value.inverse() * axis;
+        let axis = first.inverse() * axis;
         let error = axis.angle(&fit.screws[learned].direction).to_degrees();
         println!(
             "joint {}: {:?}, {error:.2} deg",
@@ -174,4 +188,5 @@ fn learning_goes_on_after_a_bump() {
     }
     errors.sort_by(f64::total_cmp);
     assert!(errors[3] < 1.0);
+    seen
 }

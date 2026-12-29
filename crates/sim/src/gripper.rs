@@ -1,8 +1,8 @@
 //! A plain gripper of our own shape for an arm that ends in a bare flange. It does not
 //! open.
 
-use crate::{ArmDesign, Facet, Mesh};
-use nalgebra::{Point3, Vector3};
+use crate::{ArmDesign, Mesh, solids::block};
+use nalgebra::Point3;
 use std::sync::Arc;
 
 /// Two opposite corners in the frame of the flange, in meters, and a color.
@@ -28,7 +28,11 @@ pub(crate) fn with_gripper(mut design: ArmDesign) -> ArmDesign {
     };
     let mut links = mesh.0.as_ref().clone();
     if let Some(flange) = links.last_mut() {
-        flange.extend(BLOCKS.iter().flat_map(block));
+        flange.extend(
+            BLOCKS
+                .iter()
+                .flat_map(|(low, high, color)| block(*low, *high, *color)),
+        );
     }
     design.mesh = Some(Mesh(Arc::new(links)));
     if let (Some(link), Some(mass)) = (design.mechanism.links.last_mut(), design.masses.last_mut())
@@ -38,35 +42,6 @@ pub(crate) fn with_gripper(mut design: ArmDesign) -> ArmDesign {
         *mass += MASS;
     }
     design
-}
-
-/// The twelve triangles of a block.
-fn block((low, high, color): &Block) -> Vec<Facet> {
-    let corner = |bits: usize| {
-        Point3::from([0, 1, 2].map(|axis| {
-            if bits >> axis & 1 == 0 {
-                low[axis]
-            } else {
-                high[axis]
-            }
-        }))
-    };
-    let mut facets = vec![];
-    for axis in 0..3 {
-        let (u, v) = (1 << ((axis + 1) % 3), 1 << ((axis + 2) % 3));
-        for side in [0, 1 << axis] {
-            let mut normal = Vector3::zeros();
-            normal[axis] = if side == 0 { -1.0 } else { 1.0 };
-            for middle in [u, v] {
-                facets.push(Facet {
-                    corners: [side, side + middle, side + u + v].map(corner),
-                    normals: [normal; 3],
-                    color: *color,
-                });
-            }
-        }
-    }
-    facets
 }
 
 #[cfg(test)]

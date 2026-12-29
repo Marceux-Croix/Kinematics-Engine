@@ -1,6 +1,7 @@
 //! Runs the learning beside the control loop: first the joints, then their limits.
 
 use crate::{
+    following::Following,
     knowledge::{clearance, joints_at, lowest},
     plugin_desk::PluginDesk,
     recorded_camera::RecordedCamera,
@@ -10,19 +11,19 @@ use estimator::{find_structure, fit, to_mechanism};
 use learner::{End, Explorer, InformedExplorer, Open, Plan, ProbePlan, Prober, Tools, watch_arm};
 use mechanism::{JointId, Learned, Mechanism, MotorAddress};
 use motion::{Block, ContactChecker, Surroundings};
-use plugins::{PluginExplorer, PluginTracker};
+use plugins::PluginExplorer;
 use protocol::PluginKind;
 use safety::{GuardedBus, messages::Mode};
 use std::{
     sync::{
-        Arc, Mutex,
+        Arc,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
     thread,
     time::{Duration, Instant},
 };
-use vision::{ClassicTracker, Steady, Tracker};
+use vision::Steady;
 
 /// Usual error of the point tracker, in pixels.
 const TRACKING_NOISE: f64 = 0.4;
@@ -116,6 +117,7 @@ pub struct Setup {
     pub cameras: Vec<Box<dyn Camera>>,
     pub blocks: Vec<Block>,
     pub plugins: PluginDesk,
+    pub following: Following,
     /// Whether the pictures go to the session record.
     pub record_pictures: bool,
 }
@@ -135,9 +137,9 @@ pub fn start(setup: Setup) -> Learning {
             .map(|(index, camera)| recorded(index, camera, tell.clone()))
             .collect();
     }
-    let (blocks, plugins) = (setup.blocks, setup.plugins);
+    let (blocks, plugins, following) = (setup.blocks, setup.plugins, setup.following);
     thread::spawn(move || {
-        let end = match learn(bus, cameras, blocks, &plugins, &tell) {
+        let end = match learn(bus, cameras, blocks, &plugins, &following, &tell) {
             Ok(()) => News::Done,
             Err(error) => News::Failed(error.to_string()),
         };
@@ -151,6 +153,7 @@ fn learn(
     mut cameras: Vec<Box<dyn Camera>>,
     blocks: Vec<Block>,
     plugins: &PluginDesk,
+    following: &Following,
     tell: &mpsc::Sender<News>,
 ) -> anyhow::Result<()> {
     let one_camera = cameras.len() == 1;
@@ -160,20 +163,15 @@ fn learn(
     let motors: Vec<MotorInfo> = bus.scan()?;
     let motors: Vec<_> = motors.into_iter().filter(|m| m.reports_position).collect();
     let tracker_slot = plugins.slot(PluginKind::Tracker);
-    let tracker_fault = Arc::<Mutex<Option<String>>>::default();
     if tracker_slot.is_some() && !one_camera {
         let words = "A tracker plugin works with one camera only. The built-in tracker is used.";
         let _ = tell.send(News::Remark(words.into()));
     }
     // One tracker plugin follows the points of one camera.
-    let tracker = || -> Box<dyn Tracker> {
-        match &tracker_slot {
-            Some(slot) if one_camera => {
-                Box::new(PluginTracker::new(slot.clone(), tracker_fault.clone()))
-            }
-            _ => Box::<ClassicTracker>::default(),
-        }
-    };
+    let chosen = following.choose(tracker_slot.filter(|_| one_camera));
+    if let Some(remark) = &chosen.remark {
+        let _ = tell.send(News::Remark(remark.clone()));
+    }
     let mut built_in = InformedExplorer::new(TRACKING_NOISE, 1);
     let explorer_slot = plugins.slot(PluginKind::Explorer);
     let mut from_plugin = explorer_slot.map(|slot| PluginExplorer {
@@ -191,13 +189,13 @@ fn learn(
         bus: &mut bus,
         cameras: &mut cameras,
         wait: &mut thread::sleep,
-        tracker: &tracker,
+        tracker: &|| chosen.make(),
         explorer,
         progress: &mut |done| progress(WATCHING * done),
     };
     let watched = watch_arm(tools, &Plan::default());
-    if let Some(fault) = tracker_fault.lock().expect("no panic while locked").take() {
-        anyhow::bail!("the tracker plugin failed: {fault}; learn again without it");
+    if let Some(failure) = chosen.failure() {
+        anyhow::bail!(failure);
     }
     let watched = watched?;
     if let Some(fault) = from_plugin.and_then(|plugin| plugin.fault) {

@@ -7,6 +7,7 @@ mod bumps;
 mod control;
 mod desk;
 mod devices;
+mod following;
 mod knowledge;
 mod learning;
 mod overlay;
@@ -20,6 +21,7 @@ mod server;
 use arm::{Arm, Parts};
 use clap::Parser;
 use desk::Desk;
+use following::Following;
 use knowledge::Knowledge;
 use plugin_desk::PluginDesk;
 use std::{net::SocketAddr, path::PathBuf};
@@ -28,7 +30,8 @@ use std::{net::SocketAddr, path::PathBuf};
 #[derive(Parser)]
 struct Options {
     /// Where the motors are: "sim:desktop", "sim:bare", "sim:stickered",
-    /// "sim:gripper", "sim:so101", "sim:cr10+gripper" or "sim:random:<seed>:<joints>".
+    /// "sim:gripper", "sim:so101", "sim:cr10+gripper" or "sim:random:<seed>:<joints>", or
+    /// "plugin:<name>" for a driver plugin, which also needs --allow-program <name>.
     #[arg(long, default_value = "sim:desktop")]
     motors: String,
 
@@ -58,9 +61,19 @@ struct Options {
     #[arg(long, default_value = "plugins")]
     plugins: PathBuf,
 
-    /// Lets the named plugin run as a program with all your rights. Repeat for more.
+    /// Folder with the files of the neural tracker.
+    #[arg(long, default_value = "models/locotrack")]
+    tracker_files: PathBuf,
+
+    /// Lets the named plugin run as a program with all your rights, and approves a
+    /// driver. Repeat for more.
     #[arg(long)]
     allow_program: Vec<String>,
+
+    /// For a driver plugin that simulates an arm: the arm that simulated cameras see,
+    /// for example "cr10".
+    #[arg(long)]
+    sim_shape: Option<String>,
 
     /// Keeps the pictures of each learning run in the session record. They need
     /// about 500 MB for each camera and run.
@@ -71,7 +84,13 @@ struct Options {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let options = Options::parse();
-    let devices = devices::open(&options.motors, &options.camera)?;
+    let devices = devices::open(devices::Choice {
+        motors: &options.motors,
+        cameras: &options.camera,
+        plugins: &options.plugins,
+        allowed: &options.allow_program,
+        sim_shape: options.sim_shape.as_deref(),
+    })?;
     let pictures = pictures::start(devices.cameras);
     let recorder = record::Recorder::start(&options.sessions, &pictures.cameras, &devices.motors)?;
     let plugins = PluginDesk::new(
@@ -87,6 +106,7 @@ async fn main() -> anyhow::Result<()> {
         recorder,
         desk: Desk::new(options.sequences),
         plugins: plugins.clone(),
+        following: Following::new(options.tracker_files),
         record_pictures: options.record_pictures,
         hand: devices.hand,
     })?;

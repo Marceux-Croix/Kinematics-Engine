@@ -1,7 +1,7 @@
 //! Plans motions beside the control loop, which must not wait for them.
 
 use crate::knowledge::clearance;
-use mechanism::Mechanism;
+use mechanism::{Mechanism, solve_passive};
 use motion::{ContactChecker, Pace, Surroundings};
 use protocol::Preview;
 use sequence::{Leg, Move, Problem, Sequence, Stage, plan};
@@ -96,7 +96,11 @@ fn work(job: Job) -> Plan {
     Plan {
         purpose: job.purpose,
         result: legs.map(|legs| {
-            let preview = preview(&legs, &job.present);
+            let mut preview = preview(&legs, &job.present);
+            // The ghost draws every joint, so passive ones are solved for it.
+            for pose in &mut preview.poses {
+                *pose = solve_passive(&job.model, pose);
+            }
             (legs, preview)
         }),
         start: job.present,

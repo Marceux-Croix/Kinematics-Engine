@@ -1,6 +1,7 @@
 //! What each command does with the arm.
 
-use super::*;
+use super::{tips::tips_here, *};
+use device::OutputBus;
 
 impl Arm {
     pub fn obey(&mut self, command: Command) -> Done {
@@ -16,13 +17,17 @@ impl Arm {
                 self.may_move()?;
                 self.with_scene(|mover, scene| mover.drag(scene, joint, position))
             }
-            Command::Click { camera, at } => {
-                let place = self.clicked(camera, at)?;
-                self.go(Action::Tip { place })
+            Command::Click { camera, at, tip } => {
+                let place = self.clicked(camera, at, tip)?;
+                self.move_tip(tip, place)
             }
-            Command::MoveTip { place } => self.go(Action::Tip { place }),
+            Command::MoveTip { place, tip } => self.move_tip(tip, place),
+            Command::MoveTips { targets } => self.go(Action::Tips { targets }),
             Command::JogJoint { joint, speed } => self.jog(Jog::Joint { joint, speed }),
-            Command::JogTip { direction } => self.jog(Jog::Tip { direction }),
+            Command::JogTip { direction, tip } => self.jog(match tip {
+                Some(tip) => Jog::TipOf { tip, direction },
+                None => Jog::Tip { direction },
+            }),
             Command::EndJog => {
                 if !self.mover.is_resting() {
                     self.mover.end_jog();
@@ -31,6 +36,11 @@ impl Arm {
                 Ok(())
             }
             Command::Gripper { open } => self.go(Action::Gripper { open }),
+            Command::SetOutput { output, value } => {
+                self.may_move()?;
+                let sent = self.bus.set_output(&output, value);
+                sent.map_err(|error| error.to_string())
+            }
             Command::SetGripper {
                 joint,
                 open,
@@ -169,33 +179,6 @@ impl Arm {
         Ok(())
     }
 
-    /// The place in space of a click, as far from the camera as the tip is now.
-    pub(super) fn clicked(&self, camera: usize, at: [f64; 2]) -> Result<[f64; 3], String> {
-        let model = self.knowledge.model.as_ref();
-        let model = model
-            .filter(|_| self.knowledge.learned)
-            .ok_or(NOT_LEARNED)?;
-        if self.bumped.contains(&camera) {
-            return Err("This camera was moved. Press Look again.".into());
-        }
-        let present = self.present()?;
-        let place = || {
-            let view = self.views.get(camera)?;
-            let pixel = [
-                at[0] * f64::from(view.width),
-                at[1] * f64::from(view.height),
-            ];
-            let eye = model
-                .cameras
-                .get(camera)
-                .filter(|eye| eye.pose.is_known())?;
-            let tip = find_tip(model)?.place(model, &present)?;
-            point_under_pixel(eye, pixel, &tip)
-        };
-        let place = place().ok_or("This camera does not see the machine well enough.")?;
-        Ok([place.x, place.y, place.z])
-    }
-
     pub(super) fn jog(&mut self, wanted: Jog) -> Done {
         self.may_move()?;
         if self.running.is_some() {
@@ -245,11 +228,7 @@ impl Arm {
         let model = self.knowledge.model.as_ref().ok_or(NOT_LEARNED)?;
         let present = self.present()?;
         let action = if tip {
-            let place = find_tip(model).and_then(|tip| tip.place(model, &present));
-            let place = place.ok_or(NOT_LEARNED)?;
-            Action::Tip {
-                place: [place.x, place.y, place.z],
-            }
+            tips_here(model, &present).ok_or(NOT_LEARNED)?
         } else {
             let motors = self.motors.iter().zip(self.motor_positions()?);
             Action::Pose {
@@ -302,6 +281,7 @@ impl Arm {
             cameras: cameras.collect(),
             blocks,
             plugins: self.plugins.clone(),
+            following: self.following.clone(),
             record_pictures: self.record_pictures,
         });
         self.learning = Some((learning, 0.0));

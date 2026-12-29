@@ -2,13 +2,18 @@
 //! and reports.
 
 mod background;
+mod channels;
 mod commands;
+#[cfg(test)]
+mod moving_tips_tests;
+mod tips;
 
 use crate::{
     bumps::BumpWatch,
     control::CYCLE,
     desk::Desk,
     devices::Hand,
+    following::Following,
     knowledge::{Knowledge, clearance, joints_at},
     learning::{self, Learning, News, Setup},
     overlay::skeletons,
@@ -19,8 +24,10 @@ use crate::{
 };
 use control::{Jog, Mover, Scene};
 use device::{Camera, CameraInfo, DeviceError, MotorBus, MotorId, MotorInfo, MotorState};
-use mechanism::{Gripper, JointId, Learned, Mechanism, MotorAddress};
-use motion::{ContactChecker, find_tip, point_under_pixel};
+use mechanism::{
+    Gripper, JointId, Learned, Mechanism, MotorAddress, passive_joints, solve_passive,
+};
+use motion::{ContactChecker, find_tip};
 use protocol::{ArmState, Command, Hello, Measurable, Preview, Running};
 use safety::{GuardedBus, messages::Mode};
 use sequence::{Action, Sequence, Step, fingerprint};
@@ -34,6 +41,7 @@ pub struct Parts {
     pub recorder: Recorder,
     pub desk: Desk,
     pub plugins: PluginDesk,
+    pub following: Following,
     /// Whether the pictures of a learning run go to the session record.
     pub record_pictures: bool,
     /// Only a simulated arm has one.
@@ -45,6 +53,7 @@ pub struct Arm {
     motors: Vec<MotorInfo>,
     cameras: Vec<SharedCamera>,
     views: Vec<CameraInfo>,
+    channels: channels::Channels,
     knowledge: Knowledge,
     changed: bool,
     mover: Mover,
@@ -56,6 +65,7 @@ pub struct Arm {
     bumped: Vec<usize>,
     desk: Desk,
     plugins: PluginDesk,
+    following: Following,
     record_pictures: bool,
     hand: Option<Hand>,
     pulls: Vec<Option<f64>>,
@@ -84,6 +94,7 @@ impl Arm {
         let count = parts.knowledge.joint_count();
         Ok(Self {
             motors: bus.scan()?,
+            channels: channels::Channels::of(&mut bus)?,
             bus,
             views: parts.cameras.iter().map(|camera| camera.info()).collect(),
             watch: BumpWatch::start(parts.cameras.clone())?,
@@ -98,6 +109,7 @@ impl Arm {
             bumped: vec![],
             desk: parts.desk,
             plugins: parts.plugins,
+            following: parts.following,
             record_pictures: parts.record_pictures,
             hand: parts.hand,
             pulls: vec![None; count],
@@ -130,6 +142,8 @@ impl Arm {
             saved: self.desk.saved(),
             plugins: self.plugins.list(),
             problem: self.desk.problem.clone(),
+            outputs: self.channels.outputs.clone(),
+            inputs: self.channels.inputs.clone(),
         }
     }
 
@@ -230,9 +244,10 @@ impl Arm {
             state.ok()?.position
         };
         let known: Vec<_> = model.actuators.iter().map(|a| read(&a.address)).collect();
-        joints_at(model, |motor| {
+        let joints = joints_at(model, |motor| {
             known[model.actuators.iter().position(|a| a.address == *motor)?]
-        })
+        });
+        with_passive(model, joints)
     }
 
     /// Sends the goals of this cycle to the safety process.
@@ -303,7 +318,8 @@ impl Arm {
         });
         ArmState {
             joints: self.joints.clone(),
-            goals: self.goals.clone(),
+            goals: self.ghost_goals(),
+            tips: self.tip_marks(present.as_deref()),
             tip,
             motors,
             mode: self.mode,
@@ -313,6 +329,8 @@ impl Arm {
             bumped: self.bumped.clone(),
             notice: self.notice.clone(),
             skeletons,
+            outputs: self.channels.values(&self.bus),
+            readings: self.channels.readings(&mut self.bus),
         }
     }
 
@@ -322,4 +340,25 @@ impl Arm {
             self.notice = Some(error.to_string());
         }
     }
+}
+
+/// Fills in the passive joints of closed loops, once every other joint is known.
+fn with_passive(model: &Mechanism, mut joints: Vec<Option<f64>>) -> Vec<Option<f64>> {
+    let passive = passive_joints(model);
+    let driven_known = joints
+        .iter()
+        .enumerate()
+        .all(|(index, joint)| joint.is_some() || passive.contains(&index));
+    if passive.is_empty() || !driven_known {
+        return joints;
+    }
+    let driven: Vec<f64> = joints
+        .iter()
+        .map(|joint| joint.unwrap_or_default())
+        .collect();
+    let solved = solve_passive(model, &driven);
+    for index in passive {
+        joints[index] = Some(solved[index]);
+    }
+    joints
 }

@@ -8,6 +8,12 @@
 //! When the variable `SECOND` holds an angle, a second webcam of the same kind looks from
 //! there, turned by that angle about the arm.
 //!
+//! When the variable `WIDTH` is set, the webcam gives pictures of that width in the shape
+//! 16:9. Usual is 1280.
+//!
+//! When the variable `NEURAL` names a folder with the files of the neural tracker, that
+//! tracker follows the points.
+//!
 //! When the variable `TIMES` is set, the times of the parts go to the error output.
 //!
 //! When the variable `SEEN` names a folder, what the camera saw is kept there. A second
@@ -21,14 +27,20 @@ use common::{axis_errors, is_known, tip_error, truth_from_below};
 use device::Camera;
 use estimator::{Observations, find_structure, fit};
 use learner::{InformedExplorer, Plan, Tools, watch_arm};
+use neural::{Model, NeuralTracker, TrackerFiles};
 use sim::*;
-use std::{env, fs, path::PathBuf, time::Instant};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::Instant,
+};
 use timed::{Spent, TimedCamera, TimedExplorer};
-use vision::ClassicTracker;
+use vision::{ClassicTracker, Tracker};
 
 /// Usual error of the point tracker, in pixels.
 const NOISE: f64 = 0.4;
-const SIZE: [u32; 2] = [1280, 720];
+const USUAL_WIDTH: u32 = 1280;
 /// A joint that is called known must not be wrong by more than this, in degrees.
 const MISLED: f64 = 5.0;
 
@@ -60,6 +72,12 @@ fn main() {
     println!("{arm},{scene},{direction},{height},{distance},{view},{seed},{result}");
 }
 
+fn picture_size() -> [u32; 2] {
+    let width = env::var("WIDTH").ok();
+    let width = width.map_or(USUAL_WIDTH, |width| width.parse().expect("a width"));
+    [width, width * 9 / 16]
+}
+
 /// known, misled, middle axis error, middle tip error, largest tip error (shares of
 /// reach), points on the arm, share followed, pixel error, seconds, problem, and for
 /// each joint its axis error and how far apart the parts of the data put it, in degrees.
@@ -71,30 +89,42 @@ fn learn(
     kept: Option<PathBuf>,
 ) -> String {
     let begun = Instant::now();
+    let size = picture_size();
     let (drawing, choosing) = (Spent::default(), Spent::default());
     let timed = |camera: SimCamera, seed| -> Box<dyn Camera> {
         let camera = camera.with_faults(WebcamFaults::poor(seed));
         Box::new(TimedCamera(camera, drawing.clone()))
     };
     let world = SimWorld::new(design, Clock::manual());
-    let model = webcam_around(&world, place, view, SIZE);
-    let camera = SimCamera::new(world.clone(), model.clone(), SIZE);
+    let model = webcam_around(&world, place, view, size);
+    let camera = SimCamera::new(world.clone(), model.clone(), size);
     let mut cameras = vec![timed(camera, seed)];
     if let Ok(turned) = env::var("SECOND") {
         let turned: f64 = turned.parse().expect("an angle in degrees");
         let beside = [place[0] + turned, place[1], place[2]];
-        let model = webcam_around(&world, beside, view, SIZE);
-        let camera = SimCamera::new(world.clone(), model, SIZE);
+        let model = webcam_around(&world, beside, view, size);
+        let camera = SimCamera::new(world.clone(), model, size);
         cameras.push(timed(camera, seed + 100));
     }
     let plan = Plan::default();
     let clock = world.clock().clone();
     let start = truth_from_below(&world, plan.take_up);
+    let neural = env::var("NEURAL").ok().map(|folder| {
+        let files = TrackerFiles::in_folder(Path::new(&folder)).expect("the tracker files");
+        Arc::new(Model::load(&files).expect("a model that works"))
+    });
+    let fault = Arc::<Mutex<Option<String>>>::default();
+    let tracker = || -> Box<dyn Tracker> {
+        match &neural {
+            Some(model) => Box::new(NeuralTracker::new(model.clone(), fault.clone())),
+            None => Box::<ClassicTracker>::default(),
+        }
+    };
     let tools = Tools {
         bus: &mut SimMotorBus::new(world.clone()),
         cameras: &mut cameras,
         wait: &mut |time| clock.wait(time),
-        tracker: &|| Box::<ClassicTracker>::default(),
+        tracker: &tracker,
         explorer: &mut TimedExplorer(InformedExplorer::new(NOISE, seed), choosing.clone()),
         progress: &mut |_| {},
     };

@@ -2,7 +2,7 @@
 //! straight line.
 
 use mechanism::Mechanism;
-use motion::{find_tip, tip_step};
+use motion::{find_tip, find_tips, tip_step};
 use nalgebra::{Point3, Vector3};
 use std::time::Duration;
 
@@ -13,6 +13,9 @@ pub enum Jog {
     /// Moves the tip along a direction in the root frame. Its length is the speed,
     /// up to 1.
     Tip { direction: [f64; 3] },
+    /// The same for one tip of a machine with several, by its number in
+    /// `find_tips`.
+    TipOf { tip: usize, direction: [f64; 3] },
 }
 
 /// Without a new word that the control is still held, the motion ends after this.
@@ -36,6 +39,7 @@ pub struct Jogging {
 
 /// The straight line that the tip follows.
 struct Line {
+    tip: usize,
     start: Point3<f64>,
     direction: Vector3<f64>,
     /// How far the tip has come.
@@ -59,6 +63,11 @@ impl Jogging {
         self.last_word = now;
     }
 
+    /// Where the joints were last told to go.
+    pub fn goals(&self) -> &[f64] {
+        &self.goals
+    }
+
     pub fn is_released(&self, now: Duration) -> bool {
         now.saturating_sub(self.last_word) > HELD_FOR
     }
@@ -74,7 +83,10 @@ impl Jogging {
                 *step.get_mut(joint)? = JOINT_SPEED * time * speed.clamp(-1.0, 1.0);
                 step
             }
-            Jog::Tip { direction } => self.along_line(model, direction.into(), time)?,
+            Jog::Tip { direction } => self.along_line(model, None, direction.into(), time)?,
+            Jog::TipOf { tip, direction } => {
+                self.along_line(model, Some(tip), direction.into(), time)?
+            }
         };
         let next: Vec<f64> = self.goals.iter().zip(&step).map(|(g, s)| g + s).collect();
         let inside = |(index, goal): (usize, &f64)| {
@@ -99,17 +111,23 @@ impl Jogging {
     fn along_line(
         &mut self,
         model: &Mechanism,
+        number: Option<usize>,
         wanted: Vector3<f64>,
         time: f64,
     ) -> Option<Vec<f64>> {
-        let tip = find_tip(model)?;
+        let tip = match number {
+            Some(number) => *find_tips(model).get(number)?,
+            None => find_tip(model)?,
+        };
         let here = tip.place(model, &self.goals)?;
         let speed = wanted.norm().min(1.0);
         let direction = wanted.try_normalize(1e-9)?;
-        let same = |line: &Line| (line.direction - direction).norm() < 1e-9;
+        let number = tip.link.0;
+        let same = |line: &Line| line.tip == number && (line.direction - direction).norm() < 1e-9;
         let line = match self.line.take().filter(same) {
             Some(line) => self.line.insert(line),
             None => self.line.insert(Line {
+                tip: number,
                 start: here,
                 direction,
                 along: 0.0,

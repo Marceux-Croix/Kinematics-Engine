@@ -1,12 +1,12 @@
-//! Turns start options into devices. Motors are opened by the safety process and
-//! cameras here. To add a real camera, add its name to the `match` here.
+//! Turns start options into devices. Motors, outputs and inputs are opened by the
+//! safety process and cameras here. To add a real camera, add its name to the `match` here.
 
 use anyhow::{Context, bail};
 use device::Camera;
 use nalgebra::Point3;
 use safety::GuardedBus;
 use sim::{SimCamera, SimWorld, WebcamFaults, design_by_name, webcam, webcam_around};
-use std::{net::UdpSocket, process::Command};
+use std::{net::UdpSocket, path::Path, process::Command};
 
 pub struct Devices {
     pub motors: GuardedBus,
@@ -18,17 +18,45 @@ pub struct Devices {
 /// Takes the place that each joint is pulled toward.
 pub type Hand = Box<dyn Fn(&[Option<f64>]) + Send>;
 
-pub fn open(motors: &str, cameras: &[String]) -> anyhow::Result<Devices> {
+/// The start options that name devices.
+pub struct Choice<'a> {
+    pub motors: &'a str,
+    pub cameras: &'a [String],
+    pub plugins: &'a Path,
+    /// Plugins that the user approved.
+    pub allowed: &'a [String],
+    /// The arm that a driver plugin simulates, so that simulated cameras can see it.
+    pub sim_shape: Option<&'a str>,
+}
+
+pub fn open(choice: Choice) -> anyhow::Result<Devices> {
+    let motors = choice.motors;
     let mut safety = Command::new(safety_program()?);
     safety.args(["--motors", motors]);
-    let world = match motors.split_once(':').unwrap_or((motors, "")) {
-        ("sim", detail) => {
-            let viewer = UdpSocket::bind("127.0.0.1:0")?;
-            safety.args(["--sim-view", &viewer.local_addr()?.to_string()]);
-            Some(SimWorld::shown_on(design_by_name(detail)?, viewer)?)
-        }
-        _ => None,
+    safety.arg("--plugins").arg(choice.plugins);
+    for name in choice.allowed {
+        safety.args(["--allow-program", name]);
+    }
+    let shown = match motors.split_once(':').unwrap_or((motors, "")) {
+        ("sim", detail) => Some(detail),
+        _ => choice.sim_shape,
     };
+    let world = match shown {
+        Some(shape) => {
+            let viewer = UdpSocket::bind("127.0.0.1:0")?;
+            let address = viewer.local_addr()?.to_string();
+            // The simulator of the safety process takes the option, and one in a
+            // driver plugin takes the variable.
+            if motors.starts_with("sim") {
+                safety.args(["--sim-view", &address]);
+            } else {
+                safety.env(sim::VIEW_VARIABLE, &address);
+            }
+            Some(SimWorld::shown_on(design_by_name(shape)?, viewer)?)
+        }
+        None => None,
+    };
+    let cameras = choice.cameras;
     let cameras = cameras
         .iter()
         .map(|name| open_camera(name, world.as_ref()))
@@ -60,7 +88,8 @@ fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Box<dyn C
     let (backend, detail) = name.split_once(':').unwrap_or((name, ""));
     match backend {
         "sim" => {
-            let world = world.context("a simulated camera needs simulated motors")?;
+            let world =
+                world.context("a simulated camera needs simulated motors, or --sim-shape")?;
             let (place, poor) = match detail.strip_suffix("-poor") {
                 Some(place) => (place, true),
                 None => (detail, false),

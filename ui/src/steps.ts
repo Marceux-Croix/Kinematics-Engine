@@ -8,6 +8,10 @@ export function describe(step: Step): string {
       return "Move to a saved position";
     case "tip":
       return "Bring the tip to a place";
+    case "tips":
+      return step.targets.length === 1
+        ? "Bring one tip to a place"
+        : `Bring ${step.targets.length} tips to their places`;
     case "path":
       return `Follow the shown path, ${step.seconds.toFixed(1)} s`;
     case "gripper":

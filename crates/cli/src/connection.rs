@@ -41,8 +41,9 @@ impl Connection {
         Ok(self.get("hello")?.body_mut().read_json()?)
     }
 
-    pub fn urdf(&self) -> anyhow::Result<String> {
-        let mut response = self.get("model.urdf")?;
+    /// The learned model as a file of this format, "urdf" or "mjcf".
+    pub fn model(&self, format: &str) -> anyhow::Result<String> {
+        let mut response = self.get(&format!("model.{format}"))?;
         let text = response.body_mut().read_to_string()?;
         if !response.status().is_success() {
             bail!("{text}");

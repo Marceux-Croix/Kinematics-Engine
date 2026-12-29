@@ -34,6 +34,10 @@ pub enum Action {
     Tip {
         place: [f64; 3],
     },
+    /// Brings several tips to their places at once.
+    Tips {
+        targets: Vec<TipTarget>,
+    },
     /// Follows a path that a person showed. Each point has one position per motor.
     Path {
         motors: Vec<String>,
@@ -51,6 +55,14 @@ pub enum Action {
         last: usize,
         times: u32,
     },
+}
+
+/// The place that one tip must reach. Tips are numbered from zero, in the order
+/// that the model gives them.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TipTarget {
+    pub tip: usize,
+    pub place: [f64; 3],
 }
 
 #[derive(Debug, Error)]

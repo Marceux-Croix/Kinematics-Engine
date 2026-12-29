@@ -1,0 +1,145 @@
+//! The tracker: rough places from the network, made sharp in the full picture.
+
+use crate::{
+    Model, ModelError,
+    model::{Features, Found},
+    shrink::{shrink, to_large, to_small},
+};
+use std::sync::{Arc, Mutex};
+use vision::{Gray, Sharpener, Tracker, center, pick_points};
+
+/// Pictures that the network looks at together. The first one is always among them.
+const TOGETHER: usize = 8;
+/// A point counts as seen from this score.
+const SEEN: f32 = 0.5;
+/// From this score a place counts even when it cannot be made sharp, for example because the
+/// part has turned and looks different now.
+const SURE: f32 = 0.9;
+
+pub struct NeuralTracker {
+    model: Arc<Model>,
+    /// Why the network stopped working. After that no point is seen.
+    fault: Arc<Mutex<Option<String>>>,
+    start: Option<Start>,
+    /// The latest pictures of this move, without the first one.
+    since: Vec<Features>,
+}
+
+struct Start {
+    features: Features,
+    /// The points in the small picture.
+    points: Vec<[f32; 2]>,
+    sharpener: Sharpener,
+}
+
+impl NeuralTracker {
+    pub fn new(model: Arc<Model>, fault: Arc<Mutex<Option<String>>>) -> Self {
+        Self {
+            model,
+            fault,
+            start: None,
+            since: vec![],
+        }
+    }
+
+    fn note(&self, error: &ModelError) {
+        let mut fault = self.fault.lock().expect("no panic while locked");
+        fault.get_or_insert(error.to_string());
+    }
+
+    /// Where the points are in the last `new` pictures of `since`.
+    fn find(&self, start: &Start, new: usize) -> Result<Vec<Vec<Found>>, ModelError> {
+        let mut pictures = vec![&start.features];
+        pictures.extend(&self.since);
+        let found = self.model.find(&pictures, &start.points)?;
+        let last = pictures.len() - new;
+        Ok((last..pictures.len())
+            .map(|picture| found.iter().map(|point| point[picture]).collect())
+            .collect())
+    }
+
+    fn begin(&self, first: Gray, points: Vec<[f32; 2]>) -> Result<Start, ModelError> {
+        Ok(Start {
+            features: self.model.features(&shrink(&first))?,
+            points: points
+                .iter()
+                .map(|&point| to_small(point, &first))
+                .collect(),
+            sharpener: Sharpener::new(first, points),
+        })
+    }
+
+    fn try_follow(&mut self, pictures: &[Gray]) -> Result<Vec<Vec<Found>>, ModelError> {
+        for picture in pictures {
+            self.since.push(self.model.features(&shrink(picture))?);
+        }
+        let old = self
+            .since
+            .len()
+            .saturating_sub((TOGETHER - 1).max(pictures.len()));
+        self.since.drain(..old);
+        match &self.start {
+            Some(start) if !start.points.is_empty() => self.find(start, pictures.len()),
+            _ => Ok(vec![vec![]; pictures.len()]),
+        }
+    }
+
+    /// Follows the points in more pictures of the same move.
+    fn go_on(&mut self, pictures: Vec<Gray>) -> Vec<Vec<Option<[f64; 2]>>> {
+        let found = match self.try_follow(&pictures) {
+            Ok(found) => found,
+            Err(error) => {
+                self.note(&error);
+                vec![vec![]; pictures.len()]
+            }
+        };
+        let Some(start) = &self.start else {
+            return vec![vec![]; pictures.len()];
+        };
+        let sharpen = |(picture, found): (Gray, Vec<Found>)| {
+            let size = [picture.width, picture.height];
+            let above = |least: f32| {
+                let mut places = vec![None; start.points.len()];
+                for (place, found) in places.iter_mut().zip(&found) {
+                    *place = (found.score > least).then(|| to_large(found.place, size));
+                }
+                places
+            };
+            let (rough, sure) = (above(SEEN), above(SURE));
+            let sharp = start.sharpener.sharpen(picture, &rough);
+            let best = sharp.into_iter().zip(sure);
+            best.map(|(sharp, sure)| sharp.or(sure).map(center))
+                .collect()
+        };
+        pictures.into_iter().zip(found).map(sharpen).collect()
+    }
+}
+
+impl Tracker for NeuralTracker {
+    fn start(&mut self, first: Gray, moving: &[Gray]) -> Vec<[f64; 2]> {
+        let points = pick_points(&first, moving);
+        let places = points.iter().map(|&point| center(point)).collect();
+        self.since.clear();
+        match self.begin(first, points) {
+            Ok(start) => self.start = Some(start),
+            Err(error) => {
+                self.note(&error);
+                return vec![];
+            }
+        }
+        places
+    }
+
+    fn next(&mut self, picture: Gray) -> Vec<Option<[f64; 2]>> {
+        self.go_on(vec![picture]).pop().unwrap_or_default()
+    }
+
+    fn restart(&mut self) {
+        self.since.clear();
+    }
+
+    fn follow(&mut self, pictures: Vec<Gray>) -> Vec<Vec<Option<[f64; 2]>>> {
+        self.restart();
+        self.go_on(pictures)
+    }
+}

@@ -2,7 +2,7 @@
 //! limit ends an endless loop, and a memory limit stops it from eating the machine.
 
 use crate::{
-    interface::{Answer, Call, Kind, explorer, exporter, tracker},
+    interface::{Answer, Call, Kind, driver, explorer, exporter, tracker},
     runner::{Fault, Runner},
 };
 use std::{
@@ -30,6 +30,7 @@ enum Instance {
     Exporter(exporter::ExporterPlugin),
     Explorer(explorer::ExplorerPlugin),
     Tracker(tracker::TrackerPlugin),
+    Driver(driver::DriverPlugin),
 }
 
 /// One engine for all plugins, with its clock.
@@ -79,6 +80,8 @@ impl WasmRunner {
             }
             Kind::Tracker => tracker::TrackerPlugin::instantiate(&mut store, &component, &linker)
                 .map(Instance::Tracker),
+            Kind::Driver => driver::DriverPlugin::instantiate(&mut store, &component, &linker)
+                .map(Instance::Driver),
         };
         Ok(Self {
             instance: instance.map_err(load)?,
@@ -88,11 +91,49 @@ impl WasmRunner {
     }
 }
 
+/// `None` when the call is not one for a driver.
+fn drive(
+    plugin: &driver::DriverPlugin,
+    store: &mut Store<StoreLimits>,
+    call: &Call,
+) -> Option<wasmtime::Result<Answer>> {
+    let driver = plugin.kinematics_plugin_driver();
+    let done = |result: Result<(), String>| result.map_or_else(Answer::Failed, |()| Answer::Done);
+    Some(match call {
+        Call::Scan => driver.call_scan(store).map(Answer::Inventory),
+        Call::ReadMotor { motor } => driver
+            .call_read_motor(store, motor)
+            .map(|result| result.map_or_else(Answer::Failed, Answer::Motor)),
+        Call::SetGoal { motor, position } => {
+            driver.call_set_goal(store, motor, *position).map(done)
+        }
+        Call::SetCaps {
+            motor,
+            speed,
+            torque,
+        } => driver
+            .call_set_caps(store, motor, *speed, *torque)
+            .map(done),
+        Call::SetTorque { motor, on } => driver.call_set_torque(store, motor, *on).map(done),
+        Call::SetOutput { output, value } => {
+            driver.call_set_output(store, output, *value).map(done)
+        }
+        Call::ReadInput { input } => driver
+            .call_read_input(store, input)
+            .map(|result| result.map_or_else(Answer::Failed, Answer::Input)),
+        _ => return None,
+    })
+}
+
 fn ticks(time: Duration) -> u64 {
     time.as_millis().div_ceil(TICK.as_millis()) as u64
 }
 
 impl Runner for WasmRunner {
+    fn drive(&mut self, patience: Duration) {
+        self.patience = patience;
+    }
+
     fn call(&mut self, call: &Call) -> Result<Answer, Fault> {
         self.store.set_epoch_deadline(ticks(self.patience));
         let store = &mut self.store;
@@ -131,6 +172,8 @@ impl Runner for WasmRunner {
                 .kinematics_plugin_tracker()
                 .call_restart(store)
                 .map(|()| Answer::Done),
+            (Instance::Driver(plugin), call) => drive(plugin, store, call)
+                .ok_or_else(|| Fault::Nonsense("it is of another type".into()))?,
             _ => return Err(Fault::Nonsense("it is of another type".into())),
         };
         answer.map_err(|error| match error.downcast_ref::<Trap>() {

@@ -1,0 +1,12 @@
+# A driver for the simulated count servos. To install it, copy this file and the
+# built program "count_servo" into a folder of their own in the plugins folder.
+# Then start with: --motors plugin:count-servo --allow-program count-servo
+# The argument names the arm that the simulated motors are built into.
+name = "count-servo"
+version = "0.1.0"
+type = "driver"
+api = "1"
+run = "process"
+file = "count_servo"
+arguments = ["cr10"]
+permissions = ["devices"]

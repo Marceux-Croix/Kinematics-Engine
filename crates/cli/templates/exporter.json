@@ -1,0 +1,9 @@
+[
+  {
+    "call": { "call": "save", "model": "{}", "settings": [] },
+    "answer": {
+      "answer": "saved",
+      "value": { "Ok": { "name": "model.txt", "text": "The model has 2 characters.\n" } }
+    }
+  }
+]

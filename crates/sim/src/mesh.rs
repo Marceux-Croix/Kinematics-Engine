@@ -40,6 +40,11 @@ impl Mesh {
 }
 
 impl Mesh {
+    /// Shapes made in code, one list of triangles for each link, base first.
+    pub(crate) fn new(links: Vec<Vec<Facet>>) -> Self {
+        Self(Arc::new(links))
+    }
+
     /// The most usual color of the arm, taken from the link after the base.
     pub(crate) fn color(&self) -> [f32; 3] {
         self.0[1][0].color

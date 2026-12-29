@@ -45,6 +45,8 @@ pub enum Permission {
     Model,
     /// Motor positions.
     Motors,
+    /// The motors, outputs and inputs themselves, which only a driver gets.
+    Devices,
 }
 
 /// A control that the program draws in its own style.
@@ -92,6 +94,7 @@ impl Manifest {
             Kind::Exporter => Permission::Model,
             Kind::Explorer => Permission::Motors,
             Kind::Tracker => Permission::Frames,
+            Kind::Driver => Permission::Devices,
         };
         if !manifest.permissions.contains(&needed) {
             return wrong(&format!(

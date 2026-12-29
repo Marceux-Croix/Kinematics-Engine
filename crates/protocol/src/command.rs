@@ -1,7 +1,7 @@
 //! What a user or another program can ask for.
 
 use crate::PluginKind;
-use sequence::Sequence;
+use sequence::{Sequence, TipTarget};
 use serde::{Deserialize, Serialize};
 
 /// Joints are numbered from zero. Places are in the root frame, in the units of the
@@ -24,9 +24,19 @@ pub enum Command {
     Click {
         camera: usize,
         at: [f64; 2],
+        /// Which tip to move, by its number in the report. `None` is the only tip,
+        /// or the one at the end of the longest branch.
+        #[serde(default)]
+        tip: Option<usize>,
     },
     MoveTip {
         place: [f64; 3],
+        #[serde(default)]
+        tip: Option<usize>,
+    },
+    /// Moves several tips to their places at once.
+    MoveTips {
+        targets: Vec<TipTarget>,
     },
     /// Moves while it is sent again at least every 250 ms.
     JogJoint {
@@ -37,10 +47,18 @@ pub enum Command {
     /// Moves the tip in a straight line, also only while it is sent again.
     JogTip {
         direction: [f64; 3],
+        #[serde(default)]
+        tip: Option<usize>,
     },
     EndJog,
     Gripper {
         open: bool,
+    },
+    /// Sets an output, such as a pump or a heater. The value is cut to its safe
+    /// range, and Stop puts the output at rest.
+    SetOutput {
+        output: String,
+        value: f64,
     },
 
     /// Names the joint that opens the gripper. `None` when the arm has none.
@@ -141,6 +159,20 @@ mod tests {
                 Command::SetJoint {
                     joint: 2,
                     position: 0.5,
+                },
+            ),
+            (
+                r#"{"type":"set_output","output":"heater","value":0.5}"#,
+                Command::SetOutput {
+                    output: "heater".into(),
+                    value: 0.5,
+                },
+            ),
+            (
+                r#"{"type":"move_tip","place":[1,2,3]}"#,
+                Command::MoveTip {
+                    place: [1.0, 2.0, 3.0],
+                    tip: None,
                 },
             ),
             (
