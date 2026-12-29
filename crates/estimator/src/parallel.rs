@@ -1,26 +1,26 @@
 //! Runs independent pieces of work at the same time.
 
 use std::{
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::atomic::{AtomicIsize, Ordering},
     thread,
 };
 
-/// Threads that calculate now, besides the one that began.
-static HELPERS: AtomicUsize = AtomicUsize::new(0);
+/// Threads that calculate now. The one that began counts too.
+static BUSY: AtomicIsize = AtomicIsize::new(1);
 
-/// Counts helpers for as long as it lives.
-struct Helpers(usize);
+/// Changes the count of busy threads for as long as it lives.
+struct Busy(isize);
 
-impl Helpers {
-    fn new(count: usize) -> Self {
-        HELPERS.fetch_add(count, Ordering::Relaxed);
+impl Busy {
+    fn new(count: isize) -> Self {
+        BUSY.fetch_add(count, Ordering::Relaxed);
         Self(count)
     }
 }
 
-impl Drop for Helpers {
+impl Drop for Busy {
     fn drop(&mut self) {
-        HELPERS.fetch_sub(self.0, Ordering::Relaxed);
+        BUSY.fetch_sub(self.0, Ordering::Relaxed);
     }
 }
 
@@ -32,11 +32,18 @@ fn processors() -> usize {
 pub(crate) fn side_by_side<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let work = &work;
     // The thread that asks only waits.
-    let _helpers = Helpers::new(items.len().saturating_sub(1));
+    let _waits = Busy::new(-1);
     thread::scope(|scope| {
         let running: Vec<_> = items
             .iter()
-            .map(|item| scope.spawn(move || work(item)))
+            .map(|item| {
+                // Its processor is free for the others as soon as this one ends.
+                let works = Busy::new(1);
+                scope.spawn(move || {
+                    let _works = works;
+                    work(item)
+                })
+            })
             .collect();
         running
             .into_iter()
@@ -56,7 +63,8 @@ pub(crate) fn on_free_processors<T: Sync, R: Send>(
     items: &[T],
     work: impl Fn(&T) -> R + Sync,
 ) -> Vec<R> {
-    let free = processors().saturating_sub(1 + HELPERS.load(Ordering::Relaxed));
+    let busy = usize::try_from(BUSY.load(Ordering::Relaxed)).unwrap_or(0);
+    let free = processors().saturating_sub(busy);
     match free {
         0 => items.iter().map(work).collect(),
         _ => in_shares(items, 1 + free, work),
