@@ -10,7 +10,7 @@ use crate::{
     front::bring_to_front,
     mirror::mirrored,
     parallel::side_by_side,
-    solver::{Options, solve, total_cost},
+    solver::{Options, fair_cost, solve},
 };
 
 /// Focal length of a usual webcam, as a multiple of the picture width.
@@ -40,7 +40,7 @@ pub(crate) fn try_usual_lens(
         bring_to_front(&mut near, seen);
         solve(solve(near, seen, rough), seen, fine)
     };
-    let cost = |fit: &Fit| total_cost(fit, seen, fine);
+    let cost = |fit: &Fit| fair_cost(fit, seen, fine);
     let others = side_by_side(&starts, again);
     std::iter::once(fit)
         .chain(others)

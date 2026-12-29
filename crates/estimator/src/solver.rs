@@ -424,3 +424,38 @@ pub(crate) fn covariance(fit: &Fit, seen: &Observations, options: &Options) -> D
     });
     &eigen.eigenvectors * DMatrix::from_diagonal(&inverse) * eigen.eigenvectors.transpose()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Structure, Track,
+        init::{blank_fit, fine_options},
+    };
+    use mechanism::JointKind;
+    use nalgebra::Point3;
+
+    #[test]
+    fn an_answer_does_not_look_better_by_leaving_points_out() {
+        let structure = Structure {
+            parent: vec![None],
+            kinds: vec![JointKind::Rotating],
+            drives: vec![vec![(0, 1.0)]],
+            notes: vec![None],
+            link_of_track: vec![Some(0); 4],
+        };
+        let seen = Observations {
+            picture_sizes: vec![[1280.0, 720.0]],
+            motors: vec![vec![0.0]; 3],
+            tracks: vec![Track::new(0, vec![Some([641.0, 360.0]); 3]); 4],
+        };
+        let noise = 0.4;
+        let mut all = blank_fit(&seen, &structure, 0.95, false, noise);
+        all.points = vec![Some(Point3::new(0.0, 0.0, 1.0)); 4];
+        let mut few = all.clone();
+        few.points[1..].fill(None);
+        let fine = fine_options(noise);
+        assert!(total_cost(&few, &seen, &fine) < total_cost(&all, &seen, &fine));
+        assert!(fair_cost(&few, &seen, &fine) > fair_cost(&all, &seen, &fine));
+    }
+}
