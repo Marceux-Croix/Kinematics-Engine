@@ -43,15 +43,6 @@
   background: color-mix(in srgb, var(--oui-primary) 85%, var(--oui-text));
 }
 
-.btn.strong {
-  background: var(--oui-inverted);
-  color: var(--oui-text-inv);
-}
-
-.btn.strong:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--oui-inverted) 85%, var(--oui-bg));
-}
-
 .btn.square {
   width: 32px;
   min-height: 32px;
