@@ -23,6 +23,13 @@ test("two answers in other frames and units lie on each other", () => {
   expect(there.applyMatrix4(anchorTo(first, next)).distanceTo(point)).toBeLessThan(1e-9);
 });
 
+test("a camera whose place is only a guess moves nothing", () => {
+  const first = seenFrom([0.6, -0.5, 0.4], new Quaternion());
+  const next = seenFrom([3, 0, 0], new Quaternion());
+  next.cameras![0]!.pose.status = "unknown";
+  expect(anchorTo(first, next)).toEqual(new Matrix4());
+});
+
 test("without cameras a draft stays in its own frame", () => {
   expect(anchorTo(model, model)).toEqual(new Matrix4());
 });

@@ -7,8 +7,13 @@ import type { Mechanism } from "./protocol";
 
 /** Takes a point from the frame of `next` to the frame of `first`. */
 export function anchorTo(first: Mechanism, next: Mechanism): Matrix4 {
-  const from = next.cameras?.[0]?.pose.value;
-  const to = first.cameras?.[0]?.pose.value;
+  // The place of a camera that sees too little is only a guess, and shows nothing.
+  const placed = (model: Mechanism) => {
+    const pose = model.cameras?.[0]?.pose;
+    return pose && pose.status !== "unknown" ? pose.value : null;
+  };
+  const from = placed(next);
+  const to = placed(first);
   if (!from || !to) return new Matrix4();
   const at = (translation: [number, number, number], rotation: readonly number[], scale: number) =>
     new Matrix4().compose(
