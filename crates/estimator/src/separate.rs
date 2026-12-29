@@ -207,10 +207,7 @@ mod tests {
         });
         Observations {
             picture_sizes: vec![[1280.0, 720.0]],
-            tracks: vec![Track {
-                camera: 0,
-                pixels: pixels.collect(),
-            }],
+            tracks: vec![Track::new(0, pixels.collect())],
             motors,
         }
     }

@@ -29,7 +29,9 @@ impl Mesh {
             let (facets, rest) = rest.split_at(u32::from_le_bytes(*count) as usize * BYTES);
             links.push(smooth(
                 facets
-                    .chunks_exact(BYTES)
+                    .as_chunks::<BYTES>()
+                    .0
+                    .iter()
                     .map(|f| facet(f, colors))
                     .collect(),
             ));

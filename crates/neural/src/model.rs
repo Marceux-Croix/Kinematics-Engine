@@ -10,7 +10,7 @@ use ort::{
     session::{Session, SessionInputValue},
     value::TensorRef,
 };
-use std::{borrow::Cow, path::Path, sync::Mutex, thread};
+use std::{borrow::Cow, path::Path, sync::Mutex};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -52,10 +52,9 @@ pub(crate) struct Found {
 impl Model {
     pub fn load(files: &TrackerFiles) -> Result<Self, ModelError> {
         let runtime = runtime(&files.library)?;
-        let threads = thread::available_parallelism().map_or(1, usize::from);
         let open = |file| -> Result<_, ModelError> {
             let mut builder = Session::builder(&runtime)?
-                .with_intra_threads(threads)
+                .with_intra_threads(vision::workers())
                 .map_err(ort::Error::from)?
                 // Waiting threads would take the processors from the rest of the program.
                 .with_intra_op_spinning(false)

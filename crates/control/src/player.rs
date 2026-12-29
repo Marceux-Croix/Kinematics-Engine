@@ -1,6 +1,7 @@
 //! Runs planned legs one after the other. It can pause and go on.
 
 use crate::grip::Grip;
+use mechanism::MotorDrives;
 use sequence::{Leg, Move};
 use std::{collections::VecDeque, time::Duration};
 
@@ -25,7 +26,7 @@ pub struct Player {
     rate: f64,
 }
 
-/// A joint this close to its goal has arrived, in radians.
+/// A joint this close to its goal has arrived, in motor radians.
 const ARRIVED: f64 = 0.006;
 /// The clock of the motion waits while a joint is farther than this behind.
 const BEHIND: f64 = 0.25;
@@ -57,7 +58,13 @@ impl Player {
     }
 
     /// Changes `goals` for the next cycle. Returns whether everything is done.
-    pub fn next(&mut self, goals: &mut [f64], present: &[f64], seconds: f64) -> bool {
+    pub fn next(
+        &mut self,
+        drives: &MotorDrives,
+        goals: &mut [f64],
+        present: &[f64],
+        seconds: f64,
+    ) -> bool {
         let change = seconds / SLOW_DOWN;
         self.rate = if self.paused {
             (self.rate - change).max(0.0)
@@ -67,13 +74,16 @@ impl Player {
         let Some(leg) = self.legs.front() else {
             return true;
         };
-        let gripper = self.gripped.map(|(joint, _)| joint);
+        let per_joint = drives.per_joint();
+        // The object may also hold back what the gripper's motor moves besides.
+        let gripper = self.gripped.map(|(joint, _)| drives.coupled(joint));
+        let held = |joint: &usize| gripper.as_ref().is_some_and(|g| g.contains(joint));
         let behind = goals
             .iter()
             .zip(present)
             .enumerate()
-            .filter(|(joint, _)| Some(*joint) != gripper)
-            .map(|(_, (goal, here))| (goal - here).abs())
+            .filter(|(joint, _)| !held(joint))
+            .map(|(joint, (goal, here))| (goal - here).abs() * per_joint[joint])
             .fold(0.0, f64::max);
         let step = Duration::from_secs_f64(seconds * self.rate);
         let done = match &leg.action {
@@ -84,7 +94,7 @@ impl Player {
                 let next = trajectory.at(self.elapsed);
                 goals.copy_from_slice(&next);
                 if let Some((joint, goal)) = self.gripped {
-                    goals[joint] = goal;
+                    hold_at(drives, goals, joint, goal);
                 }
                 self.elapsed >= trajectory.duration() && behind < ARRIVED
             }
@@ -94,9 +104,11 @@ impl Player {
             }
             Move::Grip { joint, position } => {
                 if self.rate > 0.0 {
-                    let grip = self.grip.get_or_insert_with(|| Grip::new(*position));
-                    let (goal, done) = grip.next(present[*joint]);
-                    goals[*joint] = goal;
+                    let per = per_joint[*joint];
+                    let grip = self.grip.get_or_insert_with(|| Grip::new(*position * per));
+                    let (goal, done) = grip.next(present[*joint] * per);
+                    let goal = goal / per;
+                    hold_at(drives, goals, *joint, goal);
                     self.gripped = Some((*joint, goal));
                     done
                 } else {
@@ -111,4 +123,11 @@ impl Player {
         }
         self.legs.is_empty()
     }
+}
+
+/// Sends one joint to `goal`, and with it the joints of the same motor.
+fn hold_at(drives: &MotorDrives, goals: &mut [f64], joint: usize, goal: f64) {
+    let pose = drives.reach(goals, &[(joint, goal)]);
+    goals.copy_from_slice(&pose);
+    goals[joint] = goal;
 }

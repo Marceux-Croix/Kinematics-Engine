@@ -5,7 +5,7 @@ use crate::{
     jog::{Jog, Jogging},
     player::{Player, Progress},
 };
-use mechanism::{Mechanism, passive_joints};
+use mechanism::{Mechanism, MotorDrives, passive_joints};
 use motion::ContactChecker;
 use sequence::Leg;
 use std::time::Duration;
@@ -61,7 +61,7 @@ pub struct Cycle {
     pub finished: bool,
 }
 
-/// A dragged joint this close to its goal has arrived, in radians.
+/// A dragged joint this close to its goal has arrived, in motor radians.
 const ARRIVED: f64 = 0.004;
 
 impl Mover {
@@ -74,13 +74,18 @@ impl Mover {
         if passive_joints(scene.model).contains(&joint) {
             return;
         }
-        if !position.is_finite() {
+        let drives = MotorDrives::of(scene.model);
+        if !position.is_finite() || !drives.is_driven(joint) {
             return;
         }
         if !matches!(self.motion, Motion::Drag(_)) {
             self.motion = Motion::Drag(vec![None; scene.model.joints.len()]);
         }
         if let Motion::Drag(goals) = &mut self.motion {
+            // Joints of one motor follow the joint that was dragged last.
+            for other in drives.coupled(joint) {
+                goals[other] = None;
+            }
             goals[joint] = Some(position.clamp(range[0], range[1]));
         }
     }
@@ -135,19 +140,28 @@ impl Mover {
             goals: vec![None; present.len()],
             ..Cycle::default()
         };
+        let drives = MotorDrives::of(scene.model);
+        let per_joint = drives.per_joint();
         match &mut self.motion {
             Motion::Rest => {}
             Motion::Drag(goals) => {
-                for (goal, here) in goals.iter_mut().zip(present) {
-                    *goal = goal.filter(|goal| (goal - here).abs() > ARRIVED);
+                for ((goal, here), per) in goals.iter_mut().zip(present).zip(&per_joint) {
+                    *goal = goal.filter(|goal| (goal - here).abs() * per > ARRIVED);
                 }
-                let wanted: Vec<f64> = goals
+                let asked: Vec<(usize, f64)> = goals
                     .iter()
-                    .zip(present)
-                    .map(|(goal, here)| goal.unwrap_or(*here))
+                    .enumerate()
+                    .filter_map(|(joint, goal)| Some((joint, (*goal)?)))
                     .collect();
-                if may_go_on(scene.checker, present, &wanted) {
-                    cycle.goals.clone_from(goals);
+                let wanted = drives.reach(present, &asked);
+                if takes_out_of_range(scene.model, present, &wanted, &asked) {
+                    cycle.blocked = Some(Blocked::EndOfRange);
+                } else if may_go_on(scene.checker, &per_joint, present, &wanted) {
+                    for (joint, _) in asked {
+                        for other in drives.coupled(joint) {
+                            cycle.goals[other] = Some(wanted[other]);
+                        }
+                    }
                 } else {
                     cycle.blocked = Some(Blocked::Contact);
                 }
@@ -158,7 +172,8 @@ impl Mover {
                     self.motion = Motion::Rest;
                     cycle.goals = present.iter().copied().map(Some).collect();
                 } else if let Some(goals) = jogging.next(scene.model, present, seconds) {
-                    if may_go_on(scene.checker, present, &further(present, &goals)) {
+                    let ahead = further(present, &goals);
+                    if may_go_on(scene.checker, &per_joint, present, &ahead) {
                         cycle.goals = goals.into_iter().map(Some).collect();
                     } else {
                         cycle.blocked = Some(Blocked::Contact);
@@ -174,7 +189,7 @@ impl Mover {
             } => {
                 if wait.is_zero() {
                     let present = followed(scene.model, present, goals);
-                    cycle.finished = player.next(goals, &present, seconds);
+                    cycle.finished = player.next(&drives, goals, &present, seconds);
                     cycle.goals = goals.iter().copied().map(Some).collect();
                 } else {
                     *wait = wait.saturating_sub(Duration::from_secs_f64(seconds));
@@ -191,6 +206,23 @@ impl Mover {
         }
         cycle
     }
+}
+
+/// Whether a joint that only follows another one would leave its range.
+fn takes_out_of_range(
+    model: &Mechanism,
+    present: &[f64],
+    wanted: &[f64],
+    asked: &[(usize, f64)],
+) -> bool {
+    // Readings scatter a little, also at the end of the range.
+    const SCATTER: f64 = 1e-9;
+    model.joints.iter().enumerate().any(|(index, joint)| {
+        let [low, high] = joint.range.value;
+        let outside = |p: f64| (low - p).max(p - high).max(0.0);
+        let follows = !asked.iter().any(|a| a.0 == index);
+        follows && outside(wanted[index]) > outside(present[index]) + SCATTER
+    })
 }
 
 /// The measured positions as a motion may compare them with its goals: a passive

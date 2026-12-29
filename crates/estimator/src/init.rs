@@ -181,10 +181,7 @@ fn only_camera(seen: &Observations, camera: usize) -> Observations {
         if track.camera == camera {
             track.clone()
         } else {
-            Track {
-                camera: track.camera,
-                pixels: vec![None; track.pixels.len()],
-            }
+            Track::new(track.camera, vec![None; track.pixels.len()])
         }
     };
     Observations {
@@ -227,6 +224,7 @@ pub(crate) fn blank_fit(
         disagreement: vec![f64::INFINITY; structure.parent.len()],
         is_strained: false,
         has_unknown_part: false,
+        has_short_turn: false,
         others: vec![],
         pixel_error: f64::INFINITY,
         noise,

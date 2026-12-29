@@ -43,10 +43,13 @@ impl Arm {
             return;
         }
         let Ok(present) = self.present() else { return };
-        let moved = present
+        let model = self.knowledge.model.as_ref();
+        let per_joint = model.map(|model| MotorDrives::of(model).per_joint());
+        let mut pairs = present
             .iter()
             .zip(&start)
-            .any(|(a, b)| (a - b).abs() > SAME_POSE);
+            .zip(per_joint.unwrap_or_default());
+        let moved = pairs.any(|((a, b), per)| (a - b).abs() * per > SAME_POSE);
         if self.may_move().is_err() || moved {
             self.notice = Some("The machine moved meanwhile. Ask again.".into());
             return;

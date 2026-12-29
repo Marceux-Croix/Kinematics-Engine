@@ -13,6 +13,7 @@ mod search;
 mod sharpen;
 mod steady;
 mod tracker;
+mod workers;
 
 pub use change::Usual;
 pub use drift::Drift;
@@ -20,4 +21,5 @@ pub use gray::{Gray, average};
 pub use points::pick_points;
 pub use sharpen::Sharpener;
 pub use steady::Steady;
-pub use tracker::{ClassicTracker, Tracker, VISIBLE_CHANGE, center};
+pub use tracker::{ClassicTracker, Seen, Tracker, VISIBLE_CHANGE, center};
+pub use workers::workers;

@@ -3,16 +3,19 @@
 
 use device::{MotorBus, conformance};
 use plugins::DriverBus;
-use std::{env::consts::EXE_SUFFIX, fs, path::Path, thread};
+use std::{env::consts::EXE_SUFFIX, fs, thread};
 use tempfile::TempDir;
 
 /// Installs the plugin as a user would: its description and its program in a folder.
 fn installed() -> TempDir {
     let folder = tempfile::tempdir().unwrap();
     let test = std::env::current_exe().unwrap();
-    let built = test.parent().and_then(Path::parent).unwrap();
     let name = format!("count_servo{EXE_SUFFIX}");
-    let program = built.join("examples").join(&name);
+    // Where the test lies below the build folder differs between cargo's versions.
+    let mut built = test
+        .ancestors()
+        .map(|folder| folder.join("examples").join(&name));
+    let program = built.find(|program| program.exists()).unwrap();
     fs::copy(program, folder.path().join(name)).unwrap();
     let manifest = include_str!("../examples/count_servo/plugin.toml");
     fs::write(folder.path().join("plugin.toml"), manifest).unwrap();

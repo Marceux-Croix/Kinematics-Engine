@@ -3,6 +3,7 @@
 
 mod connection;
 mod devices;
+mod joint_words;
 mod template;
 mod words;
 
@@ -45,11 +46,13 @@ enum Task {
     Learn,
     /// Finds a camera again that was moved.
     LookAgain,
-    /// Turns one joint. Joints are numbered from 1.
+    /// Moves one joint. Joints are numbered from 1.
     Joint {
         joint: usize,
+        /// Degrees. For a sliding joint millimeters, or the units of the model
+        /// before it has a size.
         #[arg(allow_negative_numbers = true)]
-        degrees: f64,
+        position: f64,
     },
     /// Moves the tip to a place, in the units of the model.
     #[command(allow_negative_numbers = true)]
@@ -126,7 +129,8 @@ fn main() -> anyhow::Result<()> {
     };
     let command = match options.task {
         Task::Status => {
-            print!("{}", words::describe(&workbench.state()?));
+            let model = workbench.hello()?.model;
+            print!("{}", words::describe(model.as_ref(), &workbench.state()?));
             return Ok(());
         }
         Task::Devices => {
@@ -152,10 +156,14 @@ fn main() -> anyhow::Result<()> {
         Task::Stop => Command::Stop,
         Task::Learn => Command::Learn,
         Task::LookAgain => Command::LookAgain,
-        Task::Joint { joint, degrees } => Command::SetJoint {
-            joint: index(joint)?,
-            position: degrees.to_radians(),
-        },
+        Task::Joint { joint, position } => {
+            let joint = index(joint)?;
+            let model = workbench.hello()?.model;
+            Command::SetJoint {
+                joint,
+                position: joint_words::typed(model.as_ref(), joint, position),
+            }
+        }
         Task::Tip { x, y, z, tip } => Command::MoveTip {
             place: [x, y, z],
             tip: tip
@@ -251,7 +259,7 @@ mod tests {
     #[test]
     fn negative_numbers_are_values_and_not_options() {
         let parsed = Options::try_parse_from(["arm", "joint", "2", "-30"]).unwrap();
-        assert!(matches!(parsed.task, Task::Joint { joint: 2, degrees } if degrees == -30.0));
+        assert!(matches!(parsed.task, Task::Joint { joint: 2, position } if position == -30.0));
         let parsed = Options::try_parse_from(["arm", "tip", "0.1", "-0.2", "0.3"]).unwrap();
         assert!(matches!(parsed.task, Task::Tip { y, .. } if y == -0.2));
     }

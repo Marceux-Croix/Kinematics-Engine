@@ -15,7 +15,7 @@ pub fn average(frames: &[Frame]) -> Gray {
     let mut values = vec![0.0; width * height];
     let share = 1.0 / frames.len() as f32;
     for frame in frames {
-        for (value, rgb) in values.iter_mut().zip(frame.rgb.chunks_exact(3)) {
+        for (value, rgb) in values.iter_mut().zip(frame.rgb.as_chunks::<3>().0) {
             let [red, green, blue] = [rgb[0], rgb[1], rgb[2]].map(f32::from);
             *value += share * (0.30 * red + 0.59 * green + 0.11 * blue);
         }

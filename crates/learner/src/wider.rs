@@ -4,16 +4,15 @@ use estimator::{Fit, Observations, most_telling};
 
 /// Motor positions that turn each motor in doubt alone, as far as `widest` to each side. The
 /// one on which the possible answers disagree the most comes first. Without an answer, all
-/// motors are in doubt. `None` when a wider turn would not help.
+/// motors are in doubt.
 pub(crate) fn wide_turns(
     answer: Option<&Fit>,
     seen: &Observations,
     noise: f64,
     rest: &[f64],
     widest: f64,
-) -> Option<Vec<Vec<f64>>> {
+) -> Vec<Vec<f64>> {
     let motors = match answer {
-        Some(fit) if !fit.asks_for_wider_moves() => return None,
         Some(fit) => fit.motors_in_doubt(),
         None => (0..rest.len()).collect(),
     };
@@ -29,5 +28,5 @@ pub(crate) fn wide_turns(
     if let Some(best) = answer.and_then(|fit| most_telling(fit, seen, noise, &turns)) {
         turns[..=best.index].rotate_right(1);
     }
-    (!turns.is_empty()).then_some(turns)
+    turns
 }

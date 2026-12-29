@@ -17,6 +17,8 @@ mod gears;
 mod init;
 mod kinds;
 mod linkage;
+mod linkage_contest;
+mod linkage_parts;
 mod loops;
 mod merge;
 mod mirror;

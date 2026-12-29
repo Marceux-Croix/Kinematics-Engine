@@ -6,24 +6,39 @@ use crate::{
     neighbors::{guess, supported},
     points::pick_points,
     search::shift,
+    workers::workers,
 };
 use std::thread;
 
+/// Where a point is seen in one picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seen {
+    pub place: [f64; 2],
+    /// How many times less exact than a sharp place it is.
+    pub blur: f64,
+}
+
+impl Seen {
+    pub fn sharp(place: [f64; 2]) -> Self {
+        Self { place, blur: 1.0 }
+    }
+}
+
 /// Follows a fixed set of points. Every tracker, classical or neural, gives the
-/// same answer: one pixel per point, or `None` where a point is not seen.
+/// same answer: one place per point, or `None` where a point is not seen.
 pub trait Tracker {
     /// Picks points in the first picture. `moving` shows where the machine is: two
     /// pictures for each motor, turned one way and then the other.
     fn start(&mut self, first: Gray, moving: &[Gray]) -> Vec<[f64; 2]>;
 
-    fn next(&mut self, picture: Gray) -> Vec<Option<[f64; 2]>>;
+    fn next(&mut self, picture: Gray) -> Vec<Option<Seen>>;
 
     /// Goes back to the first picture, because the arm is there again.
     fn restart(&mut self);
 
     /// Follows the points through a whole move, which begins at the first picture. A
     /// tracker that looks at several pictures at once does better here than in `next`.
-    fn follow(&mut self, pictures: Vec<Gray>) -> Vec<Vec<Option<[f64; 2]>>> {
+    fn follow(&mut self, pictures: Vec<Gray>) -> Vec<Vec<Option<Seen>>> {
         self.restart();
         pictures.into_iter().map(|now| self.next(now)).collect()
     }
@@ -74,7 +89,7 @@ impl Tracker for ClassicTracker {
             .collect()
     }
 
-    fn next(&mut self, picture: Gray) -> Vec<Option<[f64; 2]>> {
+    fn next(&mut self, picture: Gray) -> Vec<Option<Seen>> {
         let new = picture.pyramid(LEVELS);
         let (first, last) = (&self.first, &self.last);
         let advance = |point: &mut Point| {
@@ -92,8 +107,7 @@ impl Tracker for ClassicTracker {
             }
         };
         // No point needs another one here, so each processor takes some.
-        let workers = thread::available_parallelism().map_or(1, usize::from);
-        let share = self.points.len().div_ceil(workers).max(1);
+        let share = self.points.len().div_ceil(workers()).max(1);
         thread::scope(|scope| {
             for part in self.points.chunks_mut(share) {
                 let advance = &advance;
@@ -108,7 +122,9 @@ impl Tracker for ClassicTracker {
         }
         self.last = new;
         let places = self.points.iter();
-        places.map(|point| Some(center(point.now?.place))).collect()
+        places
+            .map(|point| Some(Seen::sharp(center(point.now?.place))))
+            .collect()
     }
 
     fn restart(&mut self) {

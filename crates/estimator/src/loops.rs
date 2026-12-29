@@ -285,6 +285,7 @@ mod tests {
             disagreement: vec![0.0; 3],
             is_strained: false,
             has_unknown_part: false,
+            has_short_turn: false,
             others: vec![],
             pixel_error: 0.3,
             noise: 0.3,

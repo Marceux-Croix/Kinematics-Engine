@@ -1,0 +1,121 @@
+//! Follows the points of one camera on a thread of its own, so that the machine can go on
+//! to the next pose meanwhile.
+
+use std::{
+    mem,
+    sync::{Arc, mpsc},
+    thread,
+};
+use vision::{Gray, Seen, Steady, Tracker};
+
+/// Moves that may wait. Each holds several large pictures.
+const MOST_WAITING: usize = 4;
+
+/// A tracker that can work on another thread.
+pub type SendTracker = Box<dyn Tracker + Send>;
+
+pub(crate) struct Lane {
+    pub view: usize,
+    pub steady: Arc<Steady>,
+    moves: mpsc::SyncSender<Move>,
+    followed: mpsc::Receiver<Followed>,
+    waiting: usize,
+}
+
+struct Move {
+    from: usize,
+    pictures: Vec<Gray>,
+}
+
+/// Where the points were in a move that began at pose `from`, picture by picture.
+pub(crate) struct Followed {
+    pub from: usize,
+    pub places: Vec<Vec<Option<Seen>>>,
+}
+
+impl Lane {
+    /// The tracker has already seen its first picture.
+    pub fn new(view: usize, steady: Steady, mut tracker: SendTracker) -> Self {
+        let steady = Arc::new(steady);
+        let (moves, waiting) = mpsc::sync_channel::<Move>(MOST_WAITING);
+        let (tell, followed) = mpsc::channel();
+        let still = Arc::clone(&steady);
+        thread::spawn(move || {
+            for Move { from, pictures } in waiting {
+                let drifts: Vec<_> = pictures.iter().map(|now| still.drift(now)).collect();
+                let mut places = tracker.follow(pictures);
+                for (places, drift) in places.iter_mut().zip(drifts) {
+                    for seen in places.iter_mut().flatten() {
+                        seen.place = drift.undo(seen.place);
+                    }
+                }
+                if tell.send(Followed { from, places }).is_err() {
+                    return;
+                }
+            }
+        });
+        Self {
+            view,
+            steady,
+            moves,
+            followed,
+            waiting: 0,
+        }
+    }
+
+    pub fn follow(&mut self, from: usize, pictures: Vec<Gray>) {
+        let sent = self.moves.send(Move { from, pictures });
+        sent.expect("the worker runs as long as its lane");
+        self.waiting += 1;
+    }
+
+    /// Waits for all moves that are still being followed.
+    pub fn finish(&mut self) -> Vec<Followed> {
+        (0..mem::take(&mut self.waiting))
+            .map(|_| self.followed.recv().expect("the worker does not panic"))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Says how bright each picture is.
+    struct Brightness;
+
+    impl Tracker for Brightness {
+        fn start(&mut self, _: Gray, _: &[Gray]) -> Vec<[f64; 2]> {
+            vec![]
+        }
+        fn next(&mut self, picture: Gray) -> Vec<Option<Seen>> {
+            vec![Some(Seen::sharp([f64::from(picture.values[0]), 0.0]))]
+        }
+        fn restart(&mut self) {}
+    }
+
+    fn picture(brightness: f32) -> Gray {
+        Gray {
+            width: 64,
+            height: 64,
+            values: vec![brightness; 64 * 64],
+        }
+    }
+
+    #[test]
+    fn results_come_in_the_order_of_the_moves() {
+        let steady = Steady::new(picture(0.0), |_, _| false);
+        let mut lane = Lane::new(0, steady, Box::new(Brightness));
+        for from in 0..3 {
+            let pictures = vec![picture(from as f32), picture(from as f32 + 10.0)];
+            lane.follow(from, pictures);
+        }
+        let found: Vec<_> = lane
+            .finish()
+            .iter()
+            .map(|move_| (move_.from, move_.places[1][0].unwrap().place[0]))
+            .collect();
+        assert_eq!(found, [(0, 10.0), (1, 11.0), (2, 12.0)]);
+        assert!(lane.finish().is_empty());
+    }
+}

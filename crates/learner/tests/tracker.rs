@@ -132,7 +132,7 @@ fn shares(tracker: &mut dyn Tracker) -> (f64, f64) {
                 visible += 1;
                 if let Some(now) = now {
                     followed += 1;
-                    let miss = (now[0] - truth[0]).hypot(now[1] - truth[1]);
+                    let miss = (now.place[0] - truth[0]).hypot(now.place[1] - truth[1]);
                     right += usize::from(miss < 5.0);
                 }
             }

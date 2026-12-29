@@ -29,3 +29,42 @@ pub(crate) fn dolly(fit: &Fit, factor: f64) -> Fit {
     }
     fit
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Structure, init::blank_fit, observations::Observations};
+    use nalgebra::Point3;
+
+    #[test]
+    fn a_flat_part_looks_the_same_from_another_distance() {
+        let structure = Structure {
+            parent: vec![None],
+            link_of_track: vec![Some(0); 3],
+            kinds: vec![mechanism::JointKind::Rotating],
+            drives: vec![vec![(0, 1.0)]],
+            notes: vec![None],
+        };
+        let seen = Observations {
+            picture_sizes: vec![[1280.0, 720.0]],
+            motors: vec![vec![0.0]],
+            tracks: vec![],
+        };
+        let mut near = blank_fit(&seen, &structure, 0.95, false, 0.3);
+        near.points = [[0.1, 0.2], [-0.2, 0.1], [0.0, -0.1]]
+            .map(|[x, y]| Some(Point3::new(x, y, 2.0)))
+            .to_vec();
+        near.solved = vec![true];
+        let far = dolly(&near, 1.5);
+        for (one, other) in near
+            .points
+            .iter()
+            .flatten()
+            .zip(far.points.iter().flatten())
+        {
+            let [a, b] = [(&near, one), (&far, other)].map(|(fit, p)| fit.lenses[0].project(p));
+            assert!((a.unwrap() - b.unwrap()).norm() < 1e-6);
+            assert!((other.z - 3.0).abs() < 1e-9);
+        }
+    }
+}

@@ -83,7 +83,7 @@ enum Kind {
 
 impl Chosen {
     /// A tracker for one camera.
-    pub fn make(&self) -> Box<dyn Tracker> {
+    pub fn make(&self) -> Box<dyn Tracker + Send> {
         match &self.kind {
             Kind::Plugin(slot) => Box::new(PluginTracker::new(slot.clone(), self.fault.clone())),
             Kind::Neural(model) => Box::new(NeuralTracker::new(model.clone(), self.fault.clone())),

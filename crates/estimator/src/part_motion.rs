@@ -8,12 +8,19 @@
 use crate::{Screw, residuals::pixel_by_position};
 use mechanism::Lens;
 use nalgebra::{
-    DMatrix, DVector, Isometry3, Matrix2x3, Matrix3, Point3, Translation3, UnitQuaternion, Vector2,
-    Vector3,
+    DMatrix, DVector, Isometry3, Matrix2x3, Matrix3, Point2, Point3, Translation3, UnitQuaternion,
+    Vector2, Vector3,
 };
 
-/// A sighting: which pose, which point, and the pixel.
-pub(crate) type Look = (usize, usize, [f64; 2]);
+/// One point seen in one pose.
+#[derive(Clone, Copy)]
+pub(crate) struct Look {
+    pub pose: usize,
+    pub point: usize,
+    pub pixel: [f64; 2],
+    /// How many times less exact than usual the pixel is.
+    pub blur: f64,
+}
 
 /// Motion of a part in the plane square to `axis`, pose by pose.
 #[derive(Clone)]
@@ -39,6 +46,13 @@ pub(crate) struct Part<'a> {
     pub amounts: &'a [f64],
     pub looks: &'a [Look],
     pub noise: f64,
+}
+
+impl Look {
+    /// How far off a prediction is. A place that is less exact counts less.
+    fn miss(&self, found: &Point2<f64>) -> Vector2<f64> {
+        (found - Point2::from(self.pixel)) / self.blur
+    }
 }
 
 impl Part<'_> {
@@ -125,14 +139,15 @@ impl Part<'_> {
         let mut point = start;
         for _ in 0..12 {
             let (mut square, mut pull) = (Matrix3::zeros(), Vector3::zeros());
-            for (pose, _, pixel) in self.looks {
-                let place = self.place(motion, *pose);
+            for look in self.looks {
+                let place = self.place(motion, look.pose);
                 let there = place * point;
                 let found = self.lens.project(&there)?;
-                let error = Vector2::new(found.x - pixel[0], found.y - pixel[1]);
+                let error = look.miss(&found);
                 let weight = (6.0 * self.noise / error.norm()).min(1.0);
                 let effect = pixel_by_position(self.lens, &there)
-                    * place.rotation.to_rotation_matrix().into_inner();
+                    * place.rotation.to_rotation_matrix().into_inner()
+                    / look.blur;
                 square += effect.tr_mul(&effect) * weight;
                 pull += effect.tr_mul(&error) * weight;
             }
@@ -150,7 +165,7 @@ impl Part<'_> {
         let own: Vec<Look> = self
             .looks
             .iter()
-            .map(|(pose, _, p)| (*pose, 0, *p))
+            .map(|look| Look { point: 0, ..*look })
             .collect();
         let judge = Part {
             looks: &own,
@@ -168,10 +183,9 @@ impl Part<'_> {
         )
     }
 
-    fn error(&self, motion: &PartMotion, (pose, point, pixel): &Look) -> Option<Vector2<f64>> {
-        let place = self.place(motion, *pose) * motion.points[*point];
-        let found = self.lens.project(&place)?;
-        Some(Vector2::new(found.x - pixel[0], found.y - pixel[1]))
+    fn error(&self, motion: &PartMotion, look: &Look) -> Option<Vector2<f64>> {
+        let place = self.place(motion, look.pose) * motion.points[look.point];
+        Some(look.miss(&self.lens.project(&place)?))
     }
 
     fn usual_error(&self, motion: &PartMotion) -> f64 {
@@ -190,7 +204,7 @@ impl Part<'_> {
         let looks: Vec<&Look> = self
             .looks
             .iter()
-            .filter(|look| poses.contains(&look.0))
+            .filter(|look| poses.contains(&look.pose))
             .collect();
         let cost = |motion: &PartMotion| -> f64 {
             let one = |look: &&Look| match self.error(motion, look).map(|e| e.norm()) {
@@ -213,14 +227,16 @@ impl Part<'_> {
             let mut own = vec![(Matrix3::<f64>::zeros(), Vector3::<f64>::zeros()); count];
             let mut mixed: Vec<Vec<(usize, Matrix3<f64>)>> = vec![vec![]; count];
             for look in &looks {
-                let (pose, point, _) = **look;
+                let Look {
+                    pose, point, blur, ..
+                } = **look;
                 let Some(error) = self.error(&motion, look) else {
                     continue;
                 };
                 let weight = (limit / error.norm()).min(1.0);
                 let place = self.place(&motion, pose);
                 let there = place * motion.points[point];
-                let by_place = pixel_by_position(self.lens, &there);
+                let by_place = pixel_by_position(self.lens, &there) / blur;
                 let by_point: Matrix2x3<f64> =
                     by_place * place.rotation.to_rotation_matrix().into_inner();
                 own[point].0 += by_point.tr_mul(&by_point) * weight;

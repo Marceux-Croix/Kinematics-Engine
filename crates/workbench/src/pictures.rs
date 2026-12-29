@@ -134,7 +134,13 @@ fn pack(camera: u16, frame: &Frame) -> Bytes {
         .step_by(2)
         .take(height as usize)
     {
-        for pixel in row.chunks_exact(3).step_by(2).take(width as usize) {
+        for pixel in row
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .step_by(2)
+            .take(width as usize)
+        {
             packed.put_slice(pixel);
         }
     }

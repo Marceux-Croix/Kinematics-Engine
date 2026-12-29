@@ -2,15 +2,16 @@
 
 use crate::{
     following::Following,
-    knowledge::{clearance, joints_at, lowest},
+    knowledge::lowest,
+    limits::{Limits, joints},
     plugin_desk::PluginDesk,
     recorded_camera::RecordedCamera,
 };
 use device::{Camera, DeviceError, Frame, MotorBus, MotorId, MotorInfo, MotorState};
 use estimator::{find_structure, fit, to_mechanism};
-use learner::{End, Explorer, InformedExplorer, Open, Plan, ProbePlan, Prober, Tools, watch_arm};
-use mechanism::{JointId, Learned, Mechanism, MotorAddress};
-use motion::{Block, ContactChecker, Surroundings};
+use learner::{Explorer, InformedExplorer, Plan, Tools, watch_arm};
+use mechanism::{Mechanism, MotorAddress};
+use motion::Block;
 use plugins::PluginExplorer;
 use protocol::PluginKind;
 use safety::{GuardedBus, messages::Mode};
@@ -21,7 +22,6 @@ use std::{
         mpsc,
     },
     thread,
-    time::{Duration, Instant},
 };
 use vision::Steady;
 
@@ -71,16 +71,26 @@ impl Learning {
 }
 
 /// The guarded motors, until the learning is cancelled.
-struct Cancellable {
+pub struct Cancellable {
     bus: GuardedBus,
-    cancelled: Arc<AtomicBool>,
+    pub cancelled: Arc<AtomicBool>,
     /// While limits are searched, an arm that was stopped must not look like an arm
     /// at the end of its travel.
     needs_ready: bool,
 }
 
 impl Cancellable {
-    fn check(&self) -> Result<(), DeviceError> {
+    /// For the search of the limits, which needs a machine that is ready.
+    #[cfg(test)]
+    pub fn for_limits(bus: GuardedBus) -> Self {
+        Self {
+            bus,
+            cancelled: Arc::default(),
+            needs_ready: true,
+        }
+    }
+
+    pub fn check(&self) -> Result<(), DeviceError> {
         if self.cancelled.load(Ordering::SeqCst) {
             return Err(DeviceError::Lost("learning was cancelled".into()));
         }
@@ -256,125 +266,4 @@ fn recorded(index: usize, camera: Box<dyn Camera>, tell: mpsc::Sender<News>) -> 
             let _ = tell.send(News::Picture(index, frame.clone()));
         }),
     })
-}
-
-/// Joint positions from the positions of the motors, in the order of the model.
-fn joints(model: &Mechanism, motors: &[f64]) -> Vec<f64> {
-    let position = |address: &MotorAddress| {
-        let index = model.actuators.iter().position(|a| a.address == *address)?;
-        motors.get(index).copied()
-    };
-    let joints = joints_at(model, position);
-    joints.into_iter().map(Option::unwrap_or_default).collect()
-}
-
-struct Limits {
-    bus: Cancellable,
-    motors: Vec<MotorInfo>,
-    start: Vec<f64>,
-    blocks: Vec<Block>,
-    model: Mechanism,
-}
-
-/// Why not both ends of a joint are known. The nearest cause that a person can change
-/// comes first.
-fn why_open(ends: &[End; 2]) -> Option<&'static str> {
-    let is = |wanted: Open| {
-        let open = |end: &End| matches!(end, End::NotFound(_, why) if *why == wanted);
-        ends.iter().any(open)
-    };
-    if is(Open::InTheWay) {
-        Some("something is in the way before the end of its travel")
-    } else if is(Open::NoLoad) {
-        Some("the motor cannot feel an end, so it keeps to the places that it has visited")
-    } else if is(Open::TurnsFar) {
-        Some("no end within half a turn, so it keeps to that")
-    } else {
-        None
-    }
-}
-
-/// How long a person has to look at a stopped arm.
-const PATIENCE: Duration = Duration::from_secs(120);
-const TRIES: usize = 3;
-/// Usual error of a found end, in radians.
-const END_ERROR: f64 = 0.02;
-
-impl Limits {
-    /// The model with measured ranges, and the lowest place that the arm reached.
-    fn find(mut self, progress: &dyn Fn(f64)) -> anyhow::Result<(Mechanism, Option<f64>)> {
-        let mut reached = vec![];
-        let count = self.motors.len();
-        for index in 0..count {
-            progress(index as f64 / count as f64);
-            let motor = MotorAddress(self.motors[index].id.0.clone());
-            // The ends of a joint that shares its motor are not looked for yet.
-            let joint = self.model.actuation.own_joint(&motor);
-            let Some(joint) = joint.filter(|j| self.model.joints[j.0].axis.is_known()) else {
-                continue;
-            };
-            let Some(ends) = self.probe(index, joint)? else {
-                continue;
-            };
-            for end in ends {
-                let mut pose = self.start.clone();
-                pose[index] = end.position();
-                reached.push(joints(&self.model, &pose));
-            }
-            let mut range = ends.map(|end| {
-                let mut pose = self.start.clone();
-                pose[index] = end.position();
-                joints(&self.model, &pose)[joint.0]
-            });
-            range.sort_by(f64::total_cmp);
-            self.model.joints[joint.0].range = match why_open(&ends) {
-                None => Learned::estimated(range, END_ERROR),
-                Some(reason) => Learned::unknown(range, reason),
-            };
-        }
-        let floor = lowest(&self.model, reached.into_iter());
-        Ok((self.model, floor))
-    }
-
-    /// The two ends of one motor. After a safety stop, the search waits for the
-    /// person and starts again. `None` when it stops again and again.
-    fn probe(&mut self, index: usize, joint: JointId) -> anyhow::Result<Option<[End; 2]>> {
-        let model = self.model.clone();
-        let range = model.joints[joint.0].range.value;
-        let around = Surroundings {
-            blocks: self.blocks.clone(),
-            table: None,
-        };
-        let checker = ContactChecker::new(&model, &around, clearance(&model));
-        let is_free = |motors: &[f64]| checker.is_free(&joints(&model, motors));
-        let visited = range.map(|end| {
-            let goal = model.actuation.motor_goal(joint, end);
-            goal.map_or(self.start[index], |(_, position)| position)
-        });
-        for _ in 0..TRIES {
-            let mut prober = Prober {
-                bus: &mut self.bus,
-                wait: &mut thread::sleep,
-                is_free: &is_free,
-                plan: ProbePlan::default(),
-            };
-            match prober.probe_motor(&self.motors, index, &self.start, visited) {
-                Ok(ends) => return Ok(Some(ends)),
-                Err(error) => self.wait_for_person(error)?,
-            }
-        }
-        Ok(None)
-    }
-
-    fn wait_for_person(&self, error: learner::LearnError) -> anyhow::Result<()> {
-        let since = Instant::now();
-        while self.bus.check().is_err() {
-            let cancelled = self.bus.cancelled.load(Ordering::SeqCst);
-            if cancelled || since.elapsed() > PATIENCE {
-                return Err(error.into());
-            }
-            thread::sleep(Duration::from_millis(200));
-        }
-        Ok(())
-    }
 }

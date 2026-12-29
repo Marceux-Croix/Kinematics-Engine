@@ -20,7 +20,8 @@ pub trait Explorer {
     fn next(&mut self, seen: &Observations, reach: f64) -> Option<Vec<f64>>;
 
     /// A pose farther out than the usual reach, where the present answer needs one. No motor
-    /// goes farther than `widest` from its start. This is asked before each `next`.
+    /// goes farther than `widest` from its start. This is asked before each `next`, and once more
+    /// when `next` has no pose.
     fn farther(&mut self, _seen: &Observations, _widest: f64) -> Option<Vec<f64>> {
         None
     }
@@ -51,7 +52,18 @@ pub struct InformedExplorer {
     again: VecDeque<Vec<f64>>,
     wide: VecDeque<Vec<f64>>,
     wide_rounds: usize,
+    /// Whether the usual moves can still help.
+    usual: Usual,
     answer: Option<Fit>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Usual {
+    Open,
+    /// They are better than wider ones.
+    Preferred,
+    /// They did not end the doubts.
+    Exhausted,
 }
 
 impl InformedExplorer {
@@ -66,10 +78,11 @@ impl InformedExplorer {
             rng: StdRng::seed_from_u64(seed),
             pairs: None,
             chosen: 0,
-            rounds: 2,
+            rounds: 4,
             again: VecDeque::new(),
             wide: VecDeque::new(),
             wide_rounds: 0,
+            usual: Usual::Open,
             answer: None,
         }
     }
@@ -88,6 +101,14 @@ impl InformedExplorer {
             Some(answer) => Some(examine(&answer, seen, self.noise)),
             None => fit(seen, &find_structure(seen, self.noise), self.noise).ok(),
         }
+    }
+
+    fn look_again(&mut self, seen: &Observations, reach: f64) -> Option<Vec<f64>> {
+        let pose = self.look_at_doubts(seen, reach);
+        if pose.is_none() {
+            self.usual = Usual::Exhausted;
+        }
+        pose
     }
 
     /// The next pose that moves a joint in doubt, or `None` when all joints are known or
@@ -114,31 +135,32 @@ impl InformedExplorer {
 impl Explorer for InformedExplorer {
     fn farther(&mut self, seen: &Observations, widest: f64) -> Option<Vec<f64>> {
         let is_early = self.pairs.as_ref().is_none_or(|pairs| !pairs.is_empty());
-        if is_early || self.chosen < self.most {
+        if is_early || self.chosen < self.most || !self.again.is_empty() {
             return None;
         }
-        if self.wide.is_empty() && self.wide_rounds < WIDE_ROUNDS {
-            self.wide_rounds += 1;
+        let may_plan = self.wide_rounds < WIDE_ROUNDS && self.usual != Usual::Preferred;
+        if self.wide.is_empty() && may_plan {
             // The structure in a doubted answer may be from the first few poses.
             let answer = self
                 .examined(seen)
-                .filter(|answer| {
-                    (0..answer.solved.len()).all(|joint| answer.doubt(joint).is_none())
-                })
+                .filter(|answer| answer.motors_in_doubt().is_empty())
                 .or_else(|| self.examined(seen));
-            // The second time, the other motors stand elsewhere.
-            let elsewhere = ELSEWHERE * widest * (self.wide_rounds - 1) as f64;
-            let rest = match elsewhere > 0.0 {
-                true => self.random_pose(&seen.motors[0], elsewhere),
-                false => seen.motors[0].clone(),
-            };
-            let turns = wide_turns(answer.as_ref(), seen, self.noise, &rest, widest);
-            match turns {
-                Some(turns) => self.wide = turns.into(),
-                None => {
-                    self.answer = answer;
-                    self.wide_rounds = WIDE_ROUNDS;
-                }
+            let needs_more = answer.as_ref().is_none_or(|answer| {
+                let has_doubt = !answer.motors_in_doubt().is_empty();
+                has_doubt && (self.usual == Usual::Exhausted || answer.asks_for_wider_moves())
+            });
+            if needs_more {
+                // The second time, the other motors stand elsewhere.
+                let elsewhere = ELSEWHERE * widest * self.wide_rounds as f64;
+                let rest = match self.wide_rounds {
+                    0 => seen.motors[0].clone(),
+                    _ => self.random_pose(&seen.motors[0], elsewhere),
+                };
+                self.wide_rounds += 1;
+                self.wide = wide_turns(answer.as_ref(), seen, self.noise, &rest, widest).into();
+            } else {
+                self.usual = Usual::Preferred;
+                self.answer = answer;
             }
         }
         self.wide.pop_front()
@@ -150,7 +172,7 @@ impl Explorer for InformedExplorer {
             return Some(pose);
         }
         if self.chosen >= self.most {
-            return self.look_at_doubts(seen, reach);
+            return self.look_again(seen, reach);
         }
         self.chosen += 1;
         let start = seen.motors[0].clone();
@@ -180,6 +202,6 @@ impl Explorer for InformedExplorer {
             }
         }
         self.chosen = self.most;
-        self.look_at_doubts(seen, reach)
+        self.look_again(seen, reach)
     }
 }

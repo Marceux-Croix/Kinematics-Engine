@@ -48,6 +48,9 @@ pub struct Fit {
     pub is_strained: bool,
     /// Whether some points move together in a way that no joint explains.
     pub has_unknown_part: bool,
+    /// Whether a motor that moves a whole linkage turned too little to show how its parts are
+    /// connected.
+    pub has_short_turn: bool,
     /// Other machines that explain the pictures nearly as well: a loop in place of gears or
     /// the other way around, or a mirrored answer.
     pub others: Vec<Fit>,
@@ -77,6 +80,11 @@ const TURNS_OR_SLIDES: &str =
 pub(crate) const LOOP_OR_GEARS: &str =
     "a closed loop and gears explain this part equally well; let the motor move farther";
 
+/// Why a linkage is not known after a small turn. A small arc looks the same when a part
+/// turns slower and is tilted more.
+const SHORT_TURN: &str =
+    "the motor turned too little to show how its parts are connected; let it move farther";
+
 /// Why no direction is known when every part slides.
 pub(crate) const ONLY_SLIDES: &str =
     "every part only slides, so the pictures do not show the true directions";
@@ -90,6 +98,8 @@ impl Fit {
             Some("the camera cannot see this part well enough")
         } else if chain.iter().any(|&m| self.unclear_kind[m]) {
             Some(TURNS_OR_SLIDES)
+        } else if self.has_short_turn {
+            Some(SHORT_TURN)
         } else if chain.iter().any(|&m| self.may_be_driven_otherwise(m)) {
             Some(LOOP_OR_GEARS)
         } else if self.only_slides() {
@@ -115,22 +125,30 @@ impl Fit {
         }
     }
 
+    /// Whether another answer has most points of a link on the same link.
+    fn shares_link(&self, other: &Self, joint: usize) -> bool {
+        let link = |fit: &Self, track: usize| {
+            fit.structure.link_of_track[track].filter(|_| fit.uses(track))
+        };
+        let own = (0..self.points.len()).filter(|&track| link(self, track) == Some(joint));
+        let both: Vec<bool> = own
+            .filter_map(|track| Some(link(other, track)? == joint))
+            .collect();
+        2 * both.iter().filter(|same| **same).count() >= both.len()
+    }
+
     /// Whether wider moves would help more than other moves of the usual size. That is so for
     /// a motor that moves several parts, and where the pictures leave two answers open.
     pub fn asks_for_wider_moves(&self) -> bool {
-        let drives = &self.structure.drives;
-        let is_shared = |joint: usize| {
-            self.is_passive(joint) || (0..joint).any(|other| drives[other] == drives[joint])
-        };
-        let joints = 0..self.solved.len();
-        let in_doubt = joints.clone().any(|joint| self.doubt(joint).is_some());
+        let in_doubt = (0..self.solved.len()).any(|joint| self.doubt(joint).is_some());
         let is_open = !self.others.is_empty()
             || self.is_strained
             || self.has_unknown_part
+            || self.has_short_turn
             || self.has_unclear_lens()
             || self.unclear_kind.contains(&true)
             || self.pixel_error > UNEXPLAINED * self.noise;
-        in_doubt && (is_open || joints.clone().any(is_shared))
+        in_doubt && (is_open || self.moves_several_parts())
     }
 
     /// The motors with a joint that is not known. A loop counts for every motor.
@@ -150,7 +168,9 @@ impl Fit {
 
     fn may_be_driven_otherwise(&self, joint: usize) -> bool {
         let mut others = self.others.iter();
-        others.any(|other| other.is_passive(joint) != self.is_passive(joint))
+        others.any(|other| {
+            other.is_passive(joint) != self.is_passive(joint) || !self.shares_link(other, joint)
+        })
     }
 
     /// Whether the motor turns its joint through a gear.
@@ -184,6 +204,23 @@ impl Fit {
         self.covariance
             .as_ref()
             .is_some_and(|covariance| covariance[(0, 0)].max(0.0).sqrt() > UNCLEAR)
+            || (self.moves_several_parts() && self.has_lens_at_limit())
+    }
+
+    /// Whether only the pull back into the usual range holds the focal length. The parts of
+    /// one motor turn about parallel axes, which show the lens poorly. Every linkage that was
+    /// ever taken for another one had such a lens.
+    fn has_lens_at_limit(&self) -> bool {
+        const TOUCHES: f64 = 1e-3;
+        focal_excess(self, 0).abs() > TOUCHES
+    }
+
+    /// Whether some motor moves more than one part.
+    fn moves_several_parts(&self) -> bool {
+        let drives = &self.structure.drives;
+        (0..drives.len()).any(|joint| {
+            self.is_passive(joint) || (0..joint).any(|other| drives[other] == drives[joint])
+        })
     }
 
     /// Whether the answer needs a lens that webcams do not have. It then usually shows the
@@ -351,6 +388,7 @@ mod tests {
             disagreement: disagreement.to_vec(),
             is_strained: false,
             has_unknown_part: false,
+            has_short_turn: false,
             others: vec![],
             pixel_error: 0.3,
             noise: 0.4,
@@ -436,5 +474,27 @@ mod tests {
             ..fit([0.02; 3])
         };
         assert!((0..3).all(|motor| fit.doubt(motor).is_some()));
+    }
+
+    #[test]
+    fn a_loop_with_a_lens_at_the_limit_or_another_answer_is_not_known() {
+        let mut linkage = fit([0.0; 3]);
+        linkage.structure.drives = (0..3).map(|motor| vec![(motor, 1.0)]).collect();
+        linkage.lenses = vec![Lens {
+            focal: 1200.0,
+            center: [640.0, 360.0],
+            radial: [0.0, 0.0],
+        }];
+        assert!(linkage.doubt(2).is_none());
+        linkage.structure.drives[2] = vec![];
+        assert!(linkage.doubt(2).is_none());
+        let mut other = linkage.clone();
+        other.structure.drives[2] = vec![(0, 1.0)];
+        linkage.others.push(other);
+        assert_eq!(linkage.doubt(2), Some(LOOP_OR_GEARS));
+        assert!(linkage.asks_for_wider_moves());
+        linkage.others.clear();
+        linkage.lenses[0].focal = 1.61 * 1280.0;
+        assert!((0..3).all(|joint| linkage.doubt(joint).is_some()));
     }
 }

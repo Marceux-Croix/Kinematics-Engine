@@ -40,6 +40,7 @@ pub(crate) struct Group {
 }
 
 /// What the search looks at: the pictures in which only one motor moves.
+#[derive(Clone)]
 pub(crate) struct Scene<'a> {
     pub seen: &'a Observations,
     pub joint: usize,
@@ -82,9 +83,19 @@ impl<'a> Scene<'a> {
     /// The sightings of the tracks, with poses numbered as in `among`.
     pub fn looks(&self, tracks: &[usize], among: &[usize]) -> Vec<Look> {
         let of_track = |(point, &track): (usize, &usize)| {
-            let pixels = &self.seen.tracks[track].pixels;
-            let own = among.iter().enumerate();
-            own.filter_map(|(at, &pose)| Some((at, point, pixels[self.poses[pose]]?)))
+            let track = &self.seen.tracks[track];
+            let look = |(pose, &at): (usize, &usize)| {
+                Some(Look {
+                    pose,
+                    point,
+                    pixel: track.pixels[self.poses[at]]?,
+                    blur: track.blur_at(self.poses[at]),
+                })
+            };
+            among
+                .iter()
+                .enumerate()
+                .filter_map(look)
                 .collect::<Vec<_>>()
         };
         tracks.iter().enumerate().flat_map(of_track).collect()

@@ -3,12 +3,13 @@
 //! Kuffner and LaValle, 2000), and the result is shortened.
 
 use crate::ContactChecker;
+use mechanism::MotorDrives;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use thiserror::Error;
 
 /// Largest unchecked move, in radians.
 const CHECK: f64 = 0.02;
-/// Length of one new branch, in radians.
+/// Length of one new branch, in motor radians.
 const BRANCH: f64 = 0.25;
 const MOST_BRANCHES: usize = 4000;
 const SHORTCUTS: usize = 150;
@@ -23,13 +24,16 @@ pub enum NoPath {
     NotFound,
 }
 
-struct Tree {
+struct Tree<'a> {
+    /// Motor radians for each joint unit.
+    scale: &'a [f64],
     poses: Vec<Vec<f64>>,
     parent: Vec<usize>,
 }
 
 /// `ranges` holds the lowest and highest position of each joint. The same input
-/// always gives the same path.
+/// always gives the same path. The way goes only through poses that the motors can
+/// make, if both ends are such poses.
 pub fn find_path(
     checker: &ContactChecker,
     ranges: &[[f64; 2]],
@@ -45,8 +49,10 @@ pub fn find_path(
     if checker.is_move_free(start, goal, CHECK) {
         return Ok(vec![start.to_vec(), goal.to_vec()]);
     }
+    let drives = MotorDrives::of(checker.mechanism());
+    let scale = drives.per_joint();
     let mut rng = StdRng::seed_from_u64(7);
-    let mut trees = [Tree::from(start), Tree::from(goal)];
+    let mut trees = [Tree::from(start, &scale), Tree::from(goal, &scale)];
     for turn in 0..MOST_BRANCHES {
         let [near, far] = &mut trees;
         let (grow, reach) = if turn % 2 == 0 {
@@ -58,12 +64,17 @@ pub fn find_path(
             .iter()
             .map(|[low, high]| low + (high - low) * rng.random_range(0.0..=1.0))
             .collect();
+        let target = drives.possible(start, &target);
+        let mut all = target.iter().zip(ranges);
+        if !all.all(|(position, [low, high])| (low - 1e-9..=high + 1e-9).contains(position)) {
+            continue;
+        }
         let Some(new) = grow.extend(checker, &target) else {
             continue;
         };
         let meeting = grow.poses[new].clone();
         while let Some(next) = reach.extend(checker, &meeting) {
-            if distance(&reach.poses[next], &meeting) < 1e-9 {
+            if distance(&reach.poses[next], &meeting, &scale) < 1e-9 {
                 let (mut first, mut second) = (grow.back_to_root(new), reach.back_to_root(next));
                 if turn % 2 == 1 {
                     std::mem::swap(&mut first, &mut second);
@@ -77,9 +88,10 @@ pub fn find_path(
     Err(NoPath::NotFound)
 }
 
-impl Tree {
-    fn from(root: &[f64]) -> Self {
+impl<'a> Tree<'a> {
+    fn from(root: &[f64], scale: &'a [f64]) -> Self {
         Self {
+            scale,
             poses: vec![root.to_vec()],
             parent: vec![0],
         }
@@ -88,10 +100,11 @@ impl Tree {
     /// Adds one branch from the nearest pose toward the target.
     fn extend(&mut self, checker: &ContactChecker, target: &[f64]) -> Option<usize> {
         let nearest = (0..self.poses.len()).min_by(|&a, &b| {
-            distance(&self.poses[a], target).total_cmp(&distance(&self.poses[b], target))
+            let far = |pose: usize| distance(&self.poses[pose], target, self.scale);
+            far(a).total_cmp(&far(b))
         })?;
         let from = &self.poses[nearest];
-        let length = distance(from, target);
+        let length = distance(from, target, self.scale);
         if length < 1e-9 {
             return Some(nearest);
         }
@@ -137,10 +150,11 @@ fn shorten(checker: &ContactChecker, mut path: Vec<Vec<f64>>, rng: &mut StdRng) 
     path
 }
 
-fn distance(a: &[f64], b: &[f64]) -> f64 {
+fn distance(a: &[f64], b: &[f64], scale: &[f64]) -> f64 {
     a.iter()
         .zip(b)
-        .map(|(a, b)| (a - b).powi(2))
+        .zip(scale)
+        .map(|((a, b), scale)| ((a - b) * scale).powi(2))
         .sum::<f64>()
         .sqrt()
 }

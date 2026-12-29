@@ -3,6 +3,7 @@
 
 mod doubts;
 mod explore;
+mod lane;
 mod look;
 mod look_again;
 mod pairs;
@@ -11,6 +12,7 @@ mod routine;
 mod wider;
 
 pub use explore::{Explorer, InformedExplorer};
+pub use lane::SendTracker;
 pub use look::LearnError;
 pub use look_again::{find_camera, is_bumped, is_bumped_at_rest};
 pub use probe::{End, Open, ProbePlan, Prober};

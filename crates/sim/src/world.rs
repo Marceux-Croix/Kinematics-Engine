@@ -238,8 +238,8 @@ impl SimWorld {
 }
 
 fn numbers(packet: &[u8]) -> impl Iterator<Item = f64> {
-    let value = |bytes: &[u8]| f64::from_le_bytes(bytes.try_into().expect("8 bytes"));
-    packet.chunks_exact(8).map(value)
+    let value = |bytes: &[u8; 8]| f64::from_le_bytes(*bytes);
+    packet.as_chunks::<8>().0.iter().map(value)
 }
 
 fn step(design: &ArmDesign, state: &mut State, holding: &[f64]) {

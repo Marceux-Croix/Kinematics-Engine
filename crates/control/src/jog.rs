@@ -1,7 +1,7 @@
 //! Moves while a control on the screen is held: one joint, or the tip in a
 //! straight line.
 
-use mechanism::Mechanism;
+use mechanism::{Mechanism, MotorDrives};
 use motion::{find_tip, find_tips, tip_step};
 use nalgebra::{Point3, Vector3};
 use std::time::Duration;
@@ -20,7 +20,7 @@ pub enum Jog {
 
 /// Without a new word that the control is still held, the motion ends after this.
 const HELD_FOR: Duration = Duration::from_millis(250);
-/// Radians per second at full speed.
+/// Motor radians per second at full speed.
 const JOINT_SPEED: f64 = 0.5;
 /// Tip speed at full speed, as a share of the arm's size per second.
 const TIP_SPEED: f64 = 0.25;
@@ -77,15 +77,19 @@ impl Jogging {
     pub fn next(&mut self, model: &Mechanism, present: &[f64], seconds: f64) -> Option<Vec<f64>> {
         self.share = (self.share + seconds / RAMP).min(1.0);
         let time = self.share * seconds;
+        let drives = MotorDrives::of(model);
+        let per_joint = drives.per_joint();
         let step = match self.wanted {
             Jog::Joint { joint, speed } => {
-                let mut step = vec![0.0; self.goals.len()];
-                *step.get_mut(joint)? = JOINT_SPEED * time * speed.clamp(-1.0, 1.0);
-                step
+                let way = JOINT_SPEED * time * speed.clamp(-1.0, 1.0) / per_joint.get(joint)?;
+                let to = drives.reach(&self.goals, &[(joint, self.goals.get(joint)? + way)]);
+                to.iter().zip(&self.goals).map(|(to, g)| to - g).collect()
             }
-            Jog::Tip { direction } => self.along_line(model, None, direction.into(), time)?,
+            Jog::Tip { direction } => {
+                self.along_line(model, &drives, None, direction.into(), time)?
+            }
             Jog::TipOf { tip, direction } => {
-                self.along_line(model, Some(tip), direction.into(), time)?
+                self.along_line(model, &drives, Some(tip), direction.into(), time)?
             }
         };
         let next: Vec<f64> = self.goals.iter().zip(&step).map(|(g, s)| g + s).collect();
@@ -99,7 +103,8 @@ impl Jogging {
         }
         // A joint that is held back must not let the goals run away.
         let most = 2.0 * JOINT_SPEED * LAG;
-        let keeps_up = next.iter().zip(present).all(|(g, p)| (g - p).abs() < most);
+        let mut pairs = next.iter().zip(present).zip(&per_joint);
+        let keeps_up = pairs.all(|((g, p), per)| (g - p).abs() * per < most);
         if keeps_up {
             self.goals = next;
         }
@@ -111,6 +116,7 @@ impl Jogging {
     fn along_line(
         &mut self,
         model: &Mechanism,
+        drives: &MotorDrives,
         number: Option<usize>,
         wanted: Vector3<f64>,
         time: f64,
@@ -137,7 +143,7 @@ impl Jogging {
         let shift = line.start + direction * ahead - here;
         let step = tip_step(model, &tip, &self.goals, &shift)?;
         // Near a stretched pose the joints would have to race.
-        let fastest = step.iter().fold(0.0_f64, |most, s| most.max(s.abs()));
+        let fastest = drives.motor_span(&step);
         let slower = (JOINT_SPEED * time / fastest.max(1e-12)).min(1.0);
         line.along += (ahead - line.along) * slower;
         Some(step.iter().map(|s| s * slower).collect())

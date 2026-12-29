@@ -1,7 +1,7 @@
 //! Plans every step of a sequence before the arm moves.
 
 use crate::{Action, Sequence, fingerprint};
-use mechanism::{JointId, Mechanism, MotorAddress, passive_joints, solve_passive};
+use mechanism::{JointId, Mechanism, MotorAddress, MotorDrives, passive_joints, solve_passive};
 use motion::{ContactChecker, NoPath, Pace, Trajectory, find_path, tip_goal, tip_goals};
 use nalgebra::Point3;
 use std::time::Duration;
@@ -135,12 +135,14 @@ impl Stage<'_> {
                             let index = motors.iter().position(|name| *name == motor.0)?;
                             point.get(index).copied()
                         };
-                        self.joints_at(position, present)
+                        let pose = self.joints_at(position, present)?;
+                        Ok::<_, String>(MotorDrives::of(self.model).possible(present, &pose))
                     })
                     .collect::<Result<Vec<_>, _>>()?;
                 let first = poses.first().ok_or("it has no path")?.clone();
                 let approach = self.go(present, first)?;
-                let shown = Trajectory::along(&poses, *seconds, &self.pace);
+                let drives = MotorDrives::of(self.model);
+                let shown = Trajectory::along_motors(&poses, *seconds, &self.pace, &drives);
                 if !shown
                     .samples(400)
                     .iter()
@@ -156,6 +158,7 @@ impl Stage<'_> {
                 let gripper = gripper.ok_or("no joint is marked as the gripper")?;
                 let position = if *open { gripper.open } else { gripper.closed };
                 let joint = gripper.joint.0;
+                *present = MotorDrives::of(self.model).reach(present, &[(joint, position)]);
                 present[joint] = position;
                 Ok(vec![Move::Grip { joint, position }])
             }
@@ -173,6 +176,7 @@ impl Stage<'_> {
         present: &[f64],
     ) -> Result<Vec<f64>, String> {
         let passive = passive_joints(self.model);
+        let per_joint = MotorDrives::of(self.model).per_joint();
         let all = present.iter().enumerate();
         let joints: Result<Vec<f64>, String> = all
             .map(|(index, here)| {
@@ -185,7 +189,8 @@ impl Stage<'_> {
                 let [low, high] = self.model.joints[index].range.value;
                 // Readings scatter a little, also at the end of the range.
                 const SCATTER: f64 = 0.03;
-                if position < low - SCATTER || position > high + SCATTER {
+                let scatter = SCATTER / per_joint[index];
+                if position < low - scatter || position > high + scatter {
                     let name = &self.model.joints[index].name;
                     return Err(format!("{name} cannot turn that far"));
                 }
@@ -196,11 +201,14 @@ impl Stage<'_> {
     }
 
     fn go(&self, present: &mut Vec<f64>, goal: Vec<f64>) -> Result<Move, String> {
-        let goal = solve_passive(self.model, &goal);
+        let drives = MotorDrives::of(self.model);
+        let goal = solve_passive(self.model, &drives.possible(present, &goal));
         let ranges: Vec<_> = self.model.joints.iter().map(|j| j.range.value).collect();
         let path = find_path(self.checker, &ranges, present, &goal)
             .map_err(|error: NoPath| error.to_string())?;
         *present = goal;
-        Ok(Move::Follow(Trajectory::new(&path, &self.pace)))
+        Ok(Move::Follow(Trajectory::of_motors(
+            &path, &self.pace, &drives,
+        )))
     }
 }

@@ -66,7 +66,7 @@ impl WebcamFaults {
                 .map(own)
                 .map(|plane| plane.join().expect("plain arithmetic"))
         });
-        for (pixel, colors) in frame.rgb.chunks_exact_mut(3).enumerate() {
+        for (pixel, colors) in frame.rgb.as_chunks_mut::<3>().0.iter_mut().enumerate() {
             for (color, plane) in colors.iter_mut().zip(&planes) {
                 *color = plane[pixel].clamp(0.0, 255.0) as u8;
             }

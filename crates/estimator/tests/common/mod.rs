@@ -118,10 +118,7 @@ pub fn film_points(
             let pixels = pictures
                 .iter()
                 .map(|picture| picture[index].map(|[x, y]| [x + blur(), y + blur()]));
-            tracks.push(Track {
-                camera,
-                pixels: pixels.collect(),
-            });
+            tracks.push(Track::new(camera, pixels.collect()));
             true_links.push(point.link);
         }
     }
