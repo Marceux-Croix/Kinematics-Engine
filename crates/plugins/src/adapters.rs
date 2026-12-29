@@ -8,7 +8,7 @@ use crate::{
 use estimator::Observations;
 use learner::Explorer;
 use std::sync::{Arc, Mutex, MutexGuard};
-use vision::{Gray, Tracker};
+use vision::{Gray, Seen, Tracker};
 
 /// A slot that the learning uses while the user may swap the plugin in it.
 pub type SharedSlot = Arc<Mutex<Slot>>;
@@ -110,11 +110,11 @@ impl Tracker for PluginTracker {
         places.iter().map(|place| [place.x, place.y]).collect()
     }
 
-    fn next(&mut self, picture: Gray) -> Vec<Option<[f64; 2]>> {
+    fn next(&mut self, picture: Gray) -> Vec<Option<Seen>> {
         let now = Picture::from(&picture);
         match self.call(&Call::Next { now }) {
             Some(Answer::Seen(places)) => {
-                let pair = |place: Place| [place.x, place.y];
+                let pair = |place: Place| Seen::sharp([place.x, place.y]);
                 places.into_iter().map(|place| place.map(pair)).collect()
             }
             _ => vec![None; self.points],

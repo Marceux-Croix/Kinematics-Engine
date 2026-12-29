@@ -125,7 +125,7 @@ fn watch(arm: &str, scene: Scene, place: [f64; 3], seed: u64) {
             visible += usize::from(truth.is_some_and(|truth| on_link([truth.x, truth.y])));
             if let Some(now) = now {
                 followed += 1;
-                right += usize::from(on_link(*now));
+                right += usize::from(on_link(now.place));
             }
         }
     }

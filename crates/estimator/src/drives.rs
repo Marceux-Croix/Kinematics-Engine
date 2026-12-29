@@ -255,9 +255,9 @@ mod tests {
 
     /// Twelve points. Each one goes where `place` puts it for the given motor positions.
     fn seen(motors: Vec<Vec<f64>>, place: impl Fn(usize, &[f64]) -> [f64; 2]) -> Observations {
-        let track = |point: usize| Track {
-            camera: 0,
-            pixels: motors.iter().map(|pose| Some(place(point, pose))).collect(),
+        let track = |point: usize| {
+            let pixels = motors.iter().map(|pose| Some(place(point, pose)));
+            Track::new(0, pixels.collect())
         };
         Observations {
             picture_sizes: vec![[1280.0, 720.0]],

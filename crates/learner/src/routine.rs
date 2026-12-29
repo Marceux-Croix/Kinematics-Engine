@@ -212,10 +212,7 @@ impl Watcher<'_> {
             let mut pixels = vec![None; self.seen.motors.len()];
             // The arm is at the reference pose, so this is what that pose looks like.
             pixels[0] = Some(place);
-            self.seen.tracks.push(Track {
-                camera: view,
-                pixels,
-            });
+            self.seen.tracks.push(Track::new(view, pixels));
         }
         Lane {
             tracker,
@@ -252,6 +249,7 @@ impl Watcher<'_> {
     fn note_places(&mut self, from: usize, moves: Vec<Vec<Gray>>) {
         for track in &mut self.seen.tracks {
             track.pixels.resize(self.seen.motors.len(), None);
+            track.blur.resize(self.seen.motors.len(), 1.0);
         }
         for (lane, pictures) in self.lanes.iter_mut().zip(moves) {
             let drifts: Vec<Drift> = pictures.iter().map(|now| lane.steady.drift(now)).collect();
@@ -260,7 +258,9 @@ impl Watcher<'_> {
                 let own = self.seen.tracks.iter_mut();
                 let own = own.filter(|track| track.camera == lane.view);
                 for (track, place) in own.zip(places) {
-                    track.pixels[from + step] = place.map(|place| drift.undo(place));
+                    let Some(seen) = place else { continue };
+                    track.pixels[from + step] = Some(drift.undo(seen.place));
+                    track.blur[from + step] = seen.blur;
                 }
             }
         }

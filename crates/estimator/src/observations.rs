@@ -8,6 +8,24 @@ pub struct Track {
     pub camera: usize,
     /// Pixel in each pose. `None` where the point was hidden or lost.
     pub pixels: Vec<Option<[f64; 2]>>,
+    /// How many times less exact than usual the pixel is in each pose. A pose without an
+    /// entry has a usual one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blur: Vec<f64>,
+}
+
+impl Track {
+    pub fn new(camera: usize, pixels: Vec<Option<[f64; 2]>>) -> Self {
+        Self {
+            camera,
+            pixels,
+            blur: vec![],
+        }
+    }
+
+    pub fn blur_at(&self, pose: usize) -> f64 {
+        self.blur.get(pose).copied().unwrap_or(1.0)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -41,6 +59,7 @@ impl Observations {
                 .map(|track| Track {
                     camera: track.camera,
                     pixels: kept.iter().map(|&pose| track.pixels[pose]).collect(),
+                    blur: kept.iter().map(|&pose| track.blur_at(pose)).collect(),
                 })
                 .collect(),
         }
