@@ -5,7 +5,7 @@ use crate::{
     runner::Fault,
     slot::Slot,
 };
-use estimator::Observations;
+use estimator::{Fit, Observations};
 use learner::Explorer;
 use std::sync::{Arc, Mutex, MutexGuard};
 use vision::{Gray, Seen, Tracker};
@@ -66,6 +66,11 @@ impl Explorer for PluginExplorer<'_> {
     fn farther(&mut self, seen: &Observations, widest: f64) -> Option<Vec<f64>> {
         self.fault.as_ref()?;
         self.reserve.farther(seen, widest)
+    }
+
+    /// Only the built-in explorer in reserve has answers.
+    fn answer(&mut self) -> Option<Fit> {
+        self.reserve.answer()
     }
 }
 

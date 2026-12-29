@@ -63,6 +63,7 @@ fn learn_with(design: ArmDesign, cameras: usize, poor: Option<u64>, plan: &Plan)
         tracker: &|| Box::<ClassicTracker>::default(),
         explorer: &mut explorer,
         progress: &mut |_| {},
+        draft: &mut |_| {},
     };
     let seen = watch_arm(tools, plan).unwrap().seen;
     println!(
