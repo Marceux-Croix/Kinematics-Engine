@@ -22,9 +22,7 @@ pub trait Explorer {
     /// A pose farther out than the usual reach, where the present answer needs one. No motor
     /// goes farther than `widest` from its start. This is asked before each `next`, and once more
     /// when `next` has no pose.
-    fn farther(&mut self, _seen: &Observations, _widest: f64) -> Option<Vec<f64>> {
-        None
-    }
+    fn farther(&mut self, seen: &Observations, widest: f64) -> Option<Vec<f64>>;
 }
 
 /// First turns each joint together with the one that it carries. Then tries random poses

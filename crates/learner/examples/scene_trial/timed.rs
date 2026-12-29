@@ -52,4 +52,9 @@ impl<E: Explorer> Explorer for TimedExplorer<E> {
         let Self(explorer, spent) = self;
         spent.on(|| explorer.next(seen, reach))
     }
+
+    fn farther(&mut self, seen: &Observations, widest: f64) -> Option<Vec<f64>> {
+        let Self(explorer, spent) = self;
+        spent.on(|| explorer.farther(seen, widest))
+    }
 }
