@@ -1,12 +1,20 @@
 //! Picks the points to follow in the first picture.
 
-use crate::{Gray, corners::find_corners, on_machine::on_machine, tracker::VISIBLE_CHANGE};
+use crate::{
+    Gray, corners::find_corners, on_machine::on_machine, owners::owners, tracker::VISIBLE_CHANGE,
+};
 
 const POINTS: usize = 260;
 const SPACING: f32 = 7.0;
 /// Between the clear details, places are taken this far apart, in pixels.
 const FILL: usize = 11;
 const MOST_PLAIN: usize = 140;
+/// Every moving part gets this many points, clear and plain together, if it has the room.
+const FAIR: usize = 45;
+/// All parts together get at most this many in that way.
+const MOST_FAIR: usize = 320;
+/// Where a small part has too few places, they are this far apart, in pixels.
+const NARROW: usize = 6;
 
 /// Places with clear detail on the machine. `moving` holds two pictures for each motor,
 /// turned one way and then the other.
@@ -26,20 +34,58 @@ pub fn pick_points(first: &Gray, moving: &[Gray]) -> Vec<[f32; 2]> {
 /// to follow these.
 pub fn pick_plain_points(first: &Gray, moving: &[Gray], clear: &[[f32; 2]]) -> Vec<[f32; 2]> {
     let on = on_machine(first, moving, VISIBLE_CHANGE);
+    let (owner, order) = owners(first, moving, VISIBLE_CHANGE);
+    let owner_at = |[x, y]: [f32; 2]| owner[y as usize * first.width + x as usize];
+    let inside = |x: usize, y: usize| {
+        [(0, 0), (3, 0), (0, 3)].iter().all(|(dx, dy)| {
+            on[(y + dy) * first.width + x + dx] && on[(y - dy) * first.width + x - dx]
+        })
+    };
+    // Small parts come first, with as many places as they need, close together if they must.
+    let fair = FAIR.min(MOST_FAIR / order.len().max(1));
     let mut points: Vec<[f32; 2]> = vec![];
-    for y in (FILL..first.height - FILL).step_by(FILL / 2) {
-        for x in (FILL..first.width - FILL).step_by(FILL / 2) {
-            let near = |[a, b]: &[f32; 2]| (a - x as f32).hypot(b - y as f32) < FILL as f32;
-            let inside = [(0, 0), (3, 0), (0, 3)].iter().all(|(dx, dy)| {
-                on[(y + dy) * first.width + x + dx] && on[(y - dy) * first.width + x - dx]
-            });
-            if inside && !clear.iter().chain(&points).any(near) {
+    for &part in &order {
+        for apart in [FILL, NARROW] {
+            let taken: Vec<[f32; 2]> = clear.iter().chain(&points).copied().collect();
+            let own = taken.iter().filter(|spot| owner_at(**spot) == Some(part));
+            let missing = fair.saturating_sub(own.count());
+            let is_own =
+                |x: usize, y: usize| owner[y * first.width + x] == Some(part) && inside(x, y);
+            points.extend(spread_out(places(first, apart, is_own, &taken), missing));
+        }
+    }
+    let taken: Vec<[f32; 2]> = clear.iter().chain(&points).copied().collect();
+    let left = MOST_PLAIN.saturating_sub(points.len());
+    // Too many for the time that it takes: every part keeps its share.
+    points.extend(spread_out(places(first, FILL, inside, &taken), left));
+    points
+}
+
+/// Places that are wanted and at least `apart` pixels from each other and from those `taken`.
+fn places(
+    picture: &Gray,
+    apart: usize,
+    is_wanted: impl Fn(usize, usize) -> bool,
+    taken: &[[f32; 2]],
+) -> Vec<[f32; 2]> {
+    let mut points: Vec<[f32; 2]> = vec![];
+    for y in (FILL..picture.height - FILL).step_by(apart / 2) {
+        for x in (FILL..picture.width - FILL).step_by(apart / 2) {
+            let near = |[a, b]: &[f32; 2]| (a - x as f32).hypot(b - y as f32) < apart as f32;
+            if is_wanted(x, y) && !taken.iter().chain(&points).any(near) {
                 points.push([x as f32, y as f32]);
             }
         }
     }
-    // Too many for the time that it takes: every part keeps its share.
-    let every = points.len().div_ceil(MOST_PLAIN).max(1);
+    points
+}
+
+/// At most `most` of the points, evenly spread over them.
+fn spread_out(points: Vec<[f32; 2]>, most: usize) -> Vec<[f32; 2]> {
+    if most == 0 {
+        return vec![];
+    }
+    let every = points.len().div_ceil(most).max(1);
     points.into_iter().step_by(every).collect()
 }
 
@@ -82,8 +128,42 @@ mod tests {
             assert!(
                 others
                     .into_iter()
-                    .all(|[a, b]| (a - x).hypot(b - y) >= FILL as f32)
+                    .all(|[a, b]| (a - x).hypot(b - y) >= NARROW as f32)
             );
         }
+    }
+
+    #[test]
+    fn a_small_part_gets_its_share_close_together() {
+        // A large plain part goes with the first motor, and a small one below it with both.
+        let picture = |large: usize, small: usize| {
+            let (width, height) = (300, 200);
+            let value = |x: usize, y: usize| match () {
+                () if y > 20 && y < 120 && (large..large + 90).contains(&x) => 160.0,
+                () if (130..155).contains(&y) && (small..small + 30).contains(&x) => 160.0,
+                () => 40.0,
+            };
+            let places = (0..height).flat_map(|y| (0..width).map(move |x| (x, y)));
+            Gray {
+                width,
+                height,
+                values: places.map(|(x, y)| value(x, y)).collect(),
+            }
+        };
+        let first = picture(100, 100);
+        let moving = [
+            picture(5, 60),
+            picture(195, 140),
+            picture(100, 60),
+            picture(100, 140),
+        ];
+        let plain = pick_plain_points(&first, &moving, &[]);
+        let small = plain.iter().filter(|[_, y]| *y > 125.0).count();
+        assert!(
+            (8..=2 * FAIR).contains(&small),
+            "{small} of {}",
+            plain.len()
+        );
+        assert!(plain.len() - small >= FAIR, "{small} of {}", plain.len());
     }
 }

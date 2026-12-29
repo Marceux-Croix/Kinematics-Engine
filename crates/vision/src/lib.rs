@@ -8,6 +8,7 @@ mod gray;
 mod near;
 mod neighbors;
 mod on_machine;
+mod owners;
 mod points;
 mod search;
 mod sharpen;
