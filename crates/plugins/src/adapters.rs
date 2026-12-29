@@ -61,6 +61,12 @@ impl Explorer for PluginExplorer<'_> {
         }
         self.reserve.next(seen, reach)
     }
+
+    /// A plugin that works chooses every pose itself.
+    fn farther(&mut self, seen: &Observations, widest: f64) -> Option<Vec<f64>> {
+        self.fault.as_ref()?;
+        self.reserve.farther(seen, widest)
+    }
 }
 
 /// A tracker plugin. After a failure it sees no point any more, and the caller
