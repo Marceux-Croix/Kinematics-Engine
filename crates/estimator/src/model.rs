@@ -62,10 +62,10 @@ pub struct Fit {
     pub covariance: Option<DMatrix<f64>>,
 }
 
-/// Parts of the data that put an axis this far apart (radians) do not agree. In 142 runs
-/// with real arm shapes, 558 joints passed this limit of 2.5 degrees and none was wrong
-/// by more than 5. At 3 degrees, three were.
-const DISAGREE: f64 = 0.0436;
+/// Parts of the data that put an axis this far apart (radians, 3 degrees) do not agree. In 89
+/// runs with real arm shapes, 507 joints were below this limit and none was wrong by more than
+/// 4 degrees. The first one that was wrong by more than 5 had its parts 4.2 apart.
+const DISAGREE: f64 = 0.0524;
 
 /// An answer that misses the pictures by more than this many times the tracking error
 /// does not explain them. Right answers for arms with real shapes missed by up to 1.9
