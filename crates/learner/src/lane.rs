@@ -70,6 +70,13 @@ impl Lane {
         self.waiting += 1;
     }
 
+    /// The moves that are followed by now. It waits for none.
+    pub fn ready(&mut self) -> Vec<Followed> {
+        let ready: Vec<_> = self.followed.try_iter().collect();
+        self.waiting -= ready.len();
+        ready
+    }
+
     /// Waits for all moves that are still being followed.
     pub fn finish(&mut self) -> Vec<Followed> {
         (0..mem::take(&mut self.waiting))
@@ -118,5 +125,20 @@ mod tests {
             .collect();
         assert_eq!(found, [(0, 10.0), (1, 11.0), (2, 12.0)]);
         assert!(lane.finish().is_empty());
+    }
+
+    #[test]
+    fn moves_that_are_ready_are_not_waited_for_again() {
+        let steady = Steady::new(picture(0.0), |_, _| false);
+        let mut lane = Lane::new(0, steady, Box::new(Brightness));
+        lane.follow(0, vec![picture(1.0)]);
+        let mut ready = vec![];
+        while ready.is_empty() {
+            ready = lane.ready();
+            thread::yield_now();
+        }
+        lane.follow(1, vec![picture(2.0)]);
+        let left: Vec<_> = lane.finish().iter().map(|move_| move_.from).collect();
+        assert_eq!((ready[0].from, left), (0, vec![1]));
     }
 }

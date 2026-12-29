@@ -1,13 +1,17 @@
 //! Turns the learner's answers into mechanisms.
 
-use estimator::to_mechanism;
-use learner::Draft;
+use estimator::{Fit, Observations, to_mechanism};
 use mechanism::{CameraModel, Mechanism, MotorAddress};
 
-/// The mechanism of a draft, with the cameras where they stand now.
-pub fn model_of(draft: &Draft, motors: &[MotorAddress]) -> Mechanism {
-    let mut model = to_mechanism(draft.fit, draft.seen, motors);
-    model.cameras = present(&model.cameras, draft.views).unwrap_or_default();
+/// The mechanism of an early answer, with the cameras where they stand now.
+pub fn model_of(
+    fit: &Fit,
+    seen: &Observations,
+    views: &[usize],
+    motors: &[MotorAddress],
+) -> Mechanism {
+    let mut model = to_mechanism(fit, seen, motors);
+    model.cameras = present(&model.cameras, views).unwrap_or_default();
     model
 }
 

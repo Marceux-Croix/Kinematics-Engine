@@ -8,12 +8,12 @@ use crate::{
     by_itself::ByItself,
     draft::Draft,
     explore::Explorer,
-    lane::{Lane, SendTracker},
+    lane::{Followed, Lane, SendTracker},
     look::{Eyes, LearnError},
     look_again::is_bumped,
 };
 use device::{Camera, MotorBus, MotorId};
-use estimator::{Observations, Track};
+use estimator::{Fit, Observations, Track};
 use std::{collections::VecDeque, time::Duration};
 use vision::{Gray, Steady, Usual};
 
@@ -55,7 +55,8 @@ pub struct Tools<'a> {
     pub explorer: &'a mut dyn Explorer,
     /// Hears how much is done, from 0 to 1.
     pub progress: &'a mut dyn FnMut(f64),
-    /// Hears each new answer of the explorer, for a display.
+    /// Hears each new answer of the explorer, for a display. Before the first answer it hears
+    /// what the cameras saw so far.
     pub draft: &'a mut dyn FnMut(Draft),
 }
 
@@ -114,6 +115,7 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
         .collect();
     let mut done = vec![];
     let mut mixes = 0;
+    let mut has_answer = false;
     loop {
         let expected = done.len() + alone.len() + USUAL_MIXES.max(mixes + 1);
         (tools.progress)((done.len() + mixes) as f64 / expected as f64);
@@ -125,7 +127,7 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
                 target
             }
             None => {
-                watcher.note_places();
+                watcher.note_places(Lane::finish);
                 let explorer = &mut *tools.explorer;
                 let seen = &watcher.seen;
                 let target = explorer
@@ -133,12 +135,8 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
                     .or_else(|| explorer.next(seen, plan.reach))
                     .or_else(|| explorer.farther(seen, plan.widest));
                 if let Some(fit) = explorer.answer() {
-                    let views: Vec<usize> = watcher.lanes.iter().map(|lane| lane.view).collect();
-                    (tools.draft)(Draft {
-                        fit: &fit,
-                        seen,
-                        views: &views,
-                    });
+                    has_answer = true;
+                    watcher.tell(tools.draft, Some(&fit));
                 }
                 let Some(target) = target else { break };
                 target
@@ -152,6 +150,10 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
             done.extend(single);
         } else {
             mixes += 1;
+        }
+        if !has_answer {
+            watcher.note_places(Lane::ready);
+            watcher.tell(tools.draft, None);
         }
     }
     let lanes = watcher.lanes.iter();
@@ -286,15 +288,25 @@ impl Watcher<'_> {
         self.look_for_bumps(before)
     }
 
-    /// Notes the places of all moves that were followed so far.
-    fn note_places(&mut self) {
+    /// Tells a display what is known so far.
+    fn tell(&self, display: &mut dyn FnMut(Draft), fit: Option<&Fit>) {
+        let views: Vec<usize> = self.lanes.iter().map(|lane| lane.view).collect();
+        display(Draft {
+            fit,
+            seen: &self.seen,
+            views: &views,
+        });
+    }
+
+    /// Notes the places of all moves that `followed` gives.
+    fn note_places(&mut self, followed: impl Fn(&mut Lane) -> Vec<Followed>) {
         let poses = self.seen.motors.len();
         for track in &mut self.seen.tracks {
             track.pixels.resize(poses, None);
             track.blur.resize(poses, 1.0);
         }
         for lane in &mut self.lanes {
-            for followed in lane.finish() {
+            for followed in followed(lane) {
                 for (pose, places) in (followed.from..).zip(followed.places) {
                     let own = self.seen.tracks.iter_mut();
                     let own = own.filter(|track| track.camera == lane.view);
@@ -325,7 +337,7 @@ impl Watcher<'_> {
         if self.seen.picture_sizes.len() + bumped.len() > MOST_VIEWS + self.lanes.len() {
             return Err(LearnError::CameraKeepsMoving);
         }
-        self.note_places();
+        self.note_places(Lane::finish);
         self.eyes.move_from_below(&self.start, self.plan.take_up)?;
         let (first, swings) = self.look_undisturbed()?;
         for camera in bumped {

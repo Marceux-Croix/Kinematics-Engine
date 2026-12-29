@@ -2,6 +2,7 @@
 
 use crate::{
     draft_model,
+    early_drafts::EarlyDrafts,
     following::Following,
     knowledge::lowest,
     limits::{Limits, joints},
@@ -202,6 +203,7 @@ fn learn(
         Some(plugin) => plugin,
         None => &mut own,
     };
+    let mut early = EarlyDrafts::new(names.clone(), TRACKING_NOISE);
     let tools = Tools {
         bus: &mut bus,
         cameras: &mut cameras,
@@ -210,8 +212,9 @@ fn learn(
         explorer,
         progress: &mut |done| progress(WATCHING * done),
         draft: &mut |draft| {
-            let model = draft_model::model_of(&draft, &names);
-            let _ = tell.send(News::Draft(Box::new(model)));
+            if let Some(model) = early.hear(&draft) {
+                let _ = tell.send(News::Draft(Box::new(model)));
+            }
         },
     };
     let watched = watch_arm(tools, &Plan::default());
