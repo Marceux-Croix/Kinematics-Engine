@@ -23,10 +23,8 @@ pub fn tm12() -> ArmDesign {
             ([0.0, -0.106, 0.0], [FRAC_PI_2, 0.0, 0.0], HALF),
             ([0.0, -0.11315, 0.0], [FRAC_PI_2, 0.0, 0.0], WIDE),
         ],
-        // The maker's pose "home": all joints at zero, the arm upright. It is the only
-        // named pose of the maker that is free: from "ready1", "ready2" and "ready3" a
-        // gripper can reach the table within 0.5 radians.
-        start: &[0.0; 6],
+        // The CR10's start pose, mirrored. See the README of the shape for the rule.
+        start: &[0.0, -0.5, -0.5, 0.0, 0.0, 0.0],
         // Rough capsules around the shapes, read from the bounds that the converter prints.
         bars: &[
             ([0.0, 0.0, 0.03], [0.0, 0.0, 0.05], 0.1),
