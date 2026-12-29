@@ -1,9 +1,9 @@
 //! One way to run plugins, whatever they are made of.
 
 use crate::{
-    interface::{Answer, Call},
+    interface::{Answer, Call, Kind},
     manifest::{Manifest, ManifestError, Run},
-    process::ProcessRunner,
+    process::{PICTURE_ROOM, ProcessRunner},
     wasm::WasmRunner,
 };
 use std::{path::Path, time::Duration};
@@ -49,7 +49,17 @@ pub fn load(
     Ok(match manifest.run {
         Run::Wasm => Box::new(WasmRunner::load(&file, manifest.kind, PATIENCE)?),
         Run::Process if allow_process => {
-            Box::new(ProcessRunner::start(&file, &manifest.arguments, PATIENCE)?)
+            // A driver gets no pictures, so it needs no room for them.
+            let room = match manifest.kind {
+                Kind::Driver => 1,
+                _ => PICTURE_ROOM,
+            };
+            Box::new(ProcessRunner::start(
+                &file,
+                &manifest.arguments,
+                PATIENCE,
+                room,
+            )?)
         }
         Run::Process => return Err(Fault::NotAllowed),
     })

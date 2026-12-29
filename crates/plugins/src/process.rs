@@ -34,7 +34,7 @@ pub struct ProcessRunner {
 const GRACE: Duration = Duration::from_millis(500);
 
 /// Room for the pictures of the largest call.
-const ROOM: u64 = 256 << 20;
+pub const PICTURE_ROOM: u64 = 256 << 20;
 
 /// A picture in the shared memory.
 #[derive(Serialize)]
@@ -75,10 +75,16 @@ fn spawn_when_free(command: &mut Command) -> io::Result<Child> {
 }
 
 impl ProcessRunner {
-    pub fn start(file: &Path, arguments: &[String], patience: Duration) -> Result<Self, Fault> {
+    /// `room` is the size of the shared memory in bytes.
+    pub fn start(
+        file: &Path,
+        arguments: &[String],
+        patience: Duration,
+        room: u64,
+    ) -> Result<Self, Fault> {
         let load = |error: std::io::Error| Fault::Load(error.to_string());
         let shared = NamedTempFile::new().map_err(load)?;
-        shared.as_file().set_len(ROOM).map_err(load)?;
+        shared.as_file().set_len(room).map_err(load)?;
         // The file is ours, and the plugin only reads it.
         let memory = unsafe { MmapMut::map_mut(shared.as_file()) }.map_err(load)?;
         let mut command = Command::new(file);

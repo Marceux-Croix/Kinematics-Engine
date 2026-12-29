@@ -122,6 +122,11 @@ pub fn write(folder: &Path, kind: &str, version: &str, code: &[u8]) {
 /// A driver with no motor, one heater and one thermometer that always shows 25.
 /// Setting an output does nothing.
 pub fn driver() -> Vec<u8> {
+    driver_that("")
+}
+
+/// The same driver, with extra code before it sets an output.
+pub fn driver_that(on_output: &str) -> Vec<u8> {
     let export = |function: &str| format!("kinematics:plugin/driver@1.0.0#{function}");
     let text = |at: u32, start: u32, length: u32| {
         format!(
@@ -166,7 +171,7 @@ pub fn driver() -> Vec<u8> {
             (func (export "{goal}") (param i32 i32 f64) (result i32) {done})
             (func (export "{caps}") (param i32 i32 f64 f64) (result i32) {done})
             (func (export "{torque}") (param i32 i32 i32) (result i32) {done})
-            (func (export "{output}") (param i32 i32 f64) (result i32) {done})
+            (func (export "{output}") (param i32 i32 f64) (result i32) {on_output} {done})
             (func (export "{input}") (param i32 i32) (result i32)
               (global.set $time (f64.add (global.get $time) (f64.const 1)))
               (i32.store8 (i32.const 224) (i32.const 0))
