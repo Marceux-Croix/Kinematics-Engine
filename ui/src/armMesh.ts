@@ -1,6 +1,7 @@
 /** Shapes of the machine's links, placed by joint positions. */
 
 import {
+  type BufferGeometry,
   CapsuleGeometry,
   Group,
   Mesh,
@@ -9,8 +10,10 @@ import {
   Vector3,
   type Object3D,
 } from "three";
+import { ConvexGeometry } from "three/addons/geometries/ConvexGeometry.js";
 import { NOT_KNOWN, PARTS, PRIMARY } from "./colors";
 import { linkPoses } from "./kinematics";
+import { shellOf } from "./linkShape";
 import type { Mechanism } from "./protocol";
 
 const UP = new Vector3(0, 1, 0);
@@ -33,11 +36,9 @@ export class ArmMesh {
       const group = new Group();
       group.matrixAutoUpdate = false;
       group.userData.link = index;
-      for (const [start, end, radius] of link.shape) {
-        const from = new Vector3(...start);
-        const along = new Vector3(...end).sub(from);
+      const add = (geometry: BufferGeometry) => {
         const mesh = new Mesh(
-          new CapsuleGeometry(radius, along.length(), 8, 24),
+          geometry,
           new MeshStandardMaterial({
             color: ghost ? PRIMARY : own,
             roughness: 0.6,
@@ -51,9 +52,17 @@ export class ArmMesh {
           }),
         );
         mesh.castShadow = !ghost;
+        group.add(mesh);
+        return mesh;
+      };
+      const shell = shellOf(link);
+      if (shell) add(new ConvexGeometry(shell));
+      for (const [start, end, radius] of shell ? [] : link.shape) {
+        const from = new Vector3(...start);
+        const along = new Vector3(...end).sub(from);
+        const mesh = add(new CapsuleGeometry(radius, along.length(), 8, 24));
         mesh.position.copy(from).addScaledVector(along, 0.5);
         mesh.quaternion.copy(new Quaternion().setFromUnitVectors(UP, along.normalize()));
-        group.add(mesh);
       }
       this.group.add(group);
       return group;
@@ -71,7 +80,7 @@ export class ArmMesh {
   highlight(link: number | null): void {
     if (this.ghost) return;
     this.links.forEach((group, index) => {
-      for (const mesh of group.children as Mesh<CapsuleGeometry, MeshStandardMaterial>[]) {
+      for (const mesh of group.children as Mesh<BufferGeometry, MeshStandardMaterial>[]) {
         mesh.material.emissive.setHex(index === link ? PRIMARY : 0);
         mesh.material.emissiveIntensity = 0.6;
       }
@@ -84,10 +93,7 @@ export class ArmMesh {
   }
 
   dispose(): void {
-    for (const mesh of this.links.flatMap((link) => link.children) as Mesh<
-      CapsuleGeometry,
-      MeshStandardMaterial
-    >[]) {
+    for (const mesh of this.links.flatMap((link) => link.children) as Mesh<BufferGeometry, MeshStandardMaterial>[]) {
       mesh.geometry.dispose();
       mesh.material.dispose();
     }

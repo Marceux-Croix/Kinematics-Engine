@@ -7,6 +7,7 @@ import { ArmView } from "./armView";
 import type { Mechanism } from "./protocol";
 import { fresh, joint, model, ready } from "./testMachine";
 import { TipChoice } from "./tipChoice";
+import { fourBar, hand, slide } from "./testMachines";
 
 vi.mock("three", async (original) => ({
   ...(await original<typeof import("three")>()),
@@ -51,6 +52,18 @@ test("later drafts change the shape and leave the user's view alone", () => {
   view.draft(null);
   view.update(ready);
   expect(camera().position.distanceTo(chosen)).toBeGreaterThan(0.01);
+});
+
+test("a draft that turns into another structure follows without an error", () => {
+  view.hello(fresh);
+  view.draft(model);
+  drafted([0, 0]);
+  const chosen = camera().position.clone();
+  for (const next of [hand, fourBar, slide, model]) {
+    view.draft(next);
+    drafted(next.joints.map(() => 0.1));
+  }
+  expect(camera().position.distanceTo(chosen)).toBeLessThan(1e-12);
 });
 
 test("a draft cannot be taken hold of", () => {

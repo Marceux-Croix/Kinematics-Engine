@@ -15,14 +15,13 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { anchorTo } from "./anchor";
-import { ArmMesh } from "./armMesh";
 import { PAGE } from "./colors";
 import { dragJoint, type Grab } from "./drag";
 import { frameOf, type Frame } from "./framing";
 import { Ghost } from "./ghost";
 import { linkPoses } from "./kinematics";
+import { MachineMesh } from "./machineMesh";
 import type { ArmState, Hello, Mechanism, Preview, Triple } from "./protocol";
-import { RangeRings } from "./rangeRings";
 import { ShownModel, type Shown } from "./shownModel";
 import { SurroundingsMesh } from "./surroundings";
 import { TipChoice } from "./tipChoice";
@@ -57,9 +56,7 @@ export class ArmView {
   /** The first draft of a learning run. Later drafts are placed where it stands. */
   private firstDraft: Mechanism | null = null;
   private surrounding: Pick<Hello, "floor" | "boxes"> = { floor: null, boxes: [] };
-  private arm: ArmMesh | null = null;
-  private ghost: ArmMesh | null = null;
-  private rings: RangeRings | null = null;
+  private machine: MachineMesh | null = null;
   private frame: Frame | null = null;
   private readonly sun = new DirectionalLight(0xffffff, 2.4);
   private mustTurn = false;
@@ -149,28 +146,18 @@ export class ArmView {
 
   private setModel(model: Mechanism | null, mayTurn: boolean): void {
     this.release();
-    this.arm?.dispose();
-    this.ghost?.dispose();
-    this.rings?.dispose();
-    this.arm = this.ghost = this.rings = null;
+    this.machine?.dispose();
+    this.machine = null;
     this.model = model;
     if (!model) this.frame = null;
     if (model) {
       if (mayTurn) this.measure(model);
-      this.arm = new ArmMesh(model, false);
-      this.scene.add(this.arm.group);
-      if (this.isDraft && this.firstDraft) {
-        this.arm.group.matrixAutoUpdate = false;
-        this.arm.group.matrix.copy(anchorTo(this.firstDraft, model));
-        this.arm.group.matrixWorldNeedsUpdate = true;
-        this.arm.place(this.positions);
-      } else {
-        // The ranges and the goal belong to a learned model only.
-        this.ghost = new ArmMesh(model, true);
-        this.rings = new RangeRings(model, this.frame!.radius);
-        this.emphasize(null);
-        this.scene.add(this.ghost.group, this.rings.group);
-      }
+      const anchor = this.firstDraft && anchorTo(this.firstDraft, model);
+      this.machine = new MachineMesh(model, this.frame!.radius, anchor);
+      // A model that comes after the last state still stands where its joints are.
+      this.machine.place(this.positions);
+      this.emphasize(null);
+      this.scene.add(this.machine.group);
     }
   }
 
@@ -183,7 +170,7 @@ export class ArmView {
 
   /** Makes the range of a joint clear while the user moves it. */
   private emphasize(held: number | null): void {
-    this.rings?.emphasize(this.showsRanges, held);
+    this.machine?.rings.emphasize(this.showsRanges && !this.isDraft, held);
   }
 
   /** A better model of the same machine does not turn the view that the user chose. */
@@ -233,8 +220,7 @@ export class ArmView {
     this.positions = positions;
     this.busy = busy;
     if (this.model && this.mustTurn) this.lookAt(this.model);
-    this.arm?.place(positions);
-    this.rings?.place(positions);
+    this.machine?.place(positions);
     const mayHold = mode === "ready" && learning === null && !busy && !this.isDraft;
     this.tips.follow(mayHold ? tips : []);
     // Only the program can solve the passive joints of a closed loop.
@@ -242,11 +228,12 @@ export class ArmView {
       ? this.dragged
       : (this.preview.at(performance.now(), this.busy) ??
         positions.map((position, joint) => goals[joint] ?? position));
-    if (this.ghost) {
-      this.ghost.group.visible = wanted.some(
+    const ghost = this.machine?.ghost;
+    if (ghost) {
+      ghost.group.visible = wanted.some(
         (goal, joint) => Math.abs(goal - positions[joint]!) > GHOST_FROM,
       );
-      this.ghost.place(wanted);
+      ghost.place(wanted);
     }
     this.draw();
   }
@@ -258,7 +245,7 @@ export class ArmView {
     const { joint } = this.grab;
     this.grab = null;
     this.orbit.enabled = true;
-    this.arm?.highlight(null);
+    this.machine?.arm.highlight(null);
     this.emphasize(null);
     this.on.hold(null, joint);
   }
@@ -281,7 +268,7 @@ export class ArmView {
     this.grab = { joint, point: hit.point.applyMatrix4(pose.invert()) };
     this.dragged = [...this.positions];
     this.renderer.domElement.setPointerCapture(event.pointerId);
-    this.arm?.highlight(hit.link);
+    this.machine?.arm.highlight(hit.link);
     this.emphasize(joint);
     this.on.hold(joint, null);
   }
@@ -318,10 +305,11 @@ export class ArmView {
   }
 
   private pick(event: PointerEvent) {
-    if (!this.arm) return null;
+    const arm = this.machine?.arm;
+    if (!arm) return null;
     this.raycaster.setFromCamera(this.pointer(event), this.camera);
-    const hit = this.raycaster.intersectObject(this.arm.group)[0];
-    const link = hit ? this.arm.linkOf(hit.object) : null;
+    const hit = this.raycaster.intersectObject(arm.group)[0];
+    const link = hit ? arm.linkOf(hit.object) : null;
     return hit && link !== null ? { link, point: hit.point } : null;
   }
 

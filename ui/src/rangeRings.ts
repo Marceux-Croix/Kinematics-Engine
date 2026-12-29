@@ -42,11 +42,15 @@ export class RangeRings {
   constructor(
     private readonly model: Mechanism,
     size: number,
+    /** Draws only the joints of this kind, or all of them. */
+    only: Joint["kind"]["value"] | null = null,
   ) {
-    this.rings = model.joints.flatMap((joint, index) =>
-      joint.kind.value === "fixed" ? [] : [this.ring(joint, index, size)],
+    this.rings = model.joints.flatMap(({ kind }, index) =>
+      kind.value === "fixed" || (only && kind.value !== only)
+        ? []
+        : [this.ring(model.joints[index]!, index, size)],
     );
-    this.group.add(...this.rings.map(({ group }) => group));
+    for (const { group } of this.rings) this.group.add(group);
   }
 
   place(positions: number[]): void {

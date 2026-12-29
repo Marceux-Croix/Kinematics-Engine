@@ -69,3 +69,17 @@
 .motors .moves .id {
   color: var(--oui-primary);
 }
+
+.motors .notes {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--oui-text-dim);
+}
+
+.motors ul.notes li {
+  display: block;
+}
+
+.motors .notes:empty {
+  display: none;
+}

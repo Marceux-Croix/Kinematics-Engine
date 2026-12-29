@@ -27,10 +27,16 @@ export interface Joint {
 }
 
 export interface Mechanism {
-  links: { name: string; shape: [Triple, Triple, number][] }[];
+  links: {
+    name: string;
+    /** The bar of the part: two ends and a radius. */
+    shape: [Triple, Triple, number][];
+    /** The followed points of the part, in its own frame. */
+    points?: Learned<Triple>[];
+  }[];
   joints: Joint[];
   /** Links that must meet. A robot file (URDF) cannot describe them. */
-  loops?: unknown[];
+  loops?: LoopClosure[];
   actuators?: { address: string }[];
   actuation?: { terms: { motor: string; joint: number; ratio: number }[] };
   /** What is not known about a motor, by its address. */
@@ -39,6 +45,15 @@ export interface Mechanism {
   /** Where the cameras stand, in the frame of the first link. */
   cameras?: { pose: Learned<Pose> }[];
   gripper?: { joint: number; open: number; closed: number } | null;
+}
+
+/** A pin that joins two links and closes a loop, at a pose in each of them. */
+export interface LoopClosure {
+  link_a: number;
+  pose_a: Pose;
+  link_b: number;
+  pose_b: Pose;
+  hinged: boolean;
 }
 
 export interface CameraInfo {

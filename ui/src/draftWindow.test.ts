@@ -6,6 +6,7 @@ import { beforeAll, expect, test, vi } from "vitest";
 import page from "../index.html?raw";
 import type { ArmState, Command, Draft, Hello, Mechanism } from "./protocol";
 import { fresh, model, ready } from "./testMachine";
+import { slide } from "./testMachines";
 
 const drafted: (Mechanism | null)[] = [];
 
@@ -87,6 +88,13 @@ test("a draft opens no screen and no control that moves the machine", () => {
     expect(document.querySelector(".picture")!.classList.contains("clickable")).toBe(false);
   }
   expect(sent).toEqual([]);
+});
+
+test("what has no part is named beside the picture during learning", () => {
+  tell({ ...camera, outputs: [{ id: "h1", quantity: "heat", unit: "fraction", range: [0, 1] }] });
+  tell({ type: "draft", model: slide });
+  const notes = [...document.querySelectorAll(".motors .notes li")].map((li) => li.textContent);
+  expect(notes).toEqual(["Motor 2: The cameras see nothing move with it.", "Output: Heat (h1)"]);
 });
 
 test("when the draft ends, the window looks as before", () => {
