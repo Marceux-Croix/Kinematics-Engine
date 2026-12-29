@@ -70,8 +70,8 @@ pub struct Arm {
 type Done = Result<(), String>;
 
 const LOCKED: &str = "Confirm first that the area is clear.";
-const LEARNING: &str = "The arm is learning. Press Stop to end that.";
-const NOT_LEARNED: &str = "Learn the arm first.";
+const LEARNING: &str = "The machine is learning. Press Stop to end that.";
+const NOT_LEARNED: &str = "Learn the machine first.";
 /// The arm waits for the ghost arm, but no longer than this.
 const LONGEST_PREVIEW: Duration = Duration::from_millis(1500);
 /// An arm that moved farther than this (radians) since its plan was asked for needs

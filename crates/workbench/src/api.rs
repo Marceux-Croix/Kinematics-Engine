@@ -66,12 +66,12 @@ async fn urdf(State(shared): State<Shared>) -> Response {
             let kind = (header::CONTENT_TYPE, "application/xml");
             let name = (
                 header::CONTENT_DISPOSITION,
-                "attachment; filename=\"arm.urdf\"",
+                "attachment; filename=\"machine.urdf\"",
             );
             ([kind, name], text).into_response()
         }
         Some(Err(reason)) => (StatusCode::CONFLICT, reason.to_string()).into_response(),
-        None => (StatusCode::CONFLICT, "Learn the arm first.").into_response(),
+        None => (StatusCode::CONFLICT, "Learn the machine first.").into_response(),
     }
 }
 
@@ -83,7 +83,7 @@ async fn export(State(shared): State<Shared>) -> Response {
     };
     let model = shared.control.hello.borrow().model.clone();
     let Some(Ok(model)) = model.as_ref().map(mechanism::to_json) else {
-        return refuse("Learn the arm first.".into());
+        return refuse("Learn the machine first.".into());
     };
     let work = tokio::task::spawn_blocking(move || save_with(&slot, model));
     match work.await {

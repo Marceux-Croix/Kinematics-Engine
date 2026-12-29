@@ -37,7 +37,7 @@ impl Desk {
         if !self.sequence.steps.iter().any(places) {
             self.sequence.model = model.into();
         } else if self.sequence.model != model && matches!(action, Action::Tip { .. }) {
-            return Err("The other places come from an earlier model of the arm.".into());
+            return Err("The other places come from an earlier model of the machine.".into());
         }
         let number = self.sequence.steps.len() + 1;
         self.sequence.steps.push(Step {
@@ -116,7 +116,7 @@ impl Desk {
     pub fn end_recording(&mut self, model: &str) -> Result<(), String> {
         let (recording, _) = self.recording.take().ok_or("Nothing was recorded.")?;
         let step = recording.into_step("Shown by hand");
-        let step = step.ok_or("The arm was not moved, so there is nothing to keep.")?;
+        let step = step.ok_or("The machine was not moved, so there is nothing to keep.")?;
         self.add(Some(step.name), step.action, model)
     }
 

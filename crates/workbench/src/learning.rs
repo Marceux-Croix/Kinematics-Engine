@@ -84,7 +84,7 @@ impl Cancellable {
             return Err(DeviceError::Lost("learning was cancelled".into()));
         }
         if self.needs_ready && self.bus.mode().0 != Mode::Ready {
-            return Err(DeviceError::Lost("the arm was stopped".into()));
+            return Err(DeviceError::Lost("the machine was stopped".into()));
         }
         Ok(())
     }

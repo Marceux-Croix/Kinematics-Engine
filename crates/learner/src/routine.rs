@@ -11,7 +11,7 @@ use crate::{
 use device::{Camera, MotorBus, MotorId};
 use estimator::{Observations, Track};
 use std::{collections::VecDeque, time::Duration};
-use vision::{Gray, Steady, Tracker};
+use vision::{Gray, Steady, Tracker, Usual};
 
 pub struct Plan {
     /// Farthest move of a motor from its start, in radians.
@@ -58,6 +58,8 @@ pub struct Watched {
     pub steady: Vec<Steady>,
 }
 
+/// Steps of the first swings. With one, slow parts near the base hardly move.
+const SWING_STEPS: u32 = 2;
 /// More background shift than this, in pixels, means that a camera was bumped.
 pub(crate) const BUMPED: f64 = 2.0;
 /// A camera that is bumped again and again cannot be used.
@@ -164,18 +166,21 @@ impl Watcher<'_> {
         Ok(())
     }
 
-    /// Moves each motor a little and back, and takes a picture each time.
+    /// Moves each motor a little one way and the other, and takes a picture each time.
     fn show_movement(&mut self) -> Result<Vec<Vec<Gray>>, LearnError> {
         let mut views = vec![];
         for motor in 0..self.start.len() {
             for direction in [-1.0, 1.0] {
-                let mut goal = self.start.clone();
-                goal[motor] += direction * self.plan.step;
-                self.eyes.move_to(&goal)?;
+                // Step by step, because nothing is known about the machine yet.
+                for step in 1..=SWING_STEPS {
+                    let mut goal = self.start.clone();
+                    goal[motor] += direction * f64::from(step) * self.plan.step;
+                    self.eyes.move_to(&goal)?;
+                }
                 views.push(self.eyes.look()?);
+                self.eyes.move_to(&self.start)?;
             }
         }
-        self.eyes.move_to(&self.start)?;
         Ok(views)
     }
 
@@ -185,11 +190,12 @@ impl Watcher<'_> {
         let size = [first.width as f64, first.height as f64];
         self.seen.picture_sizes.push(size);
         let moved: Vec<Gray> = moving.iter().map(|views| views[camera].clone()).collect();
+        let usual = Usual::new(&first);
         let steady = Steady::new(first.clone(), |x, y| {
             let index = y * first.width + x;
-            moved.iter().any(|other| {
-                (other.values[index] - first.values[index]).abs() > vision::VISIBLE_CHANGE
-            })
+            moved
+                .iter()
+                .any(|other| usual.differs(other, index, vision::VISIBLE_CHANGE))
         });
         let mut tracker = (self.make_tracker)();
         for place in tracker.start(first, &moved) {

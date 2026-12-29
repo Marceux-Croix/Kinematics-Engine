@@ -119,7 +119,7 @@ impl Guard {
                     if guiding && let Some(position) = state.position {
                         let speed = state.velocity.unwrap_or_default().abs();
                         if speed > self.limits.guiding_speed {
-                            fault = Some("The arm moved too fast in your hand.".into());
+                            fault = Some("The machine moved too fast in your hand.".into());
                         } else if let Some(goal) = motor.hand.follow(position) {
                             let [low, high] = motor.info.range;
                             let told = self.bus.set_goal(&motor.info.id, goal.clamp(low, high));

@@ -5,14 +5,16 @@ use crate::{
     corners::find_corners,
     flow::{Patch, follow},
     neighbors::{guess, supported},
+    on_machine::on_machine,
     search::shift,
 };
+use std::thread;
 
 /// Follows a fixed set of points. Every tracker, classical or neural, gives the
 /// same answer: one pixel per point, or `None` where a point is not seen.
 pub trait Tracker {
-    /// Picks points in the first picture. `moving` holds pictures in which the
-    /// arm has moved, which show where the arm is.
+    /// Picks points in the first picture. `moving` shows where the machine is: two
+    /// pictures for each motor, turned one way and then the other.
     fn start(&mut self, first: Gray, moving: &[Gray]) -> Vec<[f64; 2]>;
 
     fn next(&mut self, picture: Gray) -> Vec<Option<[f64; 2]>>;
@@ -51,19 +53,14 @@ struct Point {
 
 impl Tracker for ClassicTracker {
     fn start(&mut self, first: Gray, moving: &[Gray]) -> Vec<[f64; 2]> {
-        let changed: Vec<bool> = (0..first.values.len())
-            .map(|index| {
-                let differs = |other: &Gray| (other.values[index] - first.values[index]).abs();
-                moving.iter().any(|other| differs(other) > VISIBLE_CHANGE)
-            })
-            .collect();
-        let near_change = |x: usize, y: usize| {
+        let on = on_machine(&first, moving, VISIBLE_CHANGE);
+        let near_machine = |x: usize, y: usize| {
             let around = [(0, 0), (3, 0), (0, 3), (6, 3), (3, 6)];
             around
                 .iter()
-                .any(|(dx, dy)| changed[(y + dy - 3) * first.width + x + dx - 3])
+                .any(|(dx, dy)| on[(y + dy - 3) * first.width + x + dx - 3])
         };
-        let corners = find_corners(&first, near_change, POINTS, SPACING);
+        let corners = find_corners(&first, near_machine, POINTS, SPACING);
         self.points = corners
             .into_iter()
             .map(|start| Point {
@@ -83,20 +80,30 @@ impl Tracker for ClassicTracker {
 
     fn next(&mut self, picture: Gray) -> Vec<Option<[f64; 2]>> {
         let new = picture.pyramid(LEVELS);
-        for point in &mut self.points {
-            let Some(before) = point.now else { continue };
+        let (first, last) = (&self.first, &self.last);
+        let advance = |point: &mut Point| {
+            let Some(before) = point.now else { return };
             let follow = |speed: [f32; 2], levels: usize| {
-                let pictures = [&self.first[..], &self.last[..levels], &new[..levels]];
+                let pictures = [&first[..], &last[..levels], &new[..levels]];
                 step(pictures, point.start, before, speed)
             };
             // The arm often goes on as it did. Otherwise the point may have jumped.
             point.now = follow(point.speed, LEVELS)
                 .or_else(|| follow([0.0, 0.0], LEVELS))
-                .or_else(|| follow(shift(&self.last, &new, before.place)?, 2));
+                .or_else(|| follow(shift(last, &new, before.place)?, 2));
             if let Some(now) = point.now {
                 point.speed = [0, 1].map(|axis| now.place[axis] - before.place[axis]);
             }
-        }
+        };
+        // No point needs another one here, so each processor takes some.
+        let workers = thread::available_parallelism().map_or(1, usize::from);
+        let share = self.points.len().div_ceil(workers).max(1);
+        thread::scope(|scope| {
+            for part in self.points.chunks_mut(share) {
+                let advance = &advance;
+                scope.spawn(move || part.iter_mut().for_each(advance));
+            }
+        });
         self.drop_slipped();
         self.find_lost(&new);
         self.drop_slipped();

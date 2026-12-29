@@ -7,11 +7,11 @@ use thiserror::Error;
 
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
 pub enum NoReach {
-    #[error("the arm has no tip yet; learn it first")]
+    #[error("the machine has no tip yet; learn it first")]
     NoTip,
     #[error("the tip cannot reach that place")]
     TooFar,
-    #[error("the arm would touch something there")]
+    #[error("the machine would touch something there")]
     Blocked,
 }
 

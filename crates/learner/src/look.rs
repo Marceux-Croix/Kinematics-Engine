@@ -1,7 +1,7 @@
 //! Moves to a pose, waits until the arm is still, and takes pictures.
 
-use device::{Camera, DeviceError, MotorBus, MotorId};
-use std::time::Duration;
+use device::{Camera, DeviceError, Frame, MotorBus, MotorId};
+use std::{panic::resume_unwind, thread, time::Duration};
 use thiserror::Error;
 use vision::{Gray, average};
 
@@ -13,11 +13,11 @@ pub enum LearnError {
     NoMotors,
     #[error("motor {0} did not come to rest")]
     NotStill(MotorId),
-    #[error("the arm was held for too long")]
+    #[error("the machine was held for too long")]
     Held,
     #[error("a camera moves again and again; fix it in place")]
     CameraKeepsMoving,
-    #[error("the camera's new place was not found; learn the arm again")]
+    #[error("the camera's new place was not found; learn the machine again")]
     CameraLost,
 }
 
@@ -101,17 +101,29 @@ impl Eyes<'_> {
         self.motors.iter().map(read).collect()
     }
 
-    /// One picture per camera, each the average of several.
+    /// One picture per camera, each the average of several. All cameras look at the
+    /// same time.
     pub fn look(&mut self) -> Result<Vec<Gray>, LearnError> {
-        let mut views = vec![];
-        for camera in self.cameras.iter_mut() {
-            let mut frames = vec![];
-            for _ in 0..self.pictures {
-                (self.wait)(Duration::from_millis(33));
-                frames.push(camera.capture()?);
+        let mut frames = vec![vec![]; self.cameras.len()];
+        for _ in 0..self.pictures {
+            (self.wait)(Duration::from_millis(33));
+            for (own, frame) in frames.iter_mut().zip(capture_all(self.cameras)) {
+                own.push(frame?);
             }
-            views.push(average(&frames));
         }
-        Ok(views)
+        Ok(frames.iter().map(|own| average(own)).collect())
     }
+}
+
+fn capture_all(cameras: &mut [Box<dyn Camera>]) -> Vec<Result<Frame, DeviceError>> {
+    thread::scope(|scope| {
+        let looks: Vec<_> = cameras
+            .iter_mut()
+            .map(|camera| scope.spawn(|| camera.capture()))
+            .collect();
+        let taken = looks.into_iter().map(|look| look.join());
+        taken
+            .map(|frame| frame.unwrap_or_else(|panic| resume_unwind(panic)))
+            .collect()
+    })
 }

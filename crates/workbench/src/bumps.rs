@@ -2,12 +2,12 @@
 
 use crate::pictures::SharedCamera;
 use device::Camera;
-use learner::{find_camera, is_bumped};
+use learner::{find_camera, is_bumped_at_rest};
 use mechanism::{CameraModel, Mechanism};
 use std::{
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     thread,
@@ -25,6 +25,8 @@ pub struct BumpWatch {
     steady: Arc<Mutex<Vec<Steady>>>,
     /// Off while the learning uses the cameras.
     on: Arc<AtomicBool>,
+    /// Goes up while the arm moves, so that each rest has a number of its own.
+    rest: Arc<AtomicU64>,
     bumped: mpsc::Receiver<usize>,
     found: Option<mpsc::Receiver<Found>>,
 }
@@ -37,12 +39,16 @@ impl BumpWatch {
         let steady = Arc::<Mutex<Vec<Steady>>>::default();
         let on = Arc::<AtomicBool>::default();
         let (tell, bumped) = mpsc::channel();
-        let watch = (steady.clone(), on.clone(), cameras.clone());
+        let rest = Arc::<AtomicU64>::default();
+        let watch = (steady.clone(), on.clone(), rest.clone(), cameras.clone());
         thread::Builder::new()
             .name("bump watch".into())
             .spawn(move || {
-                let (steady, on, mut cameras) = watch;
+                let (steady, on, rest, mut cameras) = watch;
                 let mut strikes = vec![0; cameras.len()];
+                // What each camera saw when the present rest began.
+                let mut resting: Vec<Option<(u64, Steady)>> =
+                    cameras.iter().map(|_| None).collect();
                 loop {
                     thread::sleep(EVERY);
                     if !on.load(Ordering::SeqCst) {
@@ -50,11 +56,20 @@ impl BumpWatch {
                         continue;
                     }
                     for (index, camera) in cameras.iter_mut().enumerate() {
+                        let number = rest.load(Ordering::SeqCst);
                         let Some(now) = look(camera) else { continue };
+                        if rest.load(Ordering::SeqCst) != number {
+                            continue;
+                        }
+                        let own = &mut resting[index];
+                        if own.as_ref().is_none_or(|(old, _)| *old != number) {
+                            strikes[index] = 0;
+                            *own = Some((number, Steady::new(now.clone(), |_, _| false)));
+                        }
                         let steady = steady.lock().expect("no panic while locked");
-                        let moved = steady
-                            .get(index)
-                            .is_some_and(|first| is_bumped(first, &now));
+                        let seen = steady.get(index).zip(own.as_ref());
+                        let moved = seen
+                            .is_some_and(|(first, (_, rest))| is_bumped_at_rest(first, rest, &now));
                         strikes[index] = if moved { strikes[index] + 1 } else { 0 };
                         if strikes[index] == LOOKS && tell.send(index).is_err() {
                             return;
@@ -66,6 +81,7 @@ impl BumpWatch {
             cameras,
             steady,
             on,
+            rest,
             bumped,
             found: None,
         })
@@ -77,6 +93,9 @@ impl BumpWatch {
 
     pub fn watch(&self, on: bool) {
         self.on.store(on, Ordering::SeqCst);
+        if !on {
+            self.rest.fetch_add(1, Ordering::SeqCst);
+        }
     }
 
     /// A camera that was just seen to be bumped.

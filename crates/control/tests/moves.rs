@@ -155,6 +155,7 @@ fn a_dragged_joint_goes_to_its_place() {
     }
     let joints = bench.world.truth().joints;
     assert!((joints[0] - 1.1).abs() < 0.01 && (joints[3] + 0.4).abs() < 0.01);
+    assert!(bench.mover.is_resting(), "a drag that has arrived is over");
 }
 
 #[test]

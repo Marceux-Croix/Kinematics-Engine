@@ -48,7 +48,7 @@ impl Arm {
             .zip(&start)
             .any(|(a, b)| (a - b).abs() > SAME_POSE);
         if self.may_move().is_err() || moved {
-            self.notice = Some("The arm moved meanwhile. Ask again.".into());
+            self.notice = Some("The machine moved meanwhile. Ask again.".into());
             return;
         }
         self.mover.run(legs, wait, &present);
@@ -115,7 +115,7 @@ impl Arm {
                 self.bumped.push(camera);
                 let name = &self.views[camera].name;
                 self.notice = Some(format!(
-                    "The {name} camera was moved or covered. The arm model is still good."
+                    "The {name} camera was moved or covered. The machine model is still good."
                 ));
             }
         }

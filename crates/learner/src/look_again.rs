@@ -11,6 +11,13 @@ pub fn is_bumped(steady: &Steady, now: &Gray) -> bool {
     steady.shift(now).is_some_and(|shift| shift > BUMPED)
 }
 
+/// The same while the arm rests at any pose. `rest` was made when it came to rest, and
+/// `first` when the camera's place was learned.
+pub fn is_bumped_at_rest(first: &Steady, rest: &Steady, now: &Gray) -> bool {
+    let far = |shift: f64| shift > BUMPED;
+    is_bumped(rest, now) || first.shift_behind(now).is_some_and(far)
+}
+
 /// The new place of a camera. The arm must be at the same pose in both pictures,
 /// with the given joint positions.
 pub fn find_camera(

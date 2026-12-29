@@ -4,6 +4,7 @@
 
 use device::Frame;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
+use std::thread;
 
 pub struct WebcamFaults {
     rng: StdRng,
@@ -53,31 +54,46 @@ impl WebcamFaults {
         let size = [frame.width as usize, frame.height as usize];
         self.phase += 0.13;
         let radius = self.blur[0] + self.blur[1] * self.phase.sin().abs();
-        for channel in 0..3 {
-            let mut plane: Vec<f32> = frame
-                .rgb
-                .iter()
-                .skip(channel)
-                .step_by(3)
-                .map(|&value| f32::from(value))
-                .collect();
-            zoom(
-                &mut plane,
-                size,
-                1.0 + self.breathing * self.phase.sin() as f32,
-            );
-            blur(&mut plane, size, radius as f32);
-            let from = self.rng.random_range(0..GRAIN);
-            let grain = self.grain.iter().cycle().skip(from);
-            for (value, grain) in plane.iter_mut().zip(grain) {
-                *value += self.noise * grain;
-            }
-            compress(&mut plane, size, self.compression as f32);
-            for (pixel, value) in plane.iter().enumerate() {
-                frame.rgb[3 * pixel + channel] = value.clamp(0.0, 255.0) as u8;
+        let factor = 1.0 + self.breathing * self.phase.sin() as f32;
+        let from = [0; 3].map(|_| self.rng.random_range(0..GRAIN));
+        let (clean, spoiler) = (&frame.rgb, &*self);
+        let planes = thread::scope(|scope| {
+            let own = |channel: usize| {
+                let from = from[channel];
+                scope.spawn(move || spoiler.plane(clean, channel, size, factor, radius, from))
+            };
+            [0, 1, 2]
+                .map(own)
+                .map(|plane| plane.join().expect("plain arithmetic"))
+        });
+        for (pixel, colors) in frame.rgb.chunks_exact_mut(3).enumerate() {
+            for (color, plane) in colors.iter_mut().zip(&planes) {
+                *color = plane[pixel].clamp(0.0, 255.0) as u8;
             }
         }
         self.last = Some(frame.rgb.clone());
+    }
+
+    /// One color of the spoiled picture. The grain is read from place `from`.
+    fn plane(
+        &self,
+        clean: &[u8],
+        channel: usize,
+        size: [usize; 2],
+        factor: f32,
+        radius: f64,
+        from: usize,
+    ) -> Vec<f32> {
+        let own = clean.iter().skip(channel).step_by(3);
+        let mut plane: Vec<f32> = own.map(|&value| f32::from(value)).collect();
+        zoom(&mut plane, size, factor);
+        blur(&mut plane, size, radius as f32);
+        let grain = self.grain.iter().cycle().skip(from);
+        for (value, grain) in plane.iter_mut().zip(grain) {
+            *value += self.noise * grain;
+        }
+        compress(&mut plane, size, self.compression as f32);
+        plane
     }
 }
 
@@ -111,25 +127,37 @@ fn blur(plane: &mut [f32], [width, height]: [usize; 2], radius: f32) {
     let weight = |offset: f32| (-offset * offset / (2.0 * radius * radius)).exp();
     let kernel = [weight(0.0), weight(1.0), weight(2.0), weight(3.0)];
     let total = kernel[0] + 2.0 * (kernel[1] + kernel[2] + kernel[3]);
-    let mut pass = |step: usize, length: usize, lines: usize, line_step: usize| {
-        let mut line = vec![0.0; length];
-        for start in (0..lines).map(|index| index * line_step) {
-            for (index, value) in line.iter_mut().enumerate() {
-                *value = plane[start + index * step];
+    let mut line = vec![0.0; width];
+    for row in plane.chunks_exact_mut(width) {
+        line.copy_from_slice(row);
+        for (index, value) in row.iter_mut().enumerate() {
+            let mut sum = kernel[0] * line[index];
+            for (offset, weight) in kernel.iter().enumerate().skip(1) {
+                let before = line[index.saturating_sub(offset)];
+                let after = line[(index + offset).min(width - 1)];
+                sum += weight * (before + after);
             }
-            for index in 0..length {
-                let mut sum = kernel[0] * line[index];
-                for (offset, weight) in kernel.iter().enumerate().skip(1) {
-                    let before = line[index.saturating_sub(offset)];
-                    let after = line[(index + offset).min(length - 1)];
-                    sum += weight * (before + after);
-                }
-                plane[start + index * step] = sum / total;
+            *value = sum / total;
+        }
+    }
+    // Whole rows at a time, because a walk down each column is slow.
+    let old = plane.to_vec();
+    let old_row = |y: usize| &old[y * width..][..width];
+    for (y, row) in plane.chunks_exact_mut(width).enumerate() {
+        for (value, own) in row.iter_mut().zip(old_row(y)) {
+            *value = kernel[0] * own;
+        }
+        for (offset, weight) in kernel.iter().enumerate().skip(1) {
+            let above = old_row(y.saturating_sub(offset));
+            let below = old_row((y + offset).min(height - 1));
+            for ((value, above), below) in row.iter_mut().zip(above).zip(below) {
+                *value += weight * (above + below);
             }
         }
-    };
-    pass(1, width, height, width);
-    pass(width, height, width, 1);
+        for value in row {
+            *value /= total;
+        }
+    }
 }
 
 /// Rounds the fine detail of each 8 by 8 block, as JPEG and webcam video do.
@@ -158,10 +186,10 @@ fn compress(plane: &mut [f32], [width, height]: [usize; 2], step: f32) {
             })
         })
     };
-    for top in (0..height.saturating_sub(7)).step_by(8) {
+    let squash = |band: &mut [f32]| {
         for left in (0..width.saturating_sub(7)).step_by(8) {
             let block: [[f32; 8]; 8] = std::array::from_fn(|row| {
-                std::array::from_fn(|column| plane[(top + row) * width + left + column])
+                std::array::from_fn(|column| band[row * width + left + column])
             });
             let mut waves = along_rows(&along_rows(&block, true), true);
             for (row, line) in waves.iter_mut().enumerate() {
@@ -172,11 +200,19 @@ fn compress(plane: &mut [f32], [width, height]: [usize; 2], step: f32) {
             }
             let block = along_rows(&along_rows(&waves, false), false);
             for (row, line) in block.iter().enumerate() {
-                let start = (top + row) * width + left;
-                plane[start..start + 8].copy_from_slice(line);
+                let start = row * width + left;
+                band[start..start + 8].copy_from_slice(line);
             }
         }
-    }
+    };
+    // Bands of eight rows do not depend on each other.
+    let share = width * 8 * (height / 8).div_ceil(4).max(1);
+    thread::scope(|scope| {
+        for part in plane.chunks_mut(share) {
+            let squash = &squash;
+            scope.spawn(move || part.chunks_exact_mut(width * 8).for_each(squash));
+        }
+    });
 }
 
 #[cfg(test)]

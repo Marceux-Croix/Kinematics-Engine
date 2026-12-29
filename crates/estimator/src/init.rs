@@ -160,6 +160,14 @@ pub fn refine(fit: &Fit, seen: &Observations, noise: f64) -> Fit {
     solve(fit.clone(), seen, &fine_options(noise))
 }
 
+/// Solves again with more data like `refine`, and then checks each joint, so that
+/// `Fit::doubt` tells which ones need more.
+pub fn examine(fit: &Fit, seen: &Observations, noise: f64) -> Fit {
+    let mut fit = refine(fit, seen, noise);
+    fit.disagreement = disagreement(&fit, seen, &fine_options(noise));
+    fit
+}
+
 fn options(noise: f64, iterations: usize, looseness: f64, free: Free) -> Options {
     Options {
         iterations,

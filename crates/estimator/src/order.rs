@@ -4,19 +4,25 @@
 //! a joint that spins its own link hardly moves the points on it. When several
 //! joints move together, only the right order predicts the pictures.
 
-use crate::{Fit, Observations, Structure, residuals::Motions, solver::track_cost};
+use crate::{
+    Fit, Observations, Structure, evidence::Evidence, residuals::Motions, solver::track_cost,
+};
 
 /// A new order must lower the error by at least this fraction.
 const CLEARLY_BETTER: f64 = 0.01;
 
-/// Tries changes of the order, one at a time, while they clearly help. Joint
+/// Tries changes of the order, one at a time, while they clearly help. A change may not
+/// contradict more of what the moves of single motors showed than the order before. Joint
 /// axes and points stay as they are. Returns the total error.
 pub(crate) fn improve_order(fit: &mut Fit, seen: &Observations, noise: f64) -> f64 {
     let limit = 4.0 * noise;
     let mut cost = assign_links(fit, seen, limit);
+    let evidence = Evidence::new(seen, noise);
     loop {
+        let against = evidence.against(&fit.structure.parent);
         let best = changes(&fit.structure.parent)
             .into_iter()
+            .filter(|parent| evidence.against(parent) <= against)
             .map(|parent| {
                 let mut trial = fit.clone();
                 trial.structure.parent = parent;

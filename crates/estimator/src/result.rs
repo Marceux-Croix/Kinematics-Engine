@@ -1,6 +1,6 @@
 //! Turns a finished fit into a mechanism with uncertainties.
 
-use crate::{Fit, Observations, model::CAMERA_SIZE};
+use crate::{Fit, Observations, model::CAMERA_SIZE, upright::upward};
 use mechanism::{
     ActuationTerm, Actuator, CameraModel, Drive, Joint, JointId, JointKind, Learned, Link, LinkId,
     Mechanism, MotorAddress,
@@ -10,7 +10,7 @@ use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
 /// A camera that sees fewer points of the arm than this has no known place.
 const FEWEST_POINTS: usize = 8;
 
-/// The root frame has its origin on the first joint's axis and z along it. Joint
+/// The root frame has its origin on the first joint's axis and z up. Joint
 /// positions count from the reference pose, and each range covers
 /// only positions that the arm has already visited. Lengths have no unit until
 /// the user gives one known length.
@@ -87,7 +87,7 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
             let used = (0..seen.tracks.len())
                 .filter(|&track| seen.tracks[track].camera == camera && fit.uses(track));
             let sees_enough = used.count() >= FEWEST_POINTS;
-            let reason = "this camera sees too little of the arm";
+            let reason = "this camera sees too little of the machine";
             let lens = fit.lenses[camera];
             CameraModel {
                 name: format!("camera {}", camera + 1),
@@ -147,8 +147,12 @@ fn root_frame(fit: &Fit) -> Isometry3<f64> {
     let first = (0..fit.screws.len())
         .find(|&motor| fit.structure.parent[motor].is_none())
         .unwrap_or(0);
-    let up = fit.screws[first].direction.into_inner();
-    let rotation = UnitQuaternion::rotation_between(&Vector3::z(), &up)
+    let turns = fit.to_camera.iter();
+    let turns: Vec<_> = turns
+        .map(|pose| pose.rotation.to_rotation_matrix())
+        .collect();
+    let up = upward(&turns, fit.screws[first].direction);
+    let rotation = UnitQuaternion::rotation_between(&Vector3::z_axis(), &up)
         .unwrap_or_else(|| UnitQuaternion::from_scaled_axis(Vector3::x() * std::f64::consts::PI));
     Isometry3::from_parts(Translation3::from(anchor(fit, first).coords), rotation)
 }

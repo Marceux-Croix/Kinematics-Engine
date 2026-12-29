@@ -7,6 +7,7 @@ use crate::{
 };
 use mechanism::CameraModel;
 use nalgebra::{Isometry3, Point3, Vector3};
+use std::thread;
 
 /// Samples per pixel along each side.
 const FINE: usize = 2;
@@ -76,8 +77,11 @@ impl Raster {
         let [width, height] = self.size;
         let now = self.around.moves().then(|| self.without_arm(time));
         let empty = now.as_ref().unwrap_or(&self.empty);
-        let shade = self.shadow(mesh, poses);
-        let (depths, colors) = self.arm(mesh, poses);
+        let (shade, (depths, colors)) = thread::scope(|scope| {
+            let shade = scope.spawn(|| self.shadow(mesh, poses));
+            let arm = self.arm(mesh, poses);
+            (shade.join().expect("plain arithmetic"), arm)
+        });
         let mut picture = Vec::with_capacity(3 * width * height);
         for y in 0..height {
             for x in 0..width {

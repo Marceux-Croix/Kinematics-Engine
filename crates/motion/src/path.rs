@@ -15,9 +15,9 @@ const SHORTCUTS: usize = 150;
 
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
 pub enum NoPath {
-    #[error("the arm touches something where it is now")]
+    #[error("the machine touches something where it is now")]
     StartBlocked,
-    #[error("the arm would touch something at the target")]
+    #[error("the machine would touch something at the target")]
     GoalBlocked,
     #[error("there is no free way to the target")]
     NotFound,

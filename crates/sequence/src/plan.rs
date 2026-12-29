@@ -107,7 +107,7 @@ impl Stage<'_> {
                 Ok(vec![self.go(present, goal)?])
             }
             Action::Tip { .. } if !same_model => {
-                Err("the arm was learned again since; save this step again".into())
+                Err("the machine was learned again since; save this step again".into())
             }
             Action::Tip { place } => {
                 let goal = tip_goal(self.model, self.checker, &Point3::from(*place), present)
@@ -137,7 +137,7 @@ impl Stage<'_> {
                     .iter()
                     .all(|pose| self.checker.is_free(pose))
                 {
-                    return Err("the arm would touch something on the way".into());
+                    return Err("the machine would touch something on the way".into());
                 }
                 present.clone_from(&poses[poses.len() - 1]);
                 Ok(vec![approach, Move::Follow(shown)])

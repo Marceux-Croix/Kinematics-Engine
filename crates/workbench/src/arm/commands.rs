@@ -78,7 +78,7 @@ impl Arm {
             }
             Command::CheckSequence => {
                 if !self.mover.is_resting() || self.learning.is_some() {
-                    return Err("Wait until the arm rests.".into());
+                    return Err("Wait until the machine rests.".into());
                 }
                 self.plan(Purpose::Check, self.desk.sequence.clone())
             }
@@ -115,7 +115,7 @@ impl Arm {
             } => self.plugins.set(kind, &control, value),
             Command::SimulatedHand { joint, position } => {
                 let pull = self.pulls.get_mut(joint).filter(|_| self.hand.is_some());
-                *pull.ok_or("This arm has no simulated hand.")? = position;
+                *pull.ok_or("This machine has no simulated hand.")? = position;
                 Ok(())
             }
         }
@@ -154,7 +154,7 @@ impl Arm {
 
     pub(super) fn plan(&mut self, purpose: Purpose, sequence: Sequence) -> Done {
         if self.planner.is_busy() || self.running == Some(Purpose::Run) {
-            return Err("The arm is still busy with the last command.".into());
+            return Err("The machine is still busy with the last command.".into());
         }
         let present = self.present()?;
         let model = self.knowledge.model.clone().ok_or(NOT_LEARNED)?;
@@ -192,14 +192,14 @@ impl Arm {
             let tip = find_tip(model)?.place(model, &present)?;
             point_under_pixel(eye, pixel, &tip)
         };
-        let place = place().ok_or("This camera does not see the arm well enough.")?;
+        let place = place().ok_or("This camera does not see the machine well enough.")?;
         Ok([place.x, place.y, place.z])
     }
 
     pub(super) fn jog(&mut self, wanted: Jog) -> Done {
         self.may_move()?;
         if self.running.is_some() {
-            return Err("The arm is still busy with the last command.".into());
+            return Err("The machine is still busy with the last command.".into());
         }
         if self.knowledge.model.is_none() {
             return Err(NOT_LEARNED.into());
@@ -264,7 +264,7 @@ impl Arm {
     pub(super) fn guide(&mut self) -> Done {
         self.may_move()?;
         if !self.mover.is_resting() || self.planner.is_busy() {
-            return Err("Wait until the arm rests.".into());
+            return Err("Wait until the machine rests.".into());
         }
         self.goals.fill(None);
         let motors = self.motors.iter().map(|motor| motor.id.0.clone());
@@ -274,7 +274,7 @@ impl Arm {
 
     pub(super) fn end_guide(&mut self) -> Done {
         if !self.desk.is_recording() {
-            return Err("Nobody guides the arm.".into());
+            return Err("Nobody guides the machine.".into());
         }
         self.pulls.fill(None);
         self.bus.end_guide().map_err(|error| error.to_string())?;

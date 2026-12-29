@@ -4,6 +4,7 @@
 mod agreement;
 mod align;
 mod cameras;
+mod evidence;
 mod far_view;
 mod front;
 mod gears;
@@ -22,8 +23,9 @@ mod result;
 mod screw;
 mod solver;
 mod structure;
+mod upright;
 
-pub use init::{FitError, fit, refine};
+pub use init::{FitError, examine, fit, refine};
 pub use model::Fit;
 pub use next_pose::{NextPose, best_next};
 pub use observations::{Observations, Track};

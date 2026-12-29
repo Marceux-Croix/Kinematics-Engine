@@ -1,6 +1,7 @@
 //! Moves an unknown arm in small steps, looks while it is still, and learns it.
 //! It reaches the arm only through the `device` interfaces.
 
+mod doubts;
 mod explore;
 mod look;
 mod look_again;
@@ -10,6 +11,6 @@ mod routine;
 
 pub use explore::{Explorer, InformedExplorer};
 pub use look::LearnError;
-pub use look_again::{find_camera, is_bumped};
+pub use look_again::{find_camera, is_bumped, is_bumped_at_rest};
 pub use probe::{End, ProbePlan, Prober};
 pub use routine::{Plan, Tools, Watched, watch_arm};

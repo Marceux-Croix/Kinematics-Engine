@@ -46,8 +46,8 @@ pub enum Blocked {
 impl Blocked {
     pub fn words(self) -> &'static str {
         match self {
-            Self::Contact => "The arm stopped, because it would touch something.",
-            Self::EndOfRange => "The arm cannot move farther that way.",
+            Self::Contact => "The machine stopped, because it would touch something.",
+            Self::EndOfRange => "The machine cannot move farther that way.",
         }
     }
 }
@@ -178,7 +178,9 @@ impl Mover {
         if cycle.blocked.is_some() {
             cycle.goals = present.iter().copied().map(Some).collect();
         }
-        if cycle.blocked.is_some() || cycle.finished {
+        let arrived =
+            matches!(&self.motion, Motion::Drag(goals) if goals.iter().all(Option::is_none));
+        if cycle.blocked.is_some() || cycle.finished || arrived {
             self.motion = Motion::Rest;
         }
         cycle

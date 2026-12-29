@@ -8,7 +8,7 @@ use thiserror::Error;
 
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
 pub enum UrdfError {
-    #[error("Give one length of the arm first. A robot file needs real sizes.")]
+    #[error("Give one length of the machine first. A robot file needs real sizes.")]
     NoScale,
     #[error("A robot file cannot describe a closed loop of links.")]
     Loop,

@@ -60,18 +60,29 @@ impl Steady {
         if self.still.len() < FEWEST {
             return None;
         }
-        let places: Vec<[f64; 2]> = self.still.iter().map(|spot| outer(*spot)).collect();
-        let mut shifts: Vec<f64> = self
-            .find(now, &places)
-            .iter()
-            .zip(&places)
-            .filter_map(|(now, then)| now.map(|now| (now[0] - then[0]).hypot(now[1] - then[1])))
-            .collect();
+        let shifts = self.shifts_of(&self.still, now);
         if shifts.len() < FEWEST_AGAIN.max(self.still.len() / 4) {
             return Some(f64::INFINITY);
         }
-        shifts.sort_by(f64::total_cmp);
         Some(shifts[shifts.len() / 2])
+    }
+
+    /// Usual shift of the marks behind the arm, which may stand anywhere now. It can
+    /// cover many of them, so lost marks say nothing. `None` when few are found again.
+    pub fn shift_behind(&self, now: &Gray) -> Option<f64> {
+        let shifts = self.shifts_of(&self.background, now);
+        (shifts.len() >= FEWEST_AGAIN).then(|| shifts[shifts.len() / 2])
+    }
+
+    /// How far each mark that is found again has shifted, smallest first.
+    fn shifts_of(&self, marks: &[[f32; 2]], now: &Gray) -> Vec<f64> {
+        let places: Vec<[f64; 2]> = marks.iter().map(|spot| outer(*spot)).collect();
+        let found = self.find(now, &places).into_iter().zip(&places);
+        let mut shifts: Vec<f64> = found
+            .filter_map(|(now, then)| now.map(|now| (now[0] - then[0]).hypot(now[1] - then[1])))
+            .collect();
+        shifts.sort_by(f64::total_cmp);
+        shifts
     }
 
     /// How the whole picture has changed since then, for example by autofocus.
@@ -198,6 +209,14 @@ mod tests {
         let steady = Steady::new(wall_behind_bar(160, 200), |x, _| (150..500).contains(&x));
         let shift = steady.shift(&wall_behind_bar(290, 200)).unwrap();
         assert!(shift < 0.5, "{shift}");
+    }
+
+    #[test]
+    fn marks_that_the_arm_covers_later_are_not_a_shift() {
+        let steady = Steady::new(wall_behind_bar(0, 100), |x, _| x < 130);
+        let far = wall_behind_bar(130, 430);
+        assert_eq!(steady.shift(&far), Some(f64::INFINITY));
+        assert!(steady.shift_behind(&far).is_none_or(|shift| shift < 0.5));
     }
 
     /// A wall with a few marks, of which the first ones are hidden.
