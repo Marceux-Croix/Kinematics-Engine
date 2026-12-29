@@ -1381,6 +1381,7 @@ dependencies = [
  "serde",
  "serde_json",
  "session-log",
+ "sim",
  "tempfile",
  "thiserror",
  "toml",
@@ -1603,9 +1604,11 @@ dependencies = [
  "anyhow",
  "clap",
  "device",
+ "plugins",
  "serde",
  "serde_json",
  "sim",
+ "tempfile",
 ]
 
 [[package]]
