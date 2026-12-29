@@ -20,6 +20,7 @@ pub struct Plan {
     pub reach: f64,
     /// Farthest move of a motor from its start, in radians, for an answer that needs more
     /// than `reach`. The way there goes step by step, and ends where something holds a motor.
+    /// Only a motor that moves its part very little goes as far as this.
     pub widest: f64,
     /// Largest move between two looks. The tracker must bridge it.
     pub step: f64,
@@ -34,7 +35,7 @@ impl Default for Plan {
     fn default() -> Self {
         Self {
             reach: 0.45,
-            widest: 1.2,
+            widest: 2.4,
             step: 0.09,
             take_up: 0.05,
             pictures: 4,
