@@ -35,10 +35,9 @@ pub(crate) fn may_have_second_part(
 ) -> bool {
     if (0..fit.solved.len()).all(|joint| fit.doubt(joint).is_some()) {
         // The cameras are not known, so they cannot help to judge. A whole solution is worth
-        // its time only when the joint fails for a large part of its points.
-        let links = fit.structure.link_of_track.iter();
-        let own = links.filter(|link| **link == Some(joint)).count();
-        return lost.len() as f64 > LARGE_PART * own as f64;
+        // its time only when the joint loses a large part of all points on the machine.
+        let on_machine = fit.structure.link_of_track.iter().flatten().count();
+        return lost.len() as f64 > LARGE_PART * on_machine as f64;
     }
     let [seen, single] = [seen, single].map(|data| only(&data.with_copy_of(joint), lost));
     let single = single.only_poses(single.poses_of_motor_alone(joint));
