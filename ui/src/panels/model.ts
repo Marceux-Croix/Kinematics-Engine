@@ -24,6 +24,9 @@ export class ModelPanel implements Panel {
   private readonly boxes: BoxForm;
   private readonly exporters: PluginList;
   private readonly save = button("Save with the plugin", () => location.assign("/api/export"));
+  private readonly mujoco = button("Save the model (MJCF, for MuJoCo)", () =>
+    location.assign("/api/model.mjcf"),
+  );
 
   constructor(send: Send) {
     this.size = new SizeForm(send);
@@ -35,7 +38,12 @@ export class ModelPanel implements Panel {
       make("div", { className: "block" }, this.facts.element),
       drawer("Grip", this.grip.element),
       drawer("Boxes to stay away from", this.boxes.element),
-      drawer("Other file types", this.exporters.element, make("div", { className: "row" }, this.save)),
+      drawer(
+        "Other file types",
+        make("div", { className: "row" }, this.mujoco),
+        this.exporters.element,
+        make("div", { className: "row" }, this.save),
+      ),
     );
   }
 
@@ -52,6 +60,7 @@ export class ModelPanel implements Panel {
     this.exporters.hello(message);
     const isReady = plugins.some(({ kind, active }) => kind === "exporter" && active);
     this.save.disabled = !isReady || !model;
+    this.mujoco.disabled = !model;
     this.size.hello(message);
     this.facts.setModel(model);
     this.grip.hello(message);
@@ -66,7 +75,9 @@ export class ModelPanel implements Panel {
   action(_: ArmState, { model, learned }: Hello): MainAction | null {
     if (!learned) return null;
     if (scaleOf(model)) {
-      return { label: "Save the model (URDF)", act: () => location.assign("/api/model.urdf") };
+      // Only the MuJoCo format can hold a closed loop.
+      const [name, file] = model?.loops?.length ? ["MJCF", "mjcf"] : ["URDF", "urdf"];
+      return { label: `Save the model (${name})`, act: () => location.assign(`/api/model.${file}`) };
     }
     return this.size.set && { label: "Set the size", act: this.size.set };
   }

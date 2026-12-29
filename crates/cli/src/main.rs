@@ -9,7 +9,7 @@ use anyhow::bail;
 use clap::{Parser, Subcommand};
 use connection::Connection;
 use protocol::Command;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Controls the arm of a running workbench.
 #[derive(Parser)]
@@ -58,8 +58,13 @@ enum Task {
     /// Works with motion sequences.
     #[command(subcommand)]
     Sequence(SequenceTask),
-    /// Writes the learned arm to a URDF file.
-    Export { file: PathBuf },
+    /// Writes the learned arm to a URDF file, or to a MuJoCo file (MJCF) when the
+    /// name ends in ".xml" or ".mjcf" or the format says so.
+    Export {
+        file: PathBuf,
+        #[arg(long, value_parser = ["urdf", "mjcf"])]
+        format: Option<String>,
+    },
     /// Sends any command as JSON, for example '{"type":"stop"}'.
     Send { json: String },
     /// Makes a new plugin from a template, builds it and runs its test. No
@@ -107,8 +112,9 @@ fn main() -> anyhow::Result<()> {
             print!("{}", words::describe(&workbench.state()?));
             return Ok(());
         }
-        Task::Export { file } => {
-            std::fs::write(&file, workbench.urdf()?)?;
+        Task::Export { file, format } => {
+            let format = format.unwrap_or_else(|| format_of(&file).into());
+            std::fs::write(&file, workbench.model(&format)?)?;
             println!("Wrote {}.", file.display());
             return Ok(());
         }
@@ -160,6 +166,18 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+fn format_of(file: &Path) -> &'static str {
+    let ends = |end: &str| {
+        let extension = file.extension();
+        extension.is_some_and(|e| e.eq_ignore_ascii_case(end))
+    };
+    if ends("xml") || ends("mjcf") {
+        "mjcf"
+    } else {
+        "urdf"
+    }
+}
+
 fn sequence_command(task: SequenceTask) -> Command {
     match task {
         SequenceTask::List => unreachable!("answered before"),
@@ -181,6 +199,18 @@ mod tests {
     #[test]
     fn the_options_are_consistent() {
         Options::command().debug_assert();
+    }
+
+    #[test]
+    fn the_name_of_the_file_picks_the_format() {
+        for (name, format) in [
+            ("a.urdf", "urdf"),
+            ("a", "urdf"),
+            ("a.XML", "mjcf"),
+            ("a.mjcf", "mjcf"),
+        ] {
+            assert_eq!(format_of(Path::new(name)), format, "{name}");
+        }
     }
 
     #[test]

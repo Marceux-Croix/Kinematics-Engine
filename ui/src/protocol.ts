@@ -27,6 +27,8 @@ export interface Joint {
 export interface Mechanism {
   links: { name: string; shape: [Triple, Triple, number][] }[];
   joints: Joint[];
+  /** Links that must meet. A robot file (URDF) cannot describe them. */
+  loops?: unknown[];
   millimeters_per_unit?: Learned<number> | null;
   /** Where the cameras stand, in the frame of the first link. */
   cameras?: { pose: Learned<Pose> }[];
