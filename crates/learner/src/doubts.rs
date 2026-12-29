@@ -1,17 +1,27 @@
-//! Tells which joints should move again, because the program does not trust their axes.
+//! Tells which motors should move again, because the program does not trust the axes of
+//! their joints.
 
 use estimator::Fit;
 
 /// Most pairs of joints for one round, so that a round takes about a minute.
 const MOST: usize = 3;
 
-/// The joints in doubt, each with its neighbor that is the least certain. The least
-/// certain joints come first.
+/// The motors of the joints in doubt, each with its neighbor that is the least certain.
+/// The least certain come first. A motor that moved nothing so far is also in doubt.
 pub(crate) fn doubted_pairs(fit: &Fit) -> Vec<(usize, usize)> {
-    let doubted: Vec<usize> = (0..fit.solved.len())
-        .filter(|&motor| fit.doubt(motor).is_some())
+    let carriers = fit.structure.carriers_of_motors();
+    let joints: Vec<Option<usize>> = (0..carriers.len())
+        .map(|motor| fit.structure.joint_of(motor))
         .collect();
-    pairs(&doubted, &fit.structure.parent, &fit.disagreement)
+    let in_doubt = |joint: Option<usize>| joint.is_none_or(|joint| fit.doubt(joint).is_some());
+    let doubted: Vec<usize> = (0..joints.len())
+        .filter(|&motor| in_doubt(joints[motor]))
+        .collect();
+    let unsure: Vec<f64> = joints
+        .iter()
+        .map(|joint| joint.map_or(0.0, |joint| fit.disagreement[joint]))
+        .collect();
+    pairs(&doubted, &carriers, &unsure)
 }
 
 fn pairs(doubted: &[usize], parent: &[Option<usize>], unsure: &[f64]) -> Vec<(usize, usize)> {

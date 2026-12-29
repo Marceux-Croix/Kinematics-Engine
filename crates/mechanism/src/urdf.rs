@@ -85,15 +85,28 @@ fn write_joint(text: &mut String, arm: &Mechanism, index: usize, joint: &Joint, 
         axis.y,
         axis.z,
     );
-    let motor = arm.actuation.terms.iter().find(|t| t.joint.0 == index);
-    let motor = motor.and_then(|term| arm.actuators.iter().find(|a| a.address == term.motor));
-    let effort = motor.and_then(|m| m.torque_limit).unwrap_or(0.0);
-    let speed = motor.and_then(|m| m.speed_limit).unwrap_or(1.0);
+    let [effort, speed] = joint_limits(arm, index, if slides { scale } else { 1.0 });
     let _ = writeln!(
         text,
         "    <limit lower=\"{low:.6}\" upper=\"{high:.6}\" effort=\"{effort}\" \
          velocity=\"{speed}\"/>\n  </joint>"
     );
+}
+
+/// Force or torque and speed of a joint: what its strongest motor gives through its ratio.
+/// `unit` is the size of one unit of the joint in the file.
+fn joint_limits(arm: &Mechanism, index: usize, unit: f64) -> [f64; 2] {
+    let terms = arm.actuation.terms.iter();
+    let terms = terms.filter(|term| term.joint.0 == index && term.ratio != 0.0);
+    let limits = terms.filter_map(|term| {
+        let motor = arm.actuators.iter().find(|a| a.address == term.motor)?;
+        let ratio = term.ratio.abs() * unit;
+        let speed = motor.speed_limit.map_or(1.0, |speed| speed * ratio);
+        Some([motor.torque_limit.unwrap_or(0.0) / ratio, speed])
+    });
+    limits
+        .max_by(|a, b| a[0].total_cmp(&b[0]))
+        .unwrap_or([0.0, 1.0])
 }
 
 /// URDF turns about the fixed x, y and z axes, in this order.

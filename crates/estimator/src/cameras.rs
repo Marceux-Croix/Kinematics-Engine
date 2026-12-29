@@ -62,7 +62,10 @@ pub(crate) fn join(mut first: Fit, mut other: Fit, seen: &Observations, camera: 
     if both.len() < FEWEST_SHARED {
         return first;
     }
-    let shared = |fit: &Fit| -> Vec<Screw> { both.iter().map(|&m| fit.screws[m]).collect() };
+    let shared = |fit: &Fit| -> Vec<(Screw, f64)> {
+        let joint = |&m: &usize| (fit.screws[m], fit.ratios[m]);
+        both.iter().map(joint).collect()
+    };
     let (scale, place) = same_frame(&shared(&other), &shared(&first));
     other.rescale(scale);
     first.lenses[camera] = other.lenses[camera];
@@ -87,5 +90,6 @@ fn moved(screw: &Screw, place: &Isometry3<f64>) -> Screw {
     Screw {
         direction: Unit::new_normalize(place * screw.direction.into_inner()),
         through: place * screw.through,
+        kind: screw.kind,
     }
 }

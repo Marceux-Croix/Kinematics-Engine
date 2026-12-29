@@ -22,19 +22,26 @@ pub struct Fit {
     pub to_camera: Vec<Isometry3<f64>>,
     pub screws: Vec<Screw>,
     /// Joint movement for each unit of motor movement. Always positive; the axis
-    /// direction carries the sense of rotation.
+    /// direction carries the sense. A sliding joint moves by a length, so its ratio
+    /// has the unit of length of the fit.
     pub ratios: Vec<f64>,
-    /// Whether each ratio is free. Otherwise the motor drives its joint directly.
+    /// Whether the ratio of each rotating joint is free. Otherwise the motor drives its
+    /// joint directly.
     pub geared: Vec<bool>,
     /// Whether each joint was seen well enough to solve. The screw of an unsolved
     /// joint means nothing.
     pub solved: Vec<bool>,
+    /// Joints that may turn or slide: the pictures do not tell.
+    pub unclear_kind: Vec<bool>,
     /// For a joint with a second possible answer, the angle between the two axes.
     pub rivals: Vec<Option<f64>>,
     /// Place of each track's point at the reference pose.
     pub points: Vec<Option<Point3<f64>>>,
     /// How far apart (radians) parts of the data put each joint's axis.
     pub disagreement: Vec<f64>,
+    /// Whether a joint had to take on a gear and still misses its points. It then usually
+    /// stands for several joints, and pulls the camera with it.
+    pub is_strained: bool,
     /// Usual distance between seen and predicted pixels.
     pub pixel_error: f64,
     /// Usual error of the point tracker, in pixels.
@@ -53,6 +60,14 @@ const DISAGREE: f64 = 0.0436;
 /// times that error, and bare arms made of plain bars by at least 2 times.
 const UNEXPLAINED: f64 = 2.0;
 
+/// Why the kind of a joint is not known.
+pub(crate) const TURNS_OR_SLIDES: &str =
+    "the motion is too small to tell whether this part turns or slides; let it move farther";
+
+/// Why nothing is known about a machine of which one joint stands for several.
+pub(crate) const NOT_UNDERSTOOD: &str =
+    "one part moves in a way that the program does not understand yet";
+
 impl Fit {
     /// Why a joint must not be trusted, in words for the user, or `None` when it
     /// can be. A joint is never surer than the joints that carry it.
@@ -60,6 +75,16 @@ impl Fit {
         let chain = self.structure.chain(motor);
         if chain.iter().any(|&m| !self.solved[m]) {
             Some("the camera cannot see this part well enough")
+        } else if chain.iter().any(|&m| self.unclear_kind[m]) {
+            Some(TURNS_OR_SLIDES)
+        } else if self.only_slides() {
+            Some("every part only slides, so the pictures do not show the true directions")
+        } else if self.is_strained {
+            Some(NOT_UNDERSTOOD)
+        } else if self.has_unclear_lens() {
+            Some(
+                "the pictures do not show the lens well enough; let more joints move, or move farther",
+            )
         } else if self.has_odd_lens() {
             Some("the camera is too far away to tell near from far; move it closer")
         } else if self.pixel_error > UNEXPLAINED * self.noise
@@ -75,6 +100,20 @@ impl Fit {
         }
     }
 
+    /// Whether the motor turns its joint through a gear.
+    pub(crate) fn has_gear(&self, motor: usize) -> bool {
+        self.geared[motor] && !self.screws[motor].slides()
+    }
+
+    /// A machine that only slides looks the same through many lenses, each with other
+    /// angles between the axes. A joint that turns by a known angle sets the lens.
+    fn only_slides(&self) -> bool {
+        let mut solved = (0..self.solved.len())
+            .filter(|&m| self.solved[m])
+            .peekable();
+        solved.peek().is_some() && solved.all(|m| self.screws[m].slides())
+    }
+
     fn disagrees(&self, motor: usize) -> bool {
         self.disagreement[motor] > DISAGREE
     }
@@ -84,6 +123,14 @@ impl Fit {
     fn mostly_disagrees(&self) -> bool {
         let solved = || (0..self.solved.len()).filter(|&m| self.solved[m]);
         2 * solved().filter(|&m| self.disagrees(m)).count() > solved().count()
+    }
+
+    /// Whether the focal length of the first camera is uncertain. Every direction then is.
+    fn has_unclear_lens(&self) -> bool {
+        const UNCLEAR: f64 = 0.15;
+        self.covariance
+            .as_ref()
+            .is_some_and(|covariance| covariance[(0, 0)].max(0.0).sqrt() > UNCLEAR)
     }
 
     /// Whether the answer needs a lens that webcams do not have. It then usually shows the
@@ -158,8 +205,11 @@ impl Fit {
         for place in &mut self.to_camera {
             place.translation.vector *= factor;
         }
-        for screw in &mut self.screws {
+        for (screw, ratio) in self.screws.iter_mut().zip(&mut self.ratios) {
             screw.through *= factor;
+            if screw.slides() {
+                *ratio *= factor;
+            }
         }
         for point in self.points.iter_mut().flatten() {
             *point *= factor;
@@ -170,22 +220,36 @@ impl Fit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mechanism::JointKind;
+
+    fn turning() -> Screw {
+        Screw {
+            kind: JointKind::Rotating,
+            direction: Vector3::z_axis(),
+            through: Point3::origin(),
+        }
+    }
 
     fn fit(disagreement: [f64; 3]) -> Fit {
         Fit {
             structure: Structure {
                 parent: vec![None; 3],
                 link_of_track: vec![],
+                kinds: vec![],
+                drives: vec![],
+                notes: vec![],
             },
             lenses: vec![],
             to_camera: vec![],
-            screws: vec![],
+            screws: vec![turning(); 3],
             ratios: vec![1.0; 3],
             geared: vec![false; 3],
             solved: vec![true; 3],
+            unclear_kind: vec![false; 3],
             rivals: vec![None; 3],
             points: vec![],
             disagreement: disagreement.to_vec(),
+            is_strained: false,
             pixel_error: 0.3,
             noise: 0.4,
             covariance: None,
@@ -196,6 +260,26 @@ mod tests {
     fn one_joint_in_doubt_leaves_the_others_known() {
         let fit = fit([0.02, 0.02, 0.5]);
         assert!(fit.doubt(0).is_none() && fit.doubt(2).is_some());
+    }
+
+    #[test]
+    fn a_joint_of_unclear_kind_puts_what_it_carries_in_doubt() {
+        let mut fit = fit([0.02; 3]);
+        fit.structure.parent = vec![None, Some(0), None];
+        fit.unclear_kind[0] = true;
+        assert_eq!(fit.doubt(1), Some(TURNS_OR_SLIDES));
+        assert!(fit.doubt(2).is_none());
+    }
+
+    #[test]
+    fn a_machine_that_only_slides_has_no_known_directions() {
+        let mut fit = fit([0.02; 3]);
+        for screw in &mut fit.screws[..2] {
+            screw.kind = JointKind::Sliding;
+        }
+        assert!(fit.doubt(0).is_none());
+        fit.screws[2].kind = JointKind::Sliding;
+        assert!((0..3).all(|motor| fit.doubt(motor).is_some()));
     }
 
     #[test]
@@ -226,6 +310,21 @@ mod tests {
         assert!(fit.doubt(1).is_some());
         fit.structure.link_of_track = [vec![Some(0)], vec![Some(1); 5]].concat();
         assert!(fit.doubt(1).is_none());
+    }
+
+    #[test]
+    fn no_joint_is_known_when_a_part_is_strained_or_the_lens_is_unclear() {
+        let strained = Fit {
+            is_strained: true,
+            ..fit([0.02; 3])
+        };
+        assert!(strained.doubt(0).is_some());
+        let with = |variance| Fit {
+            covariance: Some(DMatrix::from_element(1, 1, variance)),
+            ..fit([0.02; 3])
+        };
+        assert!(with(0.0025).doubt(0).is_none());
+        assert!(with(0.04).doubt(0).is_some());
     }
 
     #[test]

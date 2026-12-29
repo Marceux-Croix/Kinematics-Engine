@@ -140,7 +140,7 @@ pub(crate) fn row(
             shared.push((start, to_pixel * (before.rotation * shift)));
         }
         let turned = fit.ratios[joint] * seen.moved(pose, joint);
-        let sweep = screw.direction.cross(&(far - screw.through)) * turned;
+        let sweep = screw.velocity(&far) * turned;
         shared.push((
             fit.screw_start(joint) + 4,
             to_pixel * (before.rotation * sweep),

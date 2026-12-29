@@ -90,11 +90,15 @@ pub(crate) fn mirrored(fit: &Fit, motor: usize) -> Option<Fit> {
         twin.points[track] = fit.points[track].map(swap);
     }
     for &joint in &joints {
-        let Screw { direction, through } = fit.screws[joint].nearest_to(&middle.into());
-        let along = sight * direction.dot(&sight);
+        let screw = fit.screws[joint].nearest_to(&middle.into());
+        let along = sight * screw.direction.dot(&sight);
+        let turned = along * 2.0 - screw.direction.into_inner();
+        // A mirror turns the sense of a rotation around, but not that of a slide.
+        let turned = if screw.slides() { -turned } else { turned };
         twin.screws[joint] = Screw {
-            direction: Unit::new_normalize(along * 2.0 - direction.into_inner()),
-            through: swap(through),
+            direction: Unit::new_normalize(turned),
+            through: swap(screw.through),
+            ..screw
         };
     }
     Some(twin)

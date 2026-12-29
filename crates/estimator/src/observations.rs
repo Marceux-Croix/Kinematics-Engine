@@ -46,14 +46,30 @@ impl Observations {
         }
     }
 
-    /// Poses in which only `motor` has moved away from the reference pose.
+    /// The same data with one more motor, which does what `motor` does.
+    pub(crate) fn with_copy_of(&self, motor: usize) -> Self {
+        let mut seen = self.clone();
+        for pose in &mut seen.motors {
+            pose.push(pose[motor]);
+        }
+        seen
+    }
+
+    /// Whether one of them is a copy of the other.
+    pub(crate) fn are_copies(&self, motor: usize, other: usize) -> bool {
+        self.motors.iter().all(|pose| pose[motor] == pose[other])
+    }
+
+    /// Poses in which only `motor`, with its copies, has moved away from the reference pose.
     pub fn poses_of_motor_alone(&self, motor: usize) -> Vec<usize> {
         const STILL: f64 = 2e-3;
-        (1..self.motors.len())
-            .filter(|&pose| {
-                (0..self.motor_count())
-                    .all(|other| (self.moved(pose, other).abs() > STILL) == (other == motor))
-            })
-            .collect()
+        let own: Vec<bool> = (0..self.motor_count())
+            .map(|other| other == motor || self.are_copies(motor, other))
+            .collect();
+        let is_alone = |&pose: &usize| {
+            let mut motors = (0..self.motor_count()).zip(&own);
+            motors.all(|(other, own)| (self.moved(pose, other).abs() > STILL) == *own)
+        };
+        (1..self.motors.len()).filter(is_alone).collect()
     }
 }

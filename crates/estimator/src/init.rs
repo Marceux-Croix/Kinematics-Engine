@@ -1,88 +1,34 @@
-//! Finds a starting answer with no camera data, then solves everything together.
+//! Finds an answer with no camera data for joints whose kinds are given.
 //!
-//! A fit of this kind can settle on a wrong answer from a poor start. The motor
+//! A fit of this kind can settle on a wrong answer from a poor start. The joint
 //! that moves the most points is solved first, from many axis directions. Its
 //! points then have a place in space, and each further joint is found from them.
 //! The whole procedure runs once for each guess of the focal length, and the
 //! answer that explains the pictures best is kept.
 
 use crate::{
-    Fit, Observations, Screw, Structure, Track,
-    agreement::disagreement,
-    cameras::{fullest, join, put_back, with_first},
-    far_view::try_usual_lens,
-    gears::{cost_with_gears, with_gears, without_gears},
+    Fit, FitError, Observations, Screw, Structure, Track,
+    axis_start::{best_axis, place_on_rays},
+    cameras::join,
     mirror::settle_mirrors,
     order::improve_order,
     parallel::side_by_side,
     reassign::reassign,
-    separate::with_single_moves,
-    solver::{Free, Options, covariance, fair_cost, solve, total_cost},
+    solver::{Free, Options, fair_cost, solve},
     structure::responses_to,
 };
-use mechanism::Lens;
-use nalgebra::{Isometry3, Point3, Unit, Vector3};
-use thiserror::Error;
+use mechanism::{JointKind, Lens};
+use nalgebra::{Isometry3, Point3, Vector3};
 
 /// Focal lengths to try, as multiples of the picture width. They span views from
 /// about 100 degrees wide to about 28 degrees.
 const FOCAL_GUESSES: [f64; 4] = [0.42, 0.75, 1.2, 2.0];
-const FEWEST_POINTS: usize = 4;
-
-#[derive(Debug, Error, PartialEq)]
-pub enum FitError {
-    #[error("no point moved with any motor")]
-    NothingMoved,
-    #[error("the pictures do not lead to an answer")]
-    NoAnswer,
-}
-
-/// `noise` is the usual tracking error in pixels.
-pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit, FitError> {
-    let leader = fullest(seen);
-    if leader == 0 {
-        return fit_from_first(seen, structure, noise);
-    }
-    let led = fit_from_first(&with_first(seen, leader), structure, noise)?;
-    let mut fit = put_back(led, leader);
-    fit.covariance = Some(covariance(&fit, seen, &fine_options(noise)));
-    Ok(fit)
-}
-
-/// The answer in the frame of the first camera, starting from what it saw.
-fn fit_from_first(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit, FitError> {
-    let fine = fine_options(noise);
-    let single = &with_single_moves(seen, noise);
-    let direct = solve_all(seen, single, structure, noise, false);
-    let released = direct.as_ref().ok().map(|fit| with_gears(fit, seen, &fine));
-    let mut best = match (direct, released) {
-        (Ok(direct), Some(None)) => direct,
-        // Wrong ratios also spoil the start, so the search runs again with gears.
-        (direct, released) => {
-            let again = solve_all(seen, single, structure, noise, true).ok();
-            let pruned = again.as_ref().and_then(|fit| with_gears(fit, seen, &fine));
-            let plain = again.as_ref().map(|fit| without_gears(fit, seen, &fine));
-            let all = [direct.ok(), released.flatten(), again, pruned, plain];
-            all.into_iter()
-                .flatten()
-                .map(|fit| (cost_with_gears(&fit, seen, &fine, noise), fit))
-                .min_by(|a, b| a.0.total_cmp(&b.0))
-                .ok_or(FitError::NoAnswer)?
-                .1
-        }
-    };
-    best = try_usual_lens(best, seen, &rough_options(noise), &fine);
-    best = settle_mirrors(best, seen, &rough_options(noise), &fine);
-    best.disagreement = disagreement(&best, seen, &fine);
-    let depth = mean_depth(&best);
-    best.rescale(1.0 / depth);
-    best.covariance = Some(covariance(&best, seen, &fine));
-    Ok(best)
-}
+/// No axis can be found from fewer points.
+pub(crate) const FEWEST_POINTS: usize = 4;
 
 /// The whole search, with every joint driven directly or every joint geared. `single` has
 /// poses in which each motor moves alone.
-fn solve_all(
+pub(crate) fn solve_all(
     seen: &Observations,
     single: &Observations,
     structure: &Structure,
@@ -155,24 +101,11 @@ pub(crate) fn fine_options(noise: f64) -> Options {
 }
 
 /// Settings for a start that is far from its answer.
-fn rough_options(noise: f64) -> Options {
+pub(crate) fn rough_options(noise: f64) -> Options {
     options(noise, 40, 2.0, Free::Everything)
 }
 
-/// Solves again with more data, starting from an earlier answer to part of it.
-pub fn refine(fit: &Fit, seen: &Observations, noise: f64) -> Fit {
-    solve(fit.clone(), seen, &fine_options(noise))
-}
-
-/// Solves again with more data like `refine`, and then checks each joint, so that
-/// `Fit::doubt` tells which ones need more.
-pub fn examine(fit: &Fit, seen: &Observations, noise: f64) -> Fit {
-    let mut fit = refine(fit, seen, noise);
-    fit.disagreement = disagreement(&fit, seen, &fine_options(noise));
-    fit
-}
-
-fn options(noise: f64, iterations: usize, looseness: f64, free: Free) -> Options {
+pub(crate) fn options(noise: f64, iterations: usize, looseness: f64, free: Free) -> Options {
     Options {
         iterations,
         robust: 4.0 * looseness * noise,
@@ -273,7 +206,8 @@ fn build_up(
         center: [size[0] / 2.0, size[1] / 2.0],
         radial: [0.0, 0.0],
     });
-    let nowhere = Screw {
+    let nowhere = |kind: &JointKind| Screw {
+        kind: *kind,
         direction: Vector3::z_axis(),
         through: Point3::new(0.0, 0.0, 1.0),
     };
@@ -281,13 +215,15 @@ fn build_up(
         structure: structure.clone(),
         lenses: lenses.collect(),
         to_camera: vec![Isometry3::identity(); seen.picture_sizes.len()],
-        screws: vec![nowhere; structure.parent.len()],
+        screws: structure.kinds.iter().map(nowhere).collect(),
         ratios: vec![1.0; structure.parent.len()],
         geared: vec![geared; structure.parent.len()],
         solved: vec![true; structure.parent.len()],
+        unclear_kind: vec![false; structure.parent.len()],
         rivals: vec![None; structure.parent.len()],
         points: vec![None; seen.tracks.len()],
         disagreement: vec![f64::INFINITY; structure.parent.len()],
+        is_strained: false,
         pixel_error: f64::INFINITY,
         noise,
         covariance: None,
@@ -342,69 +278,6 @@ fn tracks_moved_by(structure: &Structure, seen: &Observations, motor: usize) -> 
         .collect()
 }
 
-/// Solves briefly from each of 26 evenly spread directions with some of the
-/// points, then goes on with the few best and all points.
-fn best_axis(
-    fit: Fit,
-    seen: &Observations,
-    motor: usize,
-    moved: &[usize],
-    options: &Options,
-) -> Fit {
-    let places: Vec<Point3<f64>> = moved.iter().filter_map(|&t| fit.points[t]).collect();
-    let middle = places.iter().map(|p| p.coords).sum::<Vector3<f64>>() / places.len() as f64;
-    let some = some_tracks(seen, moved, 16);
-    let quick = Options {
-        iterations: 8,
-        ..*options
-    };
-    let mut starts: Vec<(f64, Fit)> = (0..27)
-        .map(|index| {
-            Vector3::new(index % 3, index / 3 % 3, index / 9).map(|step| step as f64 - 1.0)
-        })
-        .filter(|direction| direction.norm() > 0.5)
-        .map(|direction| {
-            let mut start = fit.clone();
-            start.screws[motor] = Screw {
-                direction: Unit::new_normalize(direction),
-                through: middle.into(),
-            };
-            solve(start, &some, &quick)
-        })
-        .map(|start| (total_cost(&start, &some, &quick), start))
-        .collect();
-    starts.sort_by(|a, b| a.0.total_cmp(&b.0));
-    starts
-        .into_iter()
-        .take(4)
-        .map(|(_, start)| solve(start, seen, options))
-        .map(|solved| (total_cost(&solved, seen, options), solved))
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map_or(fit.clone(), |(_, solved)| solved)
-}
-
-/// At most `count` of the tracks, evenly spread. The others are hidden.
-fn some_tracks(seen: &Observations, tracks: &[usize], count: usize) -> Observations {
-    let every = tracks.len().div_ceil(count).max(1);
-    let kept: Vec<usize> = tracks.iter().copied().step_by(every).collect();
-    let mut some = seen.clone();
-    for (index, track) in some.tracks.iter_mut().enumerate() {
-        if !kept.contains(&index) {
-            track.pixels.fill(None);
-        }
-    }
-    some
-}
-
-/// Puts points at distance one along the line of sight of the reference pose.
-fn place_on_rays(fit: &mut Fit, seen: &Observations, tracks: &[usize], camera: usize) {
-    for &track in tracks {
-        if let Some(pixel) = seen.tracks[track].pixels[0] {
-            fit.points[track] = Some(on_ray(&fit.lenses[camera], pixel, 1.0));
-        }
-    }
-}
-
 pub(crate) fn on_ray(lens: &Lens, pixel: [f64; 2], depth: f64) -> Point3<f64> {
     Point3::new(
         depth * (pixel[0] - lens.center[0]) / lens.focal,
@@ -414,7 +287,7 @@ pub(crate) fn on_ray(lens: &Lens, pixel: [f64; 2], depth: f64) -> Point3<f64> {
 }
 
 /// Starts points that earlier steps skipped at the depth of their neighbors.
-fn place_missing_points(fit: &mut Fit, seen: &Observations) {
+pub(crate) fn place_missing_points(fit: &mut Fit, seen: &Observations) {
     let depth = mean_depth(fit);
     for (index, track) in seen.tracks.iter().enumerate() {
         let on_a_link = fit.structure.link_of_track[index].is_some();

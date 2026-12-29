@@ -41,11 +41,17 @@ fn known_and_right(moves: Moves, seeds: std::ops::Range<u64>) -> usize {
             axis_errors(&case, &fit),
             fit.pixel_error
         );
-        let solved: Vec<usize> = (0..4).filter(|&motor| fit.solved[motor]).collect();
+        let solved: Vec<usize> = (0..4)
+            .filter(|&motor| solved_joint(&fit, motor).is_some())
+            .collect();
         for (motor, error) in solved.into_iter().zip(axis_errors(&case, &fit)) {
-            if fit.doubt(motor).is_none() {
+            let joint = solved_joint(&fit, motor).unwrap();
+            if fit.doubt(joint).is_none() {
                 assert!(error < 3.0, "arm {seed} joint {motor}: {error:.2} deg");
-                assert_eq!(fit.structure.parent[motor], motor.checked_sub(1));
+                assert_eq!(
+                    fit.structure.carriers_of_motors()[motor],
+                    motor.checked_sub(1)
+                );
                 known += 1;
             }
         }

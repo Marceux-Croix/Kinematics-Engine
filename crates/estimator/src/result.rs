@@ -1,6 +1,10 @@
 //! Turns a finished fit into a mechanism with uncertainties.
 
-use crate::{Fit, Observations, model::CAMERA_SIZE, upright::upward};
+use crate::{
+    Fit, Observations,
+    model::{CAMERA_SIZE, NOT_UNDERSTOOD, TURNS_OR_SLIDES},
+    upright::upward,
+};
 use mechanism::{
     ActuationTerm, Actuator, CameraModel, Drive, Joint, JointId, JointKind, Learned, Link, LinkId,
     Mechanism, MotorAddress,
@@ -13,8 +17,10 @@ const FEWEST_POINTS: usize = 8;
 /// The root frame has its origin on the first joint's axis and z up. Joint
 /// positions count from the reference pose, and each range covers
 /// only positions that the arm has already visited. Lengths have no unit until
-/// the user gives one known length.
+/// the user gives one known length. A motor that moves nothing that a camera sees has no
+/// joint, and a note says so.
 pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> Mechanism {
+    let seen = &fit.structure.as_joints(seen);
     let root = root_frame(fit);
     let to_root = root.inverse();
     let anchors: Vec<Point3<f64>> = (0..fit.screws.len()).map(|m| anchor(fit, m)).collect();
@@ -29,45 +35,54 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
         }],
         ..Default::default()
     };
-    for (motor, address) in motors.iter().enumerate() {
-        let parent = fit.structure.parent[motor];
+    for joint in 0..fit.screws.len() {
+        let parent = fit.structure.parent[joint];
         let parent_frame = parent.map_or(root, frame_of);
         let points = fit.points.iter().zip(&fit.structure.link_of_track);
         let points = points
-            .filter(|(_, link)| **link == Some(motor))
+            .filter(|(_, link)| **link == Some(joint))
             .filter_map(|(point, _)| *point)
-            .map(|point| Learned::estimated(frame_of(motor).inverse_transform_point(&point), 0.0));
-        let [tilt, shift] = screw_deviation(fit, motor);
-        let origin = parent_frame.inv_mul(&frame_of(motor));
-        let axis = to_root * fit.screws[motor].direction.into_inner();
-        let axis = match fit.doubt(motor) {
+            .map(|point| Learned::estimated(frame_of(joint).inverse_transform_point(&point), 0.0));
+        let [tilt, shift] = screw_deviation(fit, joint);
+        let origin = parent_frame.inv_mul(&frame_of(joint));
+        let axis = to_root * fit.screws[joint].direction.into_inner();
+        let axis = match fit.doubt(joint) {
             Some(reason) => Learned::unknown(axis, reason),
-            None => Learned::estimated(axis, tilt.max(fit.disagreement[motor])),
+            None => Learned::estimated(axis, tilt.max(fit.disagreement[joint])),
         };
         let points: Vec<_> = points.collect();
-        let next = (0..motors.len()).filter(|&m| fit.structure.parent[m] == Some(motor));
+        let next = (0..fit.screws.len()).filter(|&m| fit.structure.parent[m] == Some(joint));
         let ends: Vec<Point3<f64>> = next
-            .map(|m| frame_of(motor).inverse_transform_point(&anchors[m]))
+            .map(|m| frame_of(joint).inverse_transform_point(&anchors[m]))
             .collect();
         mechanism.links.push(Link {
-            name: format!("link {}", motor + 1),
+            name: format!("link {}", joint + 1),
             shape: rough_shape(&points, ends),
             points,
         });
         mechanism
             .actuation
             .joint_offsets
-            .insert(JointId(motor), -fit.ratios[motor] * seen.motors[0][motor]);
+            .insert(JointId(joint), -fit.ratios[joint] * seen.motors[0][joint]);
         mechanism.joints.push(Joint {
-            name: format!("joint {}", motor + 1),
+            name: format!("joint {}", joint + 1),
             parent: LinkId(parent.map_or(0, |parent| parent + 1)),
-            child: LinkId(motor + 1),
-            kind: Learned::estimated(JointKind::Rotating, 0.0),
+            child: LinkId(joint + 1),
+            kind: kind(fit, joint),
             origin: Learned::estimated(origin, shift),
             axis,
-            range: Learned::unknown(visited(fit, seen, motor), "the limits are not measured yet"),
+            range: Learned::unknown(visited(fit, seen, joint), "the limits are not measured yet"),
             drive: Drive::Active,
         });
+        for (driver, share) in &fit.structure.drives[joint] {
+            mechanism.actuation.terms.push(ActuationTerm {
+                motor: motors[*driver].clone(),
+                joint: JointId(joint),
+                ratio: fit.ratios[joint] * share,
+            });
+        }
+    }
+    for (address, note) in motors.iter().zip(&fit.structure.notes) {
         mechanism.actuators.push(Actuator {
             address: address.clone(),
             reports_position: true,
@@ -75,11 +90,11 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
             torque_limit: None,
             speed_limit: None,
         });
-        mechanism.actuation.terms.push(ActuationTerm {
-            motor: address.clone(),
-            joint: JointId(motor),
-            ratio: fit.ratios[motor],
-        });
+        if let Some(note) = note {
+            mechanism
+                .motor_notes
+                .insert(address.clone(), (*note).into());
+        }
     }
     mechanism.cameras = (0..fit.lenses.len())
         .map(|camera| {
@@ -105,6 +120,19 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
         })
         .collect();
     mechanism
+}
+
+fn kind(fit: &Fit, motor: usize) -> Learned<JointKind> {
+    let kind = fit.screws[motor].kind;
+    if !fit.solved[motor] {
+        Learned::unknown(kind, "the camera cannot see this part well enough")
+    } else if fit.is_strained {
+        Learned::unknown(kind, NOT_UNDERSTOOD)
+    } else if fit.unclear_kind[motor] {
+        Learned::unknown(kind, TURNS_OR_SLIDES)
+    } else {
+        Learned::estimated(kind, 0.0)
+    }
 }
 
 /// Lowest and highest joint position in the pictures.
@@ -157,7 +185,8 @@ fn root_frame(fit: &Fit) -> Isometry3<f64> {
     Isometry3::from_parts(Translation3::from(anchor(fit, first).coords), rotation)
 }
 
-/// The place on a joint's axis nearest the points that the joint carries.
+/// The place on a joint's axis nearest the points that the joint carries. A sliding joint
+/// has no line, so it is the point nearest the joint before it, or an end of the first link.
 fn anchor(fit: &Fit, motor: usize) -> Point3<f64> {
     let on_link = |want: usize| {
         fit.points
@@ -171,6 +200,14 @@ fn anchor(fit: &Fit, motor: usize) -> Point3<f64> {
         return fit.screws[motor].through;
     }
     let middle = points.iter().map(|p| p.coords).sum::<Vector3<f64>>() / points.len() as f64;
+    if fit.screws[motor].slides() {
+        let away = |point: &Point3<f64>| match fit.structure.parent[motor] {
+            Some(carrier) => (point - anchor(fit, carrier)).norm(),
+            None => -(point.coords - middle).norm(),
+        };
+        let nearest = points.iter().min_by(|a, b| away(a).total_cmp(&away(b)));
+        return *nearest.expect("there are points");
+    }
     fit.screws[motor].nearest_to(&middle.into()).through
 }
 

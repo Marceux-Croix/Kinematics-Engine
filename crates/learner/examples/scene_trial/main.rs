@@ -17,7 +17,7 @@
 mod common;
 mod timed;
 
-use common::{axis_errors, tip_error, truth_from_below};
+use common::{axis_errors, is_known, tip_error, truth_from_below};
 use device::Camera;
 use estimator::{Observations, find_structure, fit};
 use learner::{InformedExplorer, Plan, Tools, watch_arm};
@@ -135,7 +135,7 @@ fn learn(
         );
     }
     let errors = axis_errors(&world, &model, &start, &fit);
-    let known = |motor: &usize| fit.doubt(*motor).is_none();
+    let known = |motor: &usize| is_known(&fit, *motor);
     let mut of_known: Vec<f64> = (0..errors.len()).filter(known).map(|m| errors[m]).collect();
     of_known.sort_by(f64::total_cmp);
     let misled = of_known.iter().filter(|error| **error > MISLED).count();
@@ -153,7 +153,9 @@ fn learn(
         .map(|t| t.pixels.iter().flatten().count())
         .sum();
     let share = looks as f64 / (on_arm.len() * seen.motors.len()).max(1) as f64;
-    let doubts: Vec<_> = (0..errors.len()).filter_map(|m| fit.doubt(m)).collect();
+    let doubts: Vec<_> = (0..fit.solved.len())
+        .filter_map(|joint| fit.doubt(joint))
+        .collect();
     let apart: Vec<f64> = fit.disagreement.iter().map(|d| d.to_degrees()).collect();
     format!(
         "{},{misled},{half},{tip:.4},{worst:.4},{},{share:.3},{:.2},{},{},{},{}",

@@ -1,0 +1,190 @@
+//! Tells which motors may slide a part, from the paths in the picture alone.
+//!
+//! When a part slides, all its points move in one direction in space. In the picture
+//! their paths are straight lines that meet in one place, or never. A point `x` that has
+//! slid by `q` is seen at `(x + q k a) / (1 + q k b)`: `a` and `b` are the same for all
+//! points, and only `k` differs, by the distance from the camera. This needs no lens.
+
+use crate::{Observations, Structure, structure::responses_to};
+use nalgebra::{Matrix3, SymmetricEigen, Vector2, Vector3};
+
+const FEWEST_POINTS: usize = 4;
+/// The usual miss of a straight path, in times the noise or as a share of its length. A
+/// lens that bends lines makes good paths miss by a little.
+const STRAIGHT: [f64; 2] = [3.0, 0.03];
+const ROUNDS: usize = 12;
+
+/// A point, its places after some moves of the motor, and the size of each move.
+struct Path {
+    start: Vector2<f64>,
+    places: Vec<(f64, Vector2<f64>)>,
+}
+
+/// Joints whose points all move along straight paths that belong together. `single` has
+/// poses in which each joint moves alone.
+pub(crate) fn may_slide(single: &Observations, structure: &Structure, noise: f64) -> Vec<bool> {
+    (0..single.motor_count())
+        .map(|motor| {
+            let mut moved = responses_to(single, motor, noise);
+            // Two joints with the same motor share the moves but not the points.
+            for (moved, link) in moved.iter_mut().zip(&structure.link_of_track) {
+                if !link.is_some_and(|link| structure.chain(link).contains(&motor)) {
+                    *moved = None;
+                }
+            }
+            // Each camera sees its own directions. No camera may see a bend.
+            let judged: Vec<bool> = (0..single.picture_sizes.len())
+                .filter_map(|camera| {
+                    let paths = paths(single, motor, camera, &moved);
+                    let width = single.picture_sizes[camera][0];
+                    (paths.len() >= FEWEST_POINTS).then(|| are_straight(&paths, noise / width))
+                })
+                .collect();
+            !judged.is_empty() && judged.iter().all(|straight| *straight)
+        })
+        .collect()
+}
+
+/// Paths in widths of the picture, from its middle.
+fn paths(single: &Observations, motor: usize, camera: usize, moved: &[Option<bool>]) -> Vec<Path> {
+    let [width, height] = single.picture_sizes[camera];
+    let middle = Vector2::new(width, height) / 2.0;
+    let poses = single.poses_of_motor_alone(motor);
+    let place = |pixel: [f64; 2]| (Vector2::from(pixel) - middle) / width;
+    let path = |track: &crate::Track| {
+        let places = poses
+            .iter()
+            .filter_map(|&pose| Some((single.moved(pose, motor), place(track.pixels[pose]?))));
+        Some(Path {
+            start: place(track.pixels[0]?),
+            places: places.collect(),
+        })
+    };
+    let own = single.tracks.iter().zip(moved);
+    own.filter(|(track, moved)| track.camera == camera && **moved == Some(true))
+        .filter_map(|(track, _)| path(track))
+        .collect()
+}
+
+fn are_straight(paths: &[Path], noise: f64) -> bool {
+    let toward = common_direction(paths);
+    let mut misses = vec![];
+    let mut lengths = vec![];
+    for path in paths {
+        let depth = depth(path, &toward);
+        for (amount, place) in &path.places {
+            misses.push((seen_at(path, &toward, depth * amount) - place).norm());
+            lengths.push((place - path.start).norm());
+        }
+    }
+    let [Some(miss), Some(length)] = [misses, lengths].map(middle) else {
+        return false;
+    };
+    miss < (STRAIGHT[0] * noise).max(STRAIGHT[1] * length)
+}
+
+fn seen_at(path: &Path, toward: &Vector3<f64>, step: f64) -> Vector2<f64> {
+    (path.start + toward.xy() * step) / (1.0 + toward.z * step)
+}
+
+/// The common direction in the picture. Every start, every later place and this direction
+/// lie on one line, so it is the direction most square to all these lines. Points far off
+/// lose their pull.
+fn common_direction(paths: &[Path]) -> Vector3<f64> {
+    let lines: Vec<Vector3<f64>> = paths
+        .iter()
+        .flat_map(|path| {
+            let start = path.start.push(1.0);
+            path.places
+                .iter()
+                .map(move |(_, p)| start.cross(&p.push(1.0)))
+        })
+        .collect();
+    let mut weights = vec![1.0; lines.len()];
+    let mut toward = Vector3::x();
+    for _ in 0..ROUNDS {
+        let square: Matrix3<f64> = lines
+            .iter()
+            .zip(&weights)
+            .map(|(line, weight)| line * line.transpose() * *weight)
+            .sum();
+        let eigen = SymmetricEigen::new(square);
+        toward = eigen.eigenvectors.column(eigen.eigenvalues.imin()).into();
+        let off: Vec<f64> = lines.iter().map(|line| line.dot(&toward).abs()).collect();
+        let usual = middle(off.clone()).unwrap_or(0.0).max(1e-9);
+        for (weight, off) in weights.iter_mut().zip(off) {
+            *weight = (2.0 * usual / off).min(1.0);
+        }
+    }
+    toward
+}
+
+/// How far the point goes for each unit of motor movement: the middle of what its places
+/// say one by one.
+fn depth(path: &Path, toward: &Vector3<f64>) -> f64 {
+    let steps = path.places.iter().filter_map(|(amount, place)| {
+        let along = toward.xy() - place * toward.z;
+        let length = along.norm_squared() * amount;
+        (length != 0.0).then(|| (place - path.start).dot(&along) / length)
+    });
+    middle(steps.collect()).unwrap_or(0.0)
+}
+
+fn middle(mut values: Vec<f64>) -> Option<f64> {
+    values.sort_by(f64::total_cmp);
+    values.get(values.len() / 2).copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nalgebra::{Point3, UnitQuaternion};
+
+    /// Paths of a few points in front of a camera, seen with small errors.
+    fn seen(motion: impl Fn(f64, Point3<f64>) -> Point3<f64>) -> Vec<Path> {
+        let look = |p: Point3<f64>| Vector2::new(p.x, p.y) * (0.9 / p.z);
+        (0..12)
+            .map(|index| {
+                let (a, b) = ((index % 4) as f64, (index / 4) as f64);
+                let point = Point3::new(0.1 * a - 0.2, 0.1 * b, 1.0 + 0.03 * a * b);
+                let error = |n: f64| Vector2::new((7.0 * n).sin(), (9.0 * n).cos()) * 2e-4;
+                let amounts = [-0.45, -0.3, -0.15, 0.15, 0.3, 0.45];
+                let places = amounts.map(|q| (q, look(motion(q, point)) + error(q + a + b)));
+                Path {
+                    start: look(point),
+                    places: places.to_vec(),
+                }
+            })
+            .collect()
+    }
+
+    const NOISE: f64 = 2.5e-4;
+
+    #[test]
+    fn a_part_that_slides_toward_the_camera_or_past_it_is_straight() {
+        for way in [[0.3, 0.1, 0.0], [0.1, 0.0, 0.4], [0.0, 0.0, -0.5]] {
+            let paths = seen(|q, point| point + Vector3::from(way) * q);
+            assert!(are_straight(&paths, NOISE), "{way:?}");
+        }
+    }
+
+    #[test]
+    fn a_part_that_turns_is_not_straight() {
+        for axis in [Vector3::z(), Vector3::x(), Vector3::new(1.0, 1.0, 1.0)] {
+            let center = Point3::new(0.05, 0.3, 1.1);
+            let paths = seen(|q, point| {
+                center + UnitQuaternion::from_scaled_axis(axis * q) * (point - center)
+            });
+            assert!(!are_straight(&paths, NOISE), "{axis:?}");
+        }
+    }
+
+    #[test]
+    fn two_parts_that_slide_different_ways_do_not_belong_together() {
+        let paths = seen(|q, point| {
+            let way = if point.x < 0.0 { 0.3 } else { -0.3 };
+            point + Vector3::new(way, 0.1, 0.0) * q
+        });
+        assert!(!are_straight(&paths, NOISE));
+    }
+}

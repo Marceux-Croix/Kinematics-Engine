@@ -82,6 +82,9 @@ fn changes(parent: &[Option<usize>]) -> Vec<Vec<Option<usize>>> {
     let tree = Structure {
         parent: parent.to_vec(),
         link_of_track: vec![],
+        kinds: vec![],
+        drives: vec![],
+        notes: vec![],
     };
     let motors = parent.len();
     let mut found = vec![];

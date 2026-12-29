@@ -2,6 +2,8 @@
 //! answer with the true design. No lens data reaches the estimator.
 #![allow(dead_code)]
 
+pub mod machine;
+
 use estimator::{Fit, Observations, Track};
 use mechanism::{CameraModel, link_poses};
 use nalgebra::{Point3, Vector3};
@@ -51,19 +53,42 @@ pub fn mixed_moves(rng: &mut StdRng, joints: usize, count: usize) -> Vec<Vec<f64
 pub fn watch_moves(design: ArmDesign, seed: u64, cameras: usize, noise: f64, moves: Moves) -> Case {
     let joints = design.mechanism.joints.len();
     let mut rng = StdRng::seed_from_u64(seed ^ 0xABCD);
-    let view = rng.random_range(45.0..75.0);
-    let size = SIZE.map(|side| side as u32);
-    let cameras: Vec<_> = [Point3::new(0.9, -0.5, 0.6), Point3::new(-0.3, -1.0, 0.45)]
-        .into_iter()
-        .take(cameras)
-        .map(|eye| webcam("test", eye, Point3::new(0.0, 0.0, 0.25), view, size))
-        .collect();
+    let cameras = webcams(&mut rng, cameras);
     let start: Vec<f64> = (0..joints).map(|_| rng.random_range(-0.5..0.5)).collect();
     let mut poses = vec![start.clone()];
     for moved in moves(&mut rng, joints) {
         poses.push(start.iter().zip(moved).map(|(q, by)| q + by).collect());
     }
+    let map = &design.mechanism.actuation;
+    let goal = |pose: &Vec<f64>, j| map.motor_goal(mechanism::JointId(j), pose[j]).unwrap().1;
+    let motors = poses
+        .iter()
+        .map(|pose| (0..joints).map(|j| goal(pose, j)).collect());
+    let motors = motors.collect();
+    film(design, seed, cameras, noise, &mut rng, poses, motors)
+}
 
+pub fn webcams(rng: &mut StdRng, count: usize) -> Vec<CameraModel> {
+    let view = rng.random_range(45.0..75.0);
+    let size = SIZE.map(|side| side as u32);
+    [Point3::new(0.9, -0.5, 0.6), Point3::new(-0.3, -1.0, 0.45)]
+        .into_iter()
+        .take(count)
+        .map(|eye| webcam("test", eye, Point3::new(0.0, 0.0, 0.25), view, size))
+        .collect()
+}
+
+/// What the cameras see of the machine when its joints stand at `poses`, while its motors
+/// report `motors`.
+pub fn film(
+    design: ArmDesign,
+    seed: u64,
+    cameras: Vec<CameraModel>,
+    noise: f64,
+    rng: &mut StdRng,
+    poses: Vec<Vec<f64>>,
+    motors: Vec<Vec<f64>>,
+) -> Case {
     let points = surface_points(&design, 24, seed);
     let mut tracks = vec![];
     let mut true_links = vec![];
@@ -73,7 +98,7 @@ pub fn watch_moves(design: ArmDesign, seed: u64, cameras: usize, noise: f64, mov
             .map(|pose| see_points(&design, model, SIZE, pose, &points))
             .collect();
         for (index, point) in points.iter().enumerate() {
-            let mut blur = || noise * gaussian(&mut rng);
+            let mut blur = || noise * gaussian(rng);
             let pixels = pictures
                 .iter()
                 .map(|picture| picture[index].map(|[x, y]| [x + blur(), y + blur()]));
@@ -84,22 +109,15 @@ pub fn watch_moves(design: ArmDesign, seed: u64, cameras: usize, noise: f64, mov
             true_links.push(point.link);
         }
     }
-    let map = &design.mechanism.actuation;
-    let motors = poses.iter().map(|pose| {
-        (0..joints)
-            .map(|j| map.motor_goal(mechanism::JointId(j), pose[j]).unwrap().1)
-            .collect()
-    });
-    let seen = Observations {
-        picture_sizes: vec![SIZE; cameras.len()],
-        motors: motors.collect(),
-        tracks,
-    };
     Case {
+        seen: Observations {
+            picture_sizes: vec![SIZE; cameras.len()],
+            motors,
+            tracks,
+        },
+        start: poses[0].clone(),
         design,
         cameras,
-        start,
-        seen,
         true_links,
     }
 }
@@ -109,6 +127,13 @@ pub fn gaussian(rng: &mut StdRng) -> f64 {
     (-2.0 * a.ln()).sqrt() * (std::f64::consts::TAU * b).cos()
 }
 
+/// The learned joint of a motor, when the fit could solve it.
+pub fn solved_joint(fit: &Fit, motor: usize) -> Option<usize> {
+    fit.structure
+        .joint_of(motor)
+        .filter(|&joint| fit.solved[joint])
+}
+
 /// Angle in degrees between each learned and true axis, in the camera's frame.
 /// A joint that the fit marks as unknown is left out.
 pub fn axis_errors(case: &Case, fit: &Fit) -> Vec<f64> {
@@ -116,12 +141,15 @@ pub fn axis_errors(case: &Case, fit: &Fit) -> Vec<f64> {
     let poses = link_poses(mechanism, &case.start).unwrap();
     let to_camera = case.cameras[0].pose.value.inverse();
     (0..mechanism.joints.len())
-        .filter(|&joint| fit.solved[joint])
-        .map(|joint| {
-            let sign = mechanism.actuation.terms[joint].ratio.signum();
-            let truth: Vector3<f64> =
-                to_camera * (poses[joint + 1] * (mechanism.joints[joint].axis.value * sign));
-            truth.angle(&fit.screws[joint].direction).to_degrees()
+        .filter_map(|joint| {
+            let mut terms = mechanism.actuation.terms.iter();
+            let term = terms.find(|term| term.joint.0 == joint)?;
+            let mut motors = mechanism.actuators.iter();
+            let motor = motors.position(|motor| motor.address == term.motor)?;
+            let learned = &fit.screws[solved_joint(fit, motor)?];
+            let axis = mechanism.joints[joint].axis.value * term.ratio.signum();
+            let truth: Vector3<f64> = to_camera * (poses[joint + 1] * axis);
+            Some(truth.angle(&learned.direction).to_degrees())
         })
         .collect()
 }

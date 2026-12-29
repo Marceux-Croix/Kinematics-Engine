@@ -3,6 +3,7 @@
 use crate::{actuation::ActuationMap, camera::CameraModel, learned::Learned};
 use nalgebra::{Isometry3, Point3, Vector3};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use thiserror::Error;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -92,6 +93,10 @@ pub struct Mechanism {
     pub loops: Vec<LoopClosure>,
     pub actuators: Vec<Actuator>,
     pub actuation: ActuationMap,
+    /// What is not known about a motor, in words for the user. For example, a motor that
+    /// moves nothing that a camera sees drives no joint.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub motor_notes: BTreeMap<MotorAddress, String>,
     pub cameras: Vec<CameraModel>,
     /// Millimeters in one length unit. Unknown until the user gives one length.
     pub millimeters_per_unit: Option<Learned<f64>>,

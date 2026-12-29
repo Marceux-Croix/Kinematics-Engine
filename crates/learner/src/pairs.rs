@@ -9,7 +9,7 @@ use estimator::{Observations, find_structure};
 pub(crate) fn paired_poses(seen: &Observations, noise: f64, reach: f64) -> Vec<Vec<f64>> {
     let start = &seen.motors[0];
     let mut poses = vec![];
-    for (carrier, carried) in pairs(&find_structure(seen, noise).parent) {
+    for (carrier, carried) in pairs(&find_structure(seen, noise).carriers_of_motors()) {
         for (first, second) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
             let mut pose = start.clone();
             pose[carrier] += first * reach;

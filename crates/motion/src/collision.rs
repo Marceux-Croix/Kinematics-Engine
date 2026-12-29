@@ -1,7 +1,7 @@
 //! Finds contact between the arm's own links, the table and marked boxes. Links
 //! are capsules: a line segment with a radius.
 
-use mechanism::{Mechanism, link_poses};
+use mechanism::{JointKind, Mechanism, link_poses};
 use nalgebra::{Point3, Vector3};
 
 /// A box that the user marked, in the root frame, with sides along its axes.
@@ -33,6 +33,8 @@ pub struct ContactChecker<'a> {
     pairs: Vec<([usize; 2], f64)>,
     /// Links that may not touch the table. The base stands on it.
     above_table: Vec<usize>,
+    /// The turn, in radians, that moves the machine about as far as one unit of each joint.
+    as_turns: Vec<f64>,
 }
 
 struct Capsule {
@@ -72,7 +74,17 @@ impl<'a> ContactChecker<'a> {
                 .iter()
                 .any(|joint| joint.child.0 == link && child(joint.parent.0))
         };
+        let reach = rest
+            .iter()
+            .flat_map(|capsule| [capsule.start, capsule.end])
+            .map(|place| place.coords.norm())
+            .fold(f64::MIN_POSITIVE, f64::max);
+        let as_turn = |joint: &mechanism::Joint| match joint.kind.value {
+            JointKind::Sliding => 1.0 / reach,
+            JointKind::Rotating | JointKind::Fixed => 1.0,
+        };
         Self {
+            as_turns: mechanism.joints.iter().map(as_turn).collect(),
             mechanism,
             surroundings,
             clearance,
@@ -114,12 +126,14 @@ impl<'a> ContactChecker<'a> {
     }
 
     /// Whether the straight move between two poses is free, checked at steps of
-    /// at most `step` radians.
+    /// at most `step` radians. A sliding joint moves no farther in one step than a turn
+    /// moves the far end of the machine.
     pub fn is_move_free(&self, from: &[f64], to: &[f64], step: f64) -> bool {
         let farthest = from
             .iter()
             .zip(to)
-            .map(|(a, b)| (a - b).abs())
+            .zip(&self.as_turns)
+            .map(|((a, b), as_turn)| (a - b).abs() * as_turn)
             .fold(0.0, f64::max);
         let steps = (farthest / step).ceil().max(1.0) as usize;
         (0..=steps).all(|index| {

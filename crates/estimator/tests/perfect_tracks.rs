@@ -69,7 +69,9 @@ fn joint_order_is_right_for_hard_arms() {
         let joints = 3 + seed as usize % 4;
         let case = watch(seed, joints, 1, 0.3);
         let fit = fit(&case.seen, &find_structure(&case.seen, 0.3), 0.3).unwrap();
-        let found: Vec<_> = (0..joints).filter(|&m| fit.solved[m]).collect();
+        let found: Vec<_> = (0..joints)
+            .filter(|&m| solved_joint(&fit, m).is_some())
+            .collect();
         println!(
             "arm {seed}: {:?}, {} of {joints} solved, {:.2} px, {:.2?}",
             fit.structure.parent,
@@ -85,7 +87,7 @@ fn joint_order_is_right_for_hard_arms() {
                 fit.structure
                     .link_of_track
                     .iter()
-                    .filter(|l| **l == Some(motor))
+                    .filter(|l| l.is_some() && **l == fit.structure.joint_of(motor))
                     .count(),
             );
             println!(
@@ -100,18 +102,19 @@ fn joint_order_is_right_for_hard_arms() {
         }
         for (index, &motor) in found.iter().enumerate() {
             let error = axis_errors(&case, &fit)[index];
+            let joint = solved_joint(&fit, motor).unwrap();
             println!(
                 "  joint {}: {error:.2} deg, rival {:?}",
                 motor + 1,
-                fit.rivals[motor]
+                fit.rivals[joint]
             );
             assert!(
-                error < 3.0 || fit.doubt(motor).is_some(),
+                error < 3.0 || fit.doubt(joint).is_some(),
                 "arm {seed}: joint {} is wrong but reported as certain",
                 motor + 1
             );
             assert_eq!(
-                fit.structure.parent[motor],
+                fit.structure.carriers_of_motors()[motor],
                 motor.checked_sub(1),
                 "arm {seed}"
             );
@@ -133,12 +136,14 @@ fn gear_ratios_are_learned() {
             .collect();
         let case = watch_design(design, seed, 1, 0.3);
         let fit = fit(&case.seen, &find_structure(&case.seen, 0.3), 0.3).unwrap();
-        for motor in (0..5).filter(|&motor| fit.doubt(motor).is_none()) {
-            let error = fit.ratios[motor] / truth[motor] - 1.0;
+        for (motor, truth) in truth.iter().enumerate() {
+            let joint = solved_joint(&fit, motor).filter(|&joint| fit.doubt(joint).is_none());
+            let Some(joint) = joint else { continue };
+            let error = fit.ratios[joint] / truth - 1.0;
             println!(
                 "arm {seed} joint {}: true ratio {:.3}, error {:.2}%",
                 motor + 1,
-                truth[motor],
+                truth,
                 100.0 * error
             );
             worst = worst.max(error.abs());
@@ -163,7 +168,7 @@ fn a_few_wrong_pictures_do_not_cost_a_joint() {
         }
     }
     let fit = fit(&case.seen, &find_structure(&case.seen, 0.3), 0.3).unwrap();
-    assert!(fit.solved.iter().all(|solved| *solved), "{:?}", fit.solved);
+    assert!((0..5).all(|motor| solved_joint(&fit, motor).is_some()));
     let errors = axis_errors(&case, &fit);
     assert!(errors.iter().all(|error| *error < 1.5), "{errors:.2?}");
 }
@@ -274,10 +279,12 @@ fn survey_of_unseen_arms() {
             .map(|i| mechanism::MotorAddress(i.to_string()))
             .collect();
         let learned = to_mechanism(&fit, &case.seen, &names).joints;
-        let solved: Vec<_> = (0..joints).filter(|&m| fit.solved[m]).collect();
+        let solved: Vec<_> = (0..joints)
+            .filter(|&m| solved_joint(&fit, m).is_some())
+            .collect();
         for (&motor, error) in solved.iter().zip(axis_errors(&case, &fit)) {
-            let axis = &learned[motor].axis;
-            let ordered = fit.structure.parent[motor] == motor.checked_sub(1);
+            let axis = &learned[solved_joint(&fit, motor).unwrap()].axis;
+            let ordered = fit.structure.carriers_of_motors()[motor] == motor.checked_sub(1);
             match axis.deviation.filter(|_| axis.is_known()) {
                 Some(deviation) => {
                     let expected = deviation.to_degrees();

@@ -48,6 +48,8 @@ pub(crate) enum Free {
     EverythingButLenses,
     /// One joint axis, with the points held in place.
     Screw(usize),
+    /// One joint axis and the points, with the cameras and the other joints held.
+    ScrewAndPoints(usize),
 }
 
 /// Added to an unknown to hold it still.
@@ -143,7 +145,7 @@ pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f
         .map(|camera| FOCAL_PULL * options.lens_prior * focal_excess(fit, camera).powi(2))
         .sum();
     let gears: f64 = (0..fit.ratios.len())
-        .filter(|&motor| fit.geared[motor])
+        .filter(|&motor| fit.has_gear(motor))
         .map(|motor| options.gear_prior * fit.ratios[motor].ln().powi(2))
         .sum();
     pixels + lenses + views + gears
@@ -236,10 +238,10 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
     }
     for motor in 0..fit.screws.len() {
         let index = fit.screw_start(motor) + 4;
-        if fit.geared[motor] {
+        if fit.has_gear(motor) {
             normal.shared[(index, index)] += options.gear_prior;
             normal.gradient[index] += options.gear_prior * fit.ratios[motor].ln();
-        } else {
+        } else if !fit.screws[motor].slides() {
             normal.shared[(index, index)] += HOLD;
         }
     }
@@ -248,11 +250,13 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
             normal.shared[(index, index)] += HOLD;
         }
     }
-    if let Free::Screw(motor) = options.free {
+    if let Free::Screw(motor) | Free::ScrewAndPoints(motor) = options.free {
         let free = fit.screw_start(motor)..fit.screw_start(motor) + SCREW_SIZE;
         for index in (0..size).filter(|index| !free.contains(index)) {
             normal.shared[(index, index)] += HOLD;
         }
+    }
+    if let Free::Screw(_) = options.free {
         for block in &mut normal.points {
             block.square = Matrix3::zeros();
             block.coupling.clear();

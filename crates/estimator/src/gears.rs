@@ -17,7 +17,7 @@ const CLEAR_GAIN: f64 = 12.0;
 const CLEAR_SHARE: f64 = 0.005;
 /// A ratio this close to one (as a logarithm) counts as one. Small tracking errors
 /// can look like this much, and real gears are farther from one.
-const NO_GEAR: f64 = 0.06;
+pub(crate) const NO_GEAR: f64 = 0.06;
 
 /// The fit with gears, where that is clearly better. `None` when one to one
 /// explains the pictures.
@@ -25,6 +25,9 @@ pub(crate) fn with_gears(fit: &Fit, seen: &Observations, options: &Options) -> O
     let mut geared = solve(all_geared(fit), seen, options);
     let covariance = covariance(&geared, seen, options);
     for motor in 0..geared.ratios.len() {
+        if geared.screws[motor].slides() {
+            continue;
+        }
         let index = geared.screw_start(motor) + 4;
         let usual_error = covariance[(index, index)].max(0.0).sqrt();
         if geared.ratios[motor].ln().abs() < NO_GEAR.max(4.0 * usual_error) {
@@ -32,7 +35,7 @@ pub(crate) fn with_gears(fit: &Fit, seen: &Observations, options: &Options) -> O
             geared.ratios[motor] = 1.0;
         }
     }
-    let count = geared.geared.iter().filter(|geared| **geared).count();
+    let count = count_gears(&geared);
     if count == 0 {
         return None;
     }
@@ -43,11 +46,17 @@ pub(crate) fn with_gears(fit: &Fit, seen: &Observations, options: &Options) -> O
     (gain > charge(noise, before) * count as f64).then_some(geared)
 }
 
-/// The same answer with every joint driven one to one.
+fn count_gears(fit: &Fit) -> usize {
+    (0..fit.geared.len()).filter(|&m| fit.has_gear(m)).count()
+}
+
+/// The same answer with every rotating joint driven one to one.
 pub(crate) fn without_gears(fit: &Fit, seen: &Observations, options: &Options) -> Fit {
+    let screws = fit.screws.iter().zip(&fit.ratios);
+    let ratios = screws.map(|(screw, ratio)| if screw.slides() { *ratio } else { 1.0 });
     let direct = Fit {
         geared: vec![false; fit.geared.len()],
-        ratios: vec![1.0; fit.ratios.len()],
+        ratios: ratios.collect(),
         covariance: None,
         ..fit.clone()
     };
@@ -62,7 +71,7 @@ pub(crate) fn cost_with_gears(
     options: &Options,
     noise: f64,
 ) -> f64 {
-    let gears = fit.geared.iter().filter(|geared| **geared).count();
+    let gears = count_gears(fit);
     let cost = fair_cost(fit, seen, options);
     cost + charge(noise, cost) * gears as f64
 }
