@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, mpsc},
     thread,
 };
-use vision::{Gray, Seen, Steady, Tracker};
+use vision::{Gray, Seen, Steady, Tracker, step_back};
 
 /// Moves that may wait. Each holds several large pictures.
 const MOST_WAITING: usize = 4;
@@ -41,6 +41,7 @@ impl Lane {
         let (tell, followed) = mpsc::channel();
         let still = Arc::clone(&steady);
         thread::spawn(move || {
+            step_back();
             for Move { from, pictures } in waiting {
                 let drifts: Vec<_> = pictures.iter().map(|now| still.drift(now)).collect();
                 let mut places = tracker.follow(pictures);
