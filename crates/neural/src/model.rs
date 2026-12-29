@@ -56,6 +56,9 @@ impl Model {
         let open = |file| -> Result<_, ModelError> {
             let mut builder = Session::builder(&runtime)?
                 .with_intra_threads(threads)
+                .map_err(ort::Error::from)?
+                // Waiting threads would take the processors from the rest of the program.
+                .with_intra_op_spinning(false)
                 .map_err(ort::Error::from)?;
             Ok(Mutex::new(builder.commit_from_file(file)?))
         };
