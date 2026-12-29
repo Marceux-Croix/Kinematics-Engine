@@ -99,14 +99,14 @@ impl Exam {
     }
 
     /// One verdict for each learned link, and by what share the machine seems too near.
-    /// `matches` names the real link of each learned part. Without a name it is the one that
-    /// moves most like it.
+    /// `matches` names the real links that each learned part can be. Of these, or of all without
+    /// a name, it is the one that moves most like it.
     pub fn judge(
         &self,
         learned: &Mechanism,
         reference: &[f64],
         cameras: &[CameraModel],
-        matches: &[Option<usize>],
+        matches: &[Vec<usize>],
     ) -> (Vec<Verdict>, f64) {
         // A camera that saw too little has no place in the learned machine.
         let has_place = |camera: &CameraModel| camera.pose.is_known();
@@ -157,10 +157,10 @@ impl Exam {
                 .iter()
                 .zip(&links)
                 .map(|((motions, places), link)| {
-                    let own = matches[link - 1];
+                    let own = &matches[link - 1];
                     let places: Vec<Pair> = places.iter().map(|place| (*place, shift)).collect();
                     (1..truth.len())
-                        .filter(|real| own.is_none_or(|own| own == *real))
+                        .filter(|real| own.is_empty() || own.contains(real))
                         .map(|real| (real, Sums::new(motions, &truth[real], &places)))
                         .min_by(|a, b| a.1.least().total_cmp(&b.1.least()))
                         .unwrap()

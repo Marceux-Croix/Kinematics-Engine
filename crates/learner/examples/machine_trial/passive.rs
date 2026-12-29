@@ -6,12 +6,12 @@ use sim::{ArmDesign, Coupling};
 const STEPS: i32 = 80;
 
 /// The largest error of a passive joint, in degrees, over the visited `range` of the motor.
-/// `matches` names the real link of each learned part. `None` for a machine without a loop.
+/// `matches` names the real links that each learned part can be, the likeliest first. `None` for a machine without a loop.
 /// Endless when the learned loop is not the real one.
 pub fn passive_error(
     design: &ArmDesign,
     learned: &Mechanism,
-    matches: &[Option<usize>],
+    matches: &[Vec<usize>],
     range: [f64; 2],
 ) -> Option<f64> {
     let Coupling::Linked(linkage) = &design.coupling else {
@@ -24,7 +24,7 @@ pub fn passive_error(
     let driver = learned.actuation.terms[0].joint.0;
     let passive: Vec<(usize, usize)> = (0..learned.joints.len())
         .filter(|&joint| learned.joints[joint].drive == Drive::Passive)
-        .map(|joint| (joint, matches[joint].map_or(0, |link| link - 1)))
+        .map(|joint| (joint, matches[joint].first().map_or(0, |link| link - 1)))
         .collect();
     let mut real: Vec<usize> = passive.iter().map(|(_, joint)| *joint).collect();
     real.sort_unstable();

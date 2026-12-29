@@ -41,8 +41,13 @@ pub fn real_links(
     seen.tracks.iter().map(under).collect()
 }
 
-/// For each learned joint, the real link that holds most points of its part.
-pub fn matches(fit: &Fit, real: &[Option<usize>]) -> Vec<Option<usize>> {
+/// A real link with this share of the points that the best one has can be the part too. A part
+/// that hides behind the next one has most of its places beside the outline of that one.
+const FAIR_SHARE: f64 = 0.25;
+
+/// For each learned joint, the real links that hold many points of its part, the one with most
+/// points first.
+pub fn matches(fit: &Fit, real: &[Option<usize>]) -> Vec<Vec<usize>> {
     let holds = |joint: usize, link: usize| {
         let own = (0..real.len()).filter(|&t| fit.points[t].is_some());
         own.filter(|&t| fit.structure.link_of_track[t] == Some(joint) && real[t] == Some(link))
@@ -52,8 +57,11 @@ pub fn matches(fit: &Fit, real: &[Option<usize>]) -> Vec<Option<usize>> {
     (0..fit.screws.len())
         .map(|joint| {
             let counts = (1..=last).map(|link| (holds(joint, link), link));
-            let (count, link) = counts.max()?;
-            (count > 0).then_some(link)
+            let mut counts: Vec<_> = counts.filter(|(count, _)| *count > 0).collect();
+            counts.sort_unstable_by(|a, b| b.cmp(a));
+            let most = counts.first().map_or(0.0, |(count, _)| *count as f64);
+            counts.retain(|(count, _)| *count as f64 >= FAIR_SHARE * most);
+            counts.into_iter().map(|(_, link)| link).collect()
         })
         .collect()
 }
