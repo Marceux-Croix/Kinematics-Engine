@@ -20,7 +20,12 @@ pub fn describe(state: &ArmState) -> String {
         });
         let _ = writeln!(text, "  joint {}: {place}", index + 1);
     }
-    if let Some([x, y, z]) = state.tip {
+    if state.tips.len() > 1 {
+        for (number, mark) in state.tips.iter().enumerate() {
+            let [x, y, z] = mark.place;
+            let _ = writeln!(text, "  tip {}: {x:.4} {y:.4} {z:.4}", number + 1);
+        }
+    } else if let Some([x, y, z]) = state.tip {
         let _ = writeln!(text, "  tip: {x:.4} {y:.4} {z:.4}");
     }
     if let Some(notice) = &state.notice {

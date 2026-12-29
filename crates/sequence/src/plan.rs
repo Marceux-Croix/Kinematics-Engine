@@ -1,8 +1,8 @@
 //! Plans every step of a sequence before the arm moves.
 
 use crate::{Action, Sequence, fingerprint};
-use mechanism::{JointId, Mechanism, MotorAddress};
-use motion::{ContactChecker, NoPath, Pace, Trajectory, find_path, tip_goal};
+use mechanism::{JointId, Mechanism, MotorAddress, passive_joints, solve_passive};
+use motion::{ContactChecker, NoPath, Pace, Trajectory, find_path, tip_goal, tip_goals};
 use nalgebra::Point3;
 use std::time::Duration;
 use thiserror::Error;
@@ -106,11 +106,20 @@ impl Stage<'_> {
                 let goal = self.joints_at(|motor| motors.get(&motor.0).copied(), present)?;
                 Ok(vec![self.go(present, goal)?])
             }
-            Action::Tip { .. } if !same_model => {
+            Action::Tip { .. } | Action::Tips { .. } if !same_model => {
                 Err("the machine was learned again since; save this step again".into())
             }
             Action::Tip { place } => {
                 let goal = tip_goal(self.model, self.checker, &Point3::from(*place), present)
+                    .map_err(|error| error.to_string())?;
+                Ok(vec![self.go(present, goal)?])
+            }
+            Action::Tips { targets } => {
+                let targets: Vec<_> = targets
+                    .iter()
+                    .map(|target| (target.tip, Point3::from(target.place)))
+                    .collect();
+                let goal = tip_goals(self.model, self.checker, &targets, present)
                     .map_err(|error| error.to_string())?;
                 Ok(vec![self.go(present, goal)?])
             }
@@ -163,23 +172,31 @@ impl Stage<'_> {
         motor: impl Fn(&MotorAddress) -> Option<f64>,
         present: &[f64],
     ) -> Result<Vec<f64>, String> {
+        let passive = passive_joints(self.model);
         let all = present.iter().enumerate();
-        all.map(|(index, here)| {
-            let position = self.model.actuation.joint_position(JointId(index), &motor);
-            let position = position.unwrap_or(*here);
-            let [low, high] = self.model.joints[index].range.value;
-            // Readings scatter a little, also at the end of the range.
-            const SCATTER: f64 = 0.03;
-            if position < low - SCATTER || position > high + SCATTER {
-                let name = &self.model.joints[index].name;
-                return Err(format!("{name} cannot turn that far"));
-            }
-            Ok(position.clamp(low, high))
-        })
-        .collect()
+        let joints: Result<Vec<f64>, String> = all
+            .map(|(index, here)| {
+                // Passive joints are solved from the others afterward.
+                if passive.contains(&index) {
+                    return Ok(*here);
+                }
+                let position = self.model.actuation.joint_position(JointId(index), &motor);
+                let position = position.unwrap_or(*here);
+                let [low, high] = self.model.joints[index].range.value;
+                // Readings scatter a little, also at the end of the range.
+                const SCATTER: f64 = 0.03;
+                if position < low - SCATTER || position > high + SCATTER {
+                    let name = &self.model.joints[index].name;
+                    return Err(format!("{name} cannot turn that far"));
+                }
+                Ok(position.clamp(low, high))
+            })
+            .collect();
+        Ok(solve_passive(self.model, &joints?))
     }
 
     fn go(&self, present: &mut Vec<f64>, goal: Vec<f64>) -> Result<Move, String> {
+        let goal = solve_passive(self.model, &goal);
         let ranges: Vec<_> = self.model.joints.iter().map(|j| j.range.value).collect();
         let path = find_path(self.checker, &ranges, present, &goal)
             .map_err(|error: NoPath| error.to_string())?;

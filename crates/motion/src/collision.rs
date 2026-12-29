@@ -51,10 +51,13 @@ impl<'a> ContactChecker<'a> {
     pub fn new(mechanism: &'a Mechanism, surroundings: &'a Surroundings, clearance: f64) -> Self {
         let links = mechanism.links.len();
         let neighbors = |a: usize, b: usize| {
-            mechanism.joints.iter().any(|joint| {
-                let ends = [joint.parent.0, joint.child.0];
-                ends == [a, b] || ends == [b, a]
-            })
+            let joined = mechanism.joints.iter().map(|j| [j.parent.0, j.child.0]);
+            // The two links of a loop closure meet at its pin.
+            let mut pinned = mechanism.loops.iter().map(|c| [c.link_a.0, c.link_b.0]);
+            joined
+                .into_iter()
+                .chain(&mut pinned)
+                .any(|ends| ends == [a, b] || ends == [b, a])
         };
         let parts: Vec<_> = mechanism.links.iter().map(cover).collect();
         // The machine has turned each joint alone over its range without contact. Parts
@@ -68,7 +71,13 @@ impl<'a> ContactChecker<'a> {
                 .iter()
                 .flat_map(|pose| pairs_of(pose, a, b).map(|(a, b)| gap(a, b)));
             let least = gaps.fold(f64::INFINITY, f64::min);
-            (OWN_PARTS * clearance).min(least.min(0.5 * least))
+            if least > 0.0 {
+                (OWN_PARTS * clearance).min(0.5 * least)
+            } else {
+                // Parts that overlap by their build may stay as they are, so the
+                // limit lies a little deeper than they have been.
+                least - clearance
+            }
         };
         let pairs = (0..links)
             .flat_map(|a| (a + 1..links).map(move |b| [a, b]))
@@ -245,6 +254,23 @@ mod tests {
             end: end.into(),
             radius,
         }
+    }
+
+    /// A short wrist part and the part after the next can overlap by their build.
+    #[test]
+    fn parts_that_are_built_overlapping_are_not_in_contact() {
+        let link = |name: &str| mechanism::Link {
+            name: name.into(),
+            points: vec![],
+            shape: vec![([0.0; 3].into(), [0.0, 0.0, 0.01].into(), 0.02)],
+        };
+        let machine = Mechanism {
+            links: vec![link("one"), link("two")],
+            ..Mechanism::default()
+        };
+        let surroundings = Surroundings::default();
+        let checker = ContactChecker::new(&machine, &surroundings, 0.001);
+        assert!(checker.is_free(&[]));
     }
 
     #[test]

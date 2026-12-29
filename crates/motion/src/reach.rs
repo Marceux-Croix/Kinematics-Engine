@@ -87,7 +87,7 @@ fn search(
         let miss = error.norm();
         if best.as_ref().is_none_or(|best| miss < best.miss) {
             best = Some(Reached {
-                positions: positions.clone(),
+                positions: solve_passive(mechanism, &positions),
                 miss,
             });
             damping = (damping * 0.7_f64).max(1e-4);
