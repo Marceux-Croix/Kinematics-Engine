@@ -8,6 +8,8 @@ mod control;
 mod correcting;
 mod desk;
 mod devices;
+mod draft_model;
+mod drafts;
 mod drive_bus;
 mod following;
 mod knowledge;

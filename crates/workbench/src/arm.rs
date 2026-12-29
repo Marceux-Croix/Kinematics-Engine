@@ -7,6 +7,9 @@ mod commands;
 mod correction;
 #[cfg(test)]
 mod correction_tests;
+mod draft_pose;
+#[cfg(test)]
+mod draft_tests;
 #[cfg(test)]
 mod driving_tests;
 #[cfg(test)]
@@ -20,6 +23,7 @@ use crate::{
     control::CYCLE,
     desk::Desk,
     devices::Hand,
+    drafts::Drafts,
     following::Following,
     knowledge::{Knowledge, clearance, joints_at},
     learning::{self, Learning, News, Setup},
@@ -70,6 +74,8 @@ pub struct Arm {
     planner: Planner,
     preview: Option<Preview>,
     learning: Option<(Learning, f64)>,
+    /// What the learning understands so far, for the window only.
+    drafts: Drafts,
     watch: BumpWatch,
     bumped: Vec<usize>,
     desk: Desk,
@@ -119,6 +125,7 @@ impl Arm {
             planner: Planner::start()?,
             preview: None,
             learning: None,
+            drafts: Drafts::default(),
             bumped: vec![],
             desk: parts.desk,
             plugins: parts.plugins,
@@ -164,6 +171,11 @@ impl Arm {
     /// Whether `hello` has something new to say.
     pub fn take_changed(&mut self) -> bool {
         std::mem::take(&mut self.changed) | self.plugins.take_changed()
+    }
+
+    /// The next message about the draft, when there is one.
+    pub fn take_draft(&mut self) -> Option<protocol::Draft> {
+        self.drafts.take_changed()
     }
 
     pub fn take_preview(&mut self) -> Option<Preview> {
@@ -222,6 +234,7 @@ impl Arm {
         self.note(alive);
         self.follow_mode();
         self.follow_learning();
+        self.drafts.publish(Instant::now());
         self.follow_cameras();
         self.read_joints();
         self.follow_planner();
@@ -339,7 +352,9 @@ impl Arm {
             step: (self.running == Some(Purpose::Run)).then_some(progress.step),
             paused: progress.paused,
         });
+        let draft = self.draft_pose(&motors);
         ArmState {
+            draft,
             joints: self.joints.clone(),
             goals: self.ghost_goals(),
             tips: self.tip_marks(present.as_deref()),

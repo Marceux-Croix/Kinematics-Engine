@@ -75,7 +75,9 @@ impl Arm {
                         *done = share;
                     }
                 }
+                News::Draft(model) => self.drafts.offer(*model),
                 News::Learned(lesson) => {
+                    self.drafts.clear();
                     self.recorder.model("estimator", &lesson.model);
                     self.notice = doubts(&lesson.model);
                     self.watch.learned(lesson.steady);
@@ -97,8 +99,12 @@ impl Arm {
                 News::Remark(words) => self.notice = Some(words),
                 News::Watched(motors) => self.recorder.looks(&motors),
                 News::Picture(camera, frame) => self.recorder.picture(camera, &frame),
-                News::Done => self.learning = None,
+                News::Done => {
+                    self.drafts.clear();
+                    self.learning = None;
+                }
                 News::Failed(reason) => {
+                    self.drafts.clear();
                     self.notice = Some(format!("Learning ended early: {reason}."));
                     self.learning = None;
                 }

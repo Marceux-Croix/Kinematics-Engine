@@ -14,6 +14,21 @@ pub fn known(name: &str) -> (Arm, sim::ArmDesign) {
 
 /// The same with a given model and simulated cameras, by their names.
 pub fn started(name: &str, model: Mechanism, cameras: &[&str]) -> Arm {
+    let knowledge = Knowledge {
+        model: Some(model),
+        learned: true,
+        ..Knowledge::default()
+    };
+    with_knowledge(name, knowledge, cameras, Recorder::off())
+}
+
+/// The arm with what it knows at the start.
+pub fn with_knowledge(
+    name: &str,
+    knowledge: Knowledge,
+    cameras: &[&str],
+    recorder: Recorder,
+) -> Arm {
     let motors = format!("sim:{name}");
     let folder = std::env::temp_dir().join("ke-arm-test");
     let cameras: Vec<String> = cameras.iter().map(|c| c.to_string()).collect();
@@ -25,16 +40,11 @@ pub fn started(name: &str, model: Mechanism, cameras: &[&str]) -> Arm {
         sim_shape: None,
     })
     .unwrap();
-    let knowledge = Knowledge {
-        model: Some(model),
-        learned: true,
-        ..Knowledge::default()
-    };
     Arm::new(Parts {
         bus: devices.motors,
         cameras: crate::pictures::start(devices.cameras).shared,
         knowledge,
-        recorder: Recorder::off(),
+        recorder,
         desk: Desk::new(folder.clone()),
         plugins: PluginDesk::new(&folder, folder.clone(), vec![]),
         following: Following::new(folder),

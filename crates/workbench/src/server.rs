@@ -85,6 +85,18 @@ async fn talk(socket: WebSocket, shared: Shared) {
         return;
     }
 
+    // A window that opens during a learning run gets the present draft.
+    let mut draft = shared.control.draft.clone();
+    let present = draft.borrow_and_update().clone();
+    if present.model.is_some()
+        && to_window
+            .send(text(&ToWindow::Draft(present)))
+            .await
+            .is_err()
+    {
+        return;
+    }
+
     let has_cameras = !shared.pictures.cameras.is_empty();
     let mut state = shared.control.state.clone();
     let mut preview = shared.control.preview.clone();
@@ -95,6 +107,12 @@ async fn talk(socket: WebSocket, shared: Shared) {
             if hello.has_changed().unwrap_or(false) {
                 let model = ToWindow::Hello(Box::new(hello.borrow_and_update().clone()));
                 if states.send(text(&model)).await.is_err() {
+                    return;
+                }
+            }
+            if draft.has_changed().unwrap_or(false) {
+                let shown = ToWindow::Draft(draft.borrow_and_update().clone());
+                if states.send(text(&shown)).await.is_err() {
                     return;
                 }
             }
