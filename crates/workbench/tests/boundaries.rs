@@ -158,3 +158,23 @@ fn nothing_needs_a_network() {
         }
     }
 }
+
+/// P3: the calculations use the processor only, so they do not depend on the maker of the
+/// graphics card. Only the browser draws with it.
+#[test]
+fn nothing_calculates_on_a_graphics_card() {
+    let lock = fs::read_to_string(crates().parent().unwrap().join("Cargo.lock")).unwrap();
+    for name in ["wgpu", "metal", "ash", "cust", "opencl", "ocl", "vulkano"] {
+        assert!(
+            !lock.contains(&format!("name = \"{name}\"")),
+            "{name} needs a graphics card"
+        );
+    }
+    let neural = fs::read_to_string(crates().join("neural/Cargo.toml")).unwrap();
+    for choice in ["cuda", "coreml", "directml", "rocm", "openvino"] {
+        assert!(
+            !neural.contains(choice),
+            "{choice} is for one maker's cards"
+        );
+    }
+}
