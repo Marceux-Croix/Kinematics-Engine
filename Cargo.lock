@@ -2799,6 +2799,7 @@ dependencies = [
  "neural",
  "plugins",
  "protocol",
+ "rand 0.10.5",
  "safety",
  "sequence",
  "serde",

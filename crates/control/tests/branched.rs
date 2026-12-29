@@ -69,6 +69,10 @@ fn run(design: ArmDesign, steps: Vec<Step>) -> (Vec<f64>, Vec<f64>) {
                 bus.set_goal(&MotorId(motor.0), position).unwrap();
             }
         }
+        // The caller would look at the tips here.
+        if cycle.reached.is_some() {
+            mover.go_on();
+        }
         if cycle.finished {
             for _ in 0..50 {
                 world.clock().wait(CYCLE);

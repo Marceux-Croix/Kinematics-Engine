@@ -1,14 +1,14 @@
 //! A simulated machine, the model that learning might have made of it, and what its
 //! cameras see.
 
-use device::{Camera, MotorBus, MotorId};
+use device::Camera;
 use mechanism::{CameraModel, JointId, Learned};
 use mechanism::{Mechanism, link_poses, solve_passive};
 use motion::Tip;
 use motion::{ContactChecker, Surroundings, find_tips, point_under_pixel, tip_goals};
 use nalgebra::{Isometry3, Point3, Unit, UnitQuaternion, Vector3};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
-use sim::{Clock, SimCamera, SimMotorBus, SimWorld, WebcamFaults, webcam_around};
+use sim::{Clock, SimCamera, SimWorld, WebcamFaults, webcam_around};
 use vision::{Gray, Steady};
 
 /// Error of each axis, in degrees, and of each place, as a share of the reach.
@@ -53,10 +53,7 @@ impl Trial {
             joint.origin = Learned::estimated(origin, 0.0);
         }
         let world = SimWorld::new(design, Clock::manual());
-        let mut bus = SimMotorBus::new(world.clone());
-        for motor in bus.scan().unwrap() {
-            bus.set_torque(&MotorId(motor.id.0), false).unwrap();
-        }
+        world.let_go();
         let size = [1280, 720];
         let views: Vec<CameraModel> = [[20.0, 25.0, 2.0], [80.0, 25.0, 2.0]]
             .map(|place| webcam_around(&world, place, 55.0, size))
