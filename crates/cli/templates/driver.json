@@ -1,0 +1,69 @@
+[
+  {
+    "call": { "call": "scan" },
+    "answer": {
+      "answer": "inventory",
+      "value": {
+        "motors": [
+          {
+            "id": "1",
+            "model": "example",
+            "low": -1.0,
+            "high": 1.0,
+            "max_speed": 1.0,
+            "reports_position": true,
+            "reports_load": false
+          }
+        ],
+        "outputs": [
+          {
+            "id": "out1",
+            "quantity": "light",
+            "unit": "fraction",
+            "low": 0.0,
+            "high": 1.0,
+            "safe": 0.0,
+            "rate": 10.0,
+            "delay": 0.0
+          }
+        ],
+        "inputs": [
+          {
+            "id": "in1",
+            "quantity": "light",
+            "unit": "fraction",
+            "low": 0.0,
+            "high": 1.0,
+            "rate": 10.0,
+            "delay": 0.0
+          }
+        ]
+      }
+    }
+  },
+  {
+    "call": { "call": "set_goal", "motor": "1", "position": 0.5 },
+    "answer": { "answer": "done" }
+  },
+  {
+    "call": { "call": "read_motor", "motor": "1" },
+    "answer": {
+      "answer": "motor",
+      "value": {
+        "time": 0.001,
+        "position": 0.5,
+        "velocity": 0.0,
+        "load": null,
+        "temperature_celsius": null
+      }
+    }
+  },
+  {
+    "call": { "call": "set_output", "output": "out1", "value": 0.25 },
+    "answer": { "answer": "done" }
+  },
+  {
+    "call": { "call": "read_input", "input": "in1" },
+    "answer": { "answer": "input", "value": { "time": 0.002, "value": 0.25 } }
+  }
+]

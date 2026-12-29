@@ -1,0 +1,19 @@
+[
+  {
+    "call": {
+      "call": "start",
+      "first": { "width": 3, "height": 2, "pixels": [1, 9, 1, 1, 1, 1] },
+      "moving": [],
+      "settings": []
+    },
+    "answer": { "answer": "points", "value": [{ "x": 1.5, "y": 0.5 }] }
+  },
+  {
+    "call": { "call": "next", "now": { "width": 3, "height": 2, "pixels": [1, 1, 1, 1, 1, 9] } },
+    "answer": { "answer": "seen", "value": [{ "x": 2.5, "y": 1.5 }] }
+  },
+  {
+    "call": { "call": "restart" },
+    "answer": { "answer": "done" }
+  }
+]

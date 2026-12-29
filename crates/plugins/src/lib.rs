@@ -10,6 +10,7 @@ mod manifest;
 mod process;
 mod replay;
 mod runner;
+mod serve;
 mod shelf;
 mod slot;
 mod wasm;
@@ -24,5 +25,6 @@ pub use interface::{
 pub use manifest::{Control, Manifest, ManifestError, Permission, Run};
 pub use replay::{Replayed, replay, sample};
 pub use runner::Fault;
+pub use serve::serve;
 pub use shelf::{Listed, Shelf};
 pub use slot::{Slot, SwapError};
