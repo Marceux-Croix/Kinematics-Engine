@@ -9,6 +9,7 @@
 use crate::{
     Fit, FitError, Observations, Screw, Structure, Track,
     axis_start::{best_axis, place_on_rays},
+    best_branches::combine,
     cameras::join,
     mirror::settle_mirrors,
     order::improve_order,
@@ -143,18 +144,14 @@ fn fit_camera(
         Ok((fair_cost(&fit, &alone, &final_check), fit))
     };
     let mut failure = FitError::NothingMoved;
-    let mut best: Option<(f64, Fit)> = None;
+    let mut answers = vec![];
     for answer in side_by_side(&FOCAL_GUESSES, |guess| from_guess(*guess)) {
         match answer {
-            Ok((cost, fit)) => {
-                if best.as_ref().is_none_or(|(lowest, _)| cost < *lowest) {
-                    best = Some((cost, fit));
-                }
-            }
+            Ok(answer) => answers.push(answer),
             Err(error) => failure = error,
         }
     }
-    best.map(|(_, fit)| fit).ok_or(failure)
+    combine(answers, &alone, &final_check).ok_or(failure)
 }
 
 /// Gives each unsolved joint another chance, with the points that really moved

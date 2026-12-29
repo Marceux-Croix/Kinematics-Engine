@@ -11,6 +11,7 @@ use crate::{
     gears::NO_GEAR,
     parallel::side_by_side,
     solver::{Options, fair_cost, solve},
+    wild_points::{used_points, usual_size},
 };
 use mechanism::JointKind;
 use nalgebra::{Point3, Unit, Vector3};
@@ -89,15 +90,6 @@ fn middle_of(fit: &Fit, motor: usize) -> Option<Point3<f64>> {
     (!places.is_empty()).then(|| (sum / places.len() as f64).into())
 }
 
-/// The largest distance of a point from the middle of the machine.
-fn size(fit: &Fit) -> f64 {
-    let used = (0..fit.points.len()).filter(|&track| fit.uses(track));
-    let places: Vec<Point3<f64>> = used.filter_map(|track| fit.points[track]).collect();
-    let middle = places.iter().map(|p| p.coords).sum::<Vector3<f64>>() / places.len() as f64;
-    let away = places.iter().map(|p| (p.coords - middle).norm());
-    away.fold(0.0, f64::max)
-}
-
 /// The joint slides the way that it moved the middle of its points at the start.
 fn as_slide(fit: &Fit, motor: usize, middle: &Point3<f64>) -> Fit {
     let velocity = fit.screws[motor].velocity(middle) * fit.ratios[motor];
@@ -123,7 +115,7 @@ fn about_far_axis(slide: &Fit, motor: usize, middle: &Point3<f64>, angle: f64) -
     let [a, b] = slide.screws[motor].sideways();
     let axis = a * angle.cos() + b * angle.sin();
     let along = slide.screws[motor].direction.into_inner();
-    let distance = FAR * size(slide);
+    let distance = FAR * usual_size(&used_points(slide)).unwrap_or(0.0);
     let mut turn = Fit {
         covariance: None,
         ..slide.clone()

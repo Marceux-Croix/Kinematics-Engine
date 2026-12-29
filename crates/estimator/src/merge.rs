@@ -9,6 +9,7 @@ use crate::{
     Fit, Observations, Screw, Structure,
     parallel::side_by_side,
     solver::{Options, fair_cost, solve},
+    wild_points::{usual_place, usual_size},
 };
 use nalgebra::Point3;
 
@@ -133,16 +134,10 @@ fn are_one_axis(
     if one.slides() {
         return true;
     }
-    let places: Vec<_> = points.iter().flatten().collect();
-    let middle = places
-        .iter()
-        .map(|p| p.coords)
-        .sum::<nalgebra::Vector3<f64>>();
-    let middle = Point3::from(middle / places.len().max(1) as f64);
-    let size = places
-        .iter()
-        .map(|p| (*p - middle).norm())
-        .fold(0.0, f64::max);
+    let places: Vec<Point3<f64>> = points.iter().flatten().copied().collect();
+    let (Some(middle), Some(size)) = (usual_place(&places), usual_size(&places)) else {
+        return false;
+    };
     // The lines are compared where the machine is.
     let [a, b] = [one, other].map(|screw| screw.nearest_to(&middle).through);
     (a - b).norm() < near * size

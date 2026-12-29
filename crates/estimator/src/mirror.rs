@@ -6,6 +6,7 @@
 
 use crate::{
     Fit, Observations, Screw,
+    best_branches::with_branch,
     front::bring_to_front,
     init::place_missing_points,
     parallel::side_by_side,
@@ -85,26 +86,6 @@ pub(crate) fn settle_mirrors(
     // What an earlier call found is out of date.
     fit.others = open;
     fit
-}
-
-/// The answer with one branch taken from another answer for the same points.
-fn with_branch(fit: &Fit, other: &Fit, base: usize) -> Fit {
-    let is_near = |joint: usize| fit.structure.chain(joint)[0] == base;
-    let mut mixed = Fit {
-        covariance: None,
-        ..fit.clone()
-    };
-    for joint in (0..fit.screws.len()).filter(|&joint| is_near(joint)) {
-        mixed.screws[joint] = other.screws[joint];
-        mixed.ratios[joint] = other.ratios[joint];
-    }
-    for track in 0..fit.points.len() {
-        if fit.structure.link_of_track[track].is_some_and(is_near) {
-            mixed.points[track] = other.points[track];
-            mixed.structure.link_of_track[track] = other.structure.link_of_track[track];
-        }
-    }
-    mixed
 }
 
 /// The answer with a part swapped, solved again.

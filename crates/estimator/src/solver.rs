@@ -27,7 +27,7 @@ pub(crate) struct Options {
 }
 
 impl Options {
-    fn loss(&self, error: f64) -> f64 {
+    pub(crate) fn loss(&self, error: f64) -> f64 {
         if self.fades {
             self.robust.powi(2) * (error / self.robust).powi(2).ln_1p()
         } else {

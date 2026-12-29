@@ -16,6 +16,16 @@ pub(crate) fn usual_place(points: &[Point3<f64>]) -> Option<Point3<f64>> {
     Some(Point3::new(along(0)?, along(1)?, along(2)?))
 }
 
+/// The size of a machine: about how far its farthest point lies from its middle. One wild point
+/// must not make the machine look large.
+pub(crate) fn usual_size(points: &[Point3<f64>]) -> Option<f64> {
+    /// The farthest point is usually this many times as far away as the usual one.
+    const FARTHEST: f64 = 2.0;
+    let middle = usual_place(points)?;
+    let away = points.iter().map(|point| (point - middle).norm());
+    Some(FARTHEST * usual(away.collect())?)
+}
+
 /// The points that the answer uses.
 pub(crate) fn used_points(fit: &Fit) -> Vec<Point3<f64>> {
     let used = (0..fit.points.len()).filter(|&track| fit.uses(track));
@@ -77,5 +87,17 @@ mod tests {
         let kept = without_wild_points(fit).points;
         assert_eq!(kept.iter().flatten().count(), 4);
         assert!(kept[4].is_none());
+    }
+
+    #[test]
+    fn one_wild_point_does_not_make_a_machine_large() {
+        let mut points: Vec<_> = (0..20)
+            .map(|n| Point3::new(0.1 * f64::from(n), 0.0, 1.0))
+            .collect();
+        let size = usual_size(&points).unwrap();
+        assert!((0.8..1.2).contains(&size), "{size}");
+        points.push(Point3::new(0.0, 0.0, 500.0));
+        assert!(usual_size(&points).unwrap() < 1.3);
+        assert_eq!(usual_size(&[]), None);
     }
 }
