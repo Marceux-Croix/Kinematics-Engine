@@ -4,7 +4,7 @@
 use std::{fs, path::Path};
 
 /// Crates that must work with any arm, any device and any operating system.
-const CORE: [&str; 8] = [
+const CORE: [&str; 10] = [
     "device",
     "mechanism",
     "estimator",
@@ -13,6 +13,8 @@ const CORE: [&str; 8] = [
     "motion",
     "session-log",
     "safety/src/guard.rs",
+    "safety/src/outputs.rs",
+    "safety/src/inputs.rs",
 ];
 
 fn sources(path: &Path) -> Vec<(String, String)> {
@@ -48,6 +50,8 @@ fn the_core_names_no_arm_device_or_system() {
         "cfg(windows)",
         "cfg(unix)",
         "desktop_arm",
+        "count_servo",
+        "countservo",
     ];
     let mut checked = 0;
     for name in CORE {
@@ -88,6 +92,24 @@ fn only_the_safety_process_opens_motors() {
             .replace('\\', "/")
             .ends_with("safety/src/main.rs")
     );
+}
+
+#[test]
+fn only_the_safety_process_starts_a_driver() {
+    let mut starters = vec![];
+    for entry in fs::read_dir(crates()).unwrap() {
+        let folder = entry.unwrap().path();
+        if folder.ends_with("plugins") {
+            continue;
+        }
+        for (file, text) in sources(&folder.join("src")) {
+            if text.contains("DriverBus::load") {
+                starters.push(file.replace('\\', "/"));
+            }
+        }
+    }
+    assert_eq!(starters.len(), 1, "{starters:?}");
+    assert!(starters[0].ends_with("safety/src/main.rs"));
 }
 
 /// P2: everything works without a network. The window and the programs name no other

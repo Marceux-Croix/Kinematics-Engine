@@ -14,18 +14,24 @@ use std::{
     process::{Child, ChildStdin, Command, Stdio},
     sync::mpsc,
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tempfile::NamedTempFile;
 
 pub struct ProcessRunner {
     child: Child,
-    input: ChildStdin,
+    /// `None` once the program was told to end.
+    input: Option<ChildStdin>,
     answers: mpsc::Receiver<String>,
     shared: NamedTempFile,
     memory: MmapMut,
     patience: Duration,
+    /// Whether the program gets time to end by itself.
+    drives: bool,
 }
+
+/// Time that a driver has to put its devices at rest and end.
+const GRACE: Duration = Duration::from_millis(500);
 
 /// Room for the pictures of the largest call.
 const ROOM: u64 = 256 << 20;
@@ -95,7 +101,8 @@ impl ProcessRunner {
         });
         Ok(Self {
             child,
-            input,
+            input: Some(input),
+            drives: false,
             answers,
             shared,
             memory,
@@ -149,19 +156,29 @@ impl ProcessRunner {
 }
 
 impl Runner for ProcessRunner {
+    fn drive(&mut self, patience: Duration) {
+        self.patience = patience;
+        self.drives = true;
+    }
+
     fn call(&mut self, call: &Call) -> Result<Answer, Fault> {
         let mut line = self.message(call)?;
         line.push('\n');
-        let sent = self
-            .input
+        let ended = || Fault::Crash("it ended".into());
+        let input = self.input.as_mut().ok_or_else(ended)?;
+        let sent = input
             .write_all(line.as_bytes())
-            .and_then(|()| self.input.flush());
+            .and_then(|()| input.flush());
         sent.map_err(|_| Fault::Crash("it ended".into()))?;
         let answer = match self.answers.recv_timeout(self.patience) {
             Ok(answer) => answer,
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 // A late answer would be taken for the answer to the next call.
-                let _ = self.child.kill();
+                if self.drives {
+                    self.input = None;
+                } else {
+                    let _ = self.child.kill();
+                }
                 return Err(Fault::Slow);
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => {
@@ -175,6 +192,13 @@ impl Runner for ProcessRunner {
 
 impl Drop for ProcessRunner {
     fn drop(&mut self) {
+        self.input = None;
+        if self.drives {
+            let start = Instant::now();
+            while start.elapsed() < GRACE && matches!(self.child.try_wait(), Ok(None)) {
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
         let _ = self.shared.as_file().set_len(0);

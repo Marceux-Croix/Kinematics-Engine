@@ -1,17 +1,19 @@
 //! The safety process: opens the motors, obeys checked requests from its input
 //! and reports every cycle on its output. It holds the arm when the input ends.
 
-use anyhow::bail;
+use anyhow::{Context, bail};
 use clap::Parser;
-use device::MotorBus;
+use device::{InputBus, MotorBus, OutputBus};
+use plugins::{DriverBus, Shelf};
 use safety::{
     Guard, Limits,
     messages::{Report, Request},
 };
-use sim::{Clock, SimMotorBus, SimWorld, design_by_name};
+use sim::{Clock, SimChannels, SimMotorBus, SimWorld, design_by_name};
 use std::{
     io::{self, BufRead, Write},
     net::SocketAddr,
+    path::PathBuf,
     sync::mpsc::{self, TryRecvError},
     thread,
     time::{Duration, Instant},
@@ -19,21 +21,34 @@ use std::{
 
 const CYCLE: Duration = Duration::from_millis(20);
 
-/// Owns the motors. The main program starts it; do not start it by hand.
+/// Owns the motors and outputs. The main program starts it; do not start it by hand.
 #[derive(Parser)]
 struct Options {
-    /// Where the motors are, for example "sim:desktop".
+    /// Where the motors are, for example "sim:desktop" or "plugin:<name>".
     #[arg(long)]
     motors: String,
 
     /// Where simulated cameras listen for the true pose of a simulated arm.
     #[arg(long)]
     sim_view: Option<SocketAddr>,
+
+    /// Folder with the plugins, for a driver plugin.
+    #[arg(long, default_value = "plugins")]
+    plugins: PathBuf,
+
+    /// A driver plugin that the user approved. Repeat for more.
+    #[arg(long)]
+    allow_program: Vec<String>,
 }
+
+type Devices = (Box<dyn MotorBus>, Box<dyn OutputBus>, Box<dyn InputBus>);
 
 fn main() -> anyhow::Result<()> {
     let options = Options::parse();
-    match open_motors(&options).and_then(|bus| Ok(Guard::new(bus, Limits::default())?)) {
+    let guard = open_devices(&options).and_then(|(motors, outputs, inputs)| {
+        Ok(Guard::new(motors, Limits::default())?.with_channels(outputs, inputs)?)
+    });
+    match guard {
         Ok(guard) => run(guard),
         Err(error) => tell(&Report::Failed {
             reason: error.to_string(),
@@ -41,8 +56,8 @@ fn main() -> anyhow::Result<()> {
     }
 }
 
-/// The only place in the whole program that opens a motor backend.
-fn open_motors(options: &Options) -> anyhow::Result<Box<dyn MotorBus>> {
+/// The only place in the whole program that opens a motor or output backend.
+fn open_devices(options: &Options) -> anyhow::Result<Devices> {
     let name = &options.motors;
     let (backend, detail) = name.split_once(':').unwrap_or((name, ""));
     match backend {
@@ -51,9 +66,30 @@ fn open_motors(options: &Options) -> anyhow::Result<Box<dyn MotorBus>> {
             if let Some(viewer) = options.sim_view {
                 world.show_to(viewer)?;
             }
-            Ok(Box::new(SimMotorBus::new(world)))
+            let channels = SimChannels::new(world.clock().clone());
+            Ok((
+                Box::new(SimMotorBus::new(world)),
+                Box::new(channels.clone()),
+                Box::new(channels),
+            ))
         }
-        other => bail!("there is no motor backend named {other:?}; try \"sim:desktop\""),
+        "plugin" => {
+            let shelf = Shelf::new(&options.plugins);
+            let (folder, manifest) = shelf
+                .find(detail)
+                .with_context(|| format!("there is no plugin named {detail:?}"))?;
+            let allowed = options.allow_program.contains(&manifest.name);
+            let driver = DriverBus::load(&folder, allowed)
+                .with_context(|| format!("the driver {detail:?} cannot be used"))?;
+            Ok((
+                Box::new(driver.clone()),
+                Box::new(driver.clone()),
+                Box::new(driver),
+            ))
+        }
+        other => bail!(
+            "there is no motor backend named {other:?}; try \"sim:desktop\" or \"plugin:<name>\""
+        ),
     }
 }
 
@@ -70,6 +106,10 @@ fn run(mut guard: Guard) -> anyhow::Result<()> {
             }
         }
     });
+    tell(&Report::Channels {
+        outputs: guard.outputs(),
+        inputs: guard.inputs(),
+    })?;
     tell(&Report::Motors {
         motors: guard.motors(),
     })?;
@@ -91,6 +131,8 @@ fn run(mut guard: Guard) -> anyhow::Result<()> {
             mode: guard.mode(),
             reason: guard.reason().map(String::from),
             states: guard.states(),
+            outputs: guard.output_values(),
+            readings: guard.readings(),
         };
         if tell(&report).is_err() {
             guard.stop("The main program ended.");

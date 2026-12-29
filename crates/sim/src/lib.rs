@@ -1,10 +1,11 @@
-//! A simulated arm on a table, seen by simulated webcams. The motors and the
-//! cameras are backends of the `device` interfaces.
+//! A simulated arm on a table, seen by simulated webcams. The motors, the cameras, a
+//! heater and a thermometer are backends of the `device` interfaces.
 
 mod arm;
 mod bus;
 mod by_name;
 mod camera;
+mod channels;
 mod clock;
 mod clutter;
 mod cr10;
@@ -26,6 +27,7 @@ pub use arm::{ArmDesign, Surface, arm_with_gripper, desktop_arm};
 pub use bus::SimMotorBus;
 pub use by_name::{UnknownArm, design_by_name};
 pub use camera::{Bump, SimCamera, webcam, webcam_around};
+pub use channels::{HEATER, SimChannels, THERMOMETER};
 pub use clock::Clock;
 pub use clutter::{Bar, desk_clutter};
 pub use cr10::cr10;
@@ -38,3 +40,7 @@ pub use so101::so101;
 pub use stickers::Sticker;
 pub use tracks::{SurfacePoint, see_points, surface_points};
 pub use world::{SimWorld, Truth};
+
+/// Names the environment variable with the address where simulated cameras listen for
+/// the pose of an arm that another process simulates.
+pub const VIEW_VARIABLE: &str = "KINEMATICS_SIM_VIEW";

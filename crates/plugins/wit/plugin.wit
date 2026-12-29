@@ -61,6 +61,88 @@ interface tracker {
     restart: func();
 }
 
+/// Talks to a family of devices: motors, other outputs and other inputs. It says
+/// what each one can do, and nothing about the machine that they are part of. The
+/// safety process is its only caller, with values that are already limited.
+interface driver {
+    record motor {
+        id: string,
+        model: string,
+        /// Radians at the motor output.
+        low: f64,
+        high: f64,
+        /// Radians per second.
+        max-speed: f64,
+        reports-position: bool,
+        reports-load: bool,
+    }
+
+    /// An actuator or emitter besides a motor: a pump, a valve, a heater, a lamp.
+    record output {
+        id: string,
+        /// What it acts on, for example "heat".
+        quantity: string,
+        unit: string,
+        /// The values that are safe to set.
+        low: f64,
+        high: f64,
+        /// The value at rest.
+        safe: f64,
+        /// Most settings for each second.
+        rate: f64,
+        /// Seconds until the device acts.
+        delay: f64,
+    }
+
+    /// A sensor that the machine has: pressure, temperature, a switch, force.
+    record input {
+        id: string,
+        quantity: string,
+        unit: string,
+        /// A reading outside these stops the machine.
+        low: f64,
+        high: f64,
+        /// Most new readings for each second.
+        rate: f64,
+        /// Seconds until a reading shows a change.
+        delay: f64,
+    }
+
+    record inventory {
+        motors: list<motor>,
+        outputs: list<output>,
+        inputs: list<input>,
+    }
+
+    record motor-state {
+        /// Seconds since the driver started.
+        time: f64,
+        position: option<f64>,
+        velocity: option<f64>,
+        /// Fraction of rated torque, signed.
+        load: option<f64>,
+        temperature-celsius: option<f64>,
+    }
+
+    record input-state {
+        time: f64,
+        value: option<f64>,
+    }
+
+    scan: func() -> inventory;
+    read-motor: func(motor: string) -> result<motor-state, string>;
+    set-goal: func(motor: string, position: f64) -> result<_, string>;
+    /// Speed in radians per second and torque as a fraction of rated torque.
+    set-caps: func(motor: string, speed: f64, torque: f64) -> result<_, string>;
+    set-torque: func(motor: string, on: bool) -> result<_, string>;
+    set-output: func(output: string, value: f64) -> result<_, string>;
+    read-input: func(input: string) -> result<input-state, string>;
+}
+
+world driver-plugin {
+    export driver;
+}
+
 world exporter-plugin {
     export exporter;
 }

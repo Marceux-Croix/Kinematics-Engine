@@ -64,9 +64,10 @@ impl PluginDesk {
         let in_use = self.lock();
         let shelf = self.shelf.list().into_iter();
         shelf
-            .map(|listed| match listed.manifest {
-                Ok(manifest) => describe(&manifest, &in_use),
-                Err(error) => PluginInfo {
+            .filter_map(|listed| match listed.manifest {
+                // A driver is chosen at the start, with the motors.
+                Ok(manifest) => shown(manifest.kind).map(|kind| describe(&manifest, kind, &in_use)),
+                Err(error) => Some(PluginInfo {
                     name: listed
                         .folder
                         .file_name()
@@ -76,7 +77,7 @@ impl PluginDesk {
                     active: false,
                     controls: vec![],
                     problem: Some(error.to_string()),
-                },
+                }),
             })
             .collect()
     }
@@ -89,7 +90,7 @@ impl PluginDesk {
     /// Loads a plugin beside the control loop. The result shows in `list`.
     pub fn take(&self, kind: PluginKind, name: &str) -> Result<(), String> {
         let (folder, manifest) = self.shelf.find(name).ok_or("There is no such plugin.")?;
-        if shown(manifest.kind) != kind {
+        if shown(manifest.kind) != Some(kind) {
             return Err("This plugin does something else.".into());
         }
         self.work(manifest.name.clone(), move |desk| {
@@ -175,16 +176,17 @@ impl PluginDesk {
     }
 }
 
-fn shown(kind: Kind) -> PluginKind {
+/// `None` for a type that the window does not choose.
+fn shown(kind: Kind) -> Option<PluginKind> {
     match kind {
-        Kind::Exporter => PluginKind::Exporter,
-        Kind::Explorer => PluginKind::Explorer,
-        Kind::Tracker => PluginKind::Tracker,
+        Kind::Exporter => Some(PluginKind::Exporter),
+        Kind::Explorer => Some(PluginKind::Explorer),
+        Kind::Tracker => Some(PluginKind::Tracker),
+        Kind::Driver => None,
     }
 }
 
-fn describe(manifest: &Manifest, in_use: &InUse) -> PluginInfo {
-    let kind = shown(manifest.kind);
+fn describe(manifest: &Manifest, kind: PluginKind, in_use: &InUse) -> PluginInfo {
     let slot = in_use
         .slots
         .get(&kind)

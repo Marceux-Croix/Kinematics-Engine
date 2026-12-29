@@ -18,6 +18,8 @@ pub enum Fault {
     Load(String),
     #[error("it is a program with all your rights, and nobody allowed it")]
     NotAllowed,
+    #[error("it is a driver, which can move the machine, and nobody allowed it")]
+    Unapproved,
     #[error("it crashed: {0}")]
     Crash(String),
     #[error("it took too long")]
@@ -31,6 +33,10 @@ pub const PATIENCE: Duration = Duration::from_millis(1500);
 
 pub trait Runner: Send {
     fn call(&mut self, call: &Call) -> Result<Answer, Fault>;
+
+    /// Changes the longest time for one answer. From now on a slow plugin is told to
+    /// end before it is made to, so that a driver can put its devices at rest.
+    fn drive(&mut self, patience: Duration);
 }
 
 /// `allow_process` tells whether the user allowed this plugin to run as a program.

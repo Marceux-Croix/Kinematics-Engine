@@ -2,6 +2,10 @@
 //! first broken promise. `wait` lets a simulated backend advance its own clock;
 //! a real backend sleeps.
 
+mod io;
+
+pub use io::{check_input_bus, check_output_bus};
+
 use crate::{Camera, DeviceError, MotorBus, MotorId};
 use std::time::Duration;
 
