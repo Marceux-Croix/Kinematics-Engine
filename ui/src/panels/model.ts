@@ -4,6 +4,7 @@
 import { BoxForm } from "../boxForm";
 import { button, drawer, make } from "../elements";
 import { FactList } from "../factList";
+import { idleMotors } from "../idleMotors";
 import { GripForm } from "../gripForm";
 import { summary } from "../jointFacts";
 import { PluginList } from "../pluginList";
@@ -20,6 +21,7 @@ export class ModelPanel implements Panel {
   readonly element = make("div");
   private readonly size: SizeForm;
   private readonly facts = new FactList();
+  private readonly idle = make("p", { className: "reason" });
   private readonly grip: GripForm;
   private readonly boxes: BoxForm;
   private readonly exporters: PluginList;
@@ -35,7 +37,7 @@ export class ModelPanel implements Panel {
     this.exporters = new PluginList("exporter", "Writes the model to a file", send);
     this.element.append(
       this.size.element,
-      make("div", { className: "block" }, this.facts.element),
+      make("div", { className: "block" }, this.facts.element, this.idle),
       drawer("Grip", this.grip.element),
       drawer("Boxes to stay away from", this.boxes.element),
       drawer(
@@ -63,6 +65,7 @@ export class ModelPanel implements Panel {
     this.mujoco.disabled = !model;
     this.size.hello(message);
     this.facts.setModel(model);
+    this.idle.textContent = idleMotors(model);
     this.grip.hello(message);
     this.boxes.hello(message);
   }

@@ -104,7 +104,9 @@ async fn talk(socket: WebSocket, shared: Shared) {
                     return;
                 }
             }
-            let message = text(&ToWindow::State(state.borrow_and_update().clone()));
+            let message = text(&ToWindow::State(Box::new(
+                state.borrow_and_update().clone(),
+            )));
             if states.send(message).await.is_err() {
                 return;
             }

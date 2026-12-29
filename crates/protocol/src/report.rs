@@ -1,7 +1,7 @@
 //! What the workbench tells the window and other programs.
 
 use crate::PluginInfo;
-use device::{CameraInfo, MotorState};
+use device::{CameraInfo, InputInfo, MotorState, OutputInfo, Reading};
 use mechanism::Mechanism;
 use safety::messages::Mode;
 use sequence::Sequence;
@@ -25,6 +25,9 @@ pub struct Hello {
     /// Names of the saved sequences.
     pub saved: Vec<String>,
     pub plugins: Vec<PluginInfo>,
+    /// The outputs and inputs of the machine besides motors and cameras.
+    pub outputs: Vec<OutputInfo>,
+    pub inputs: Vec<InputInfo>,
     /// The step that the last check found not possible, with the reason.
     pub problem: Option<(usize, String)>,
 }
@@ -49,7 +52,7 @@ pub struct Preview {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ToWindow {
     Hello(Box<Hello>),
-    State(ArmState),
+    State(Box<ArmState>),
     Preview(Preview),
     /// The last command was not accepted.
     Refused {
@@ -86,4 +89,13 @@ pub struct ArmState {
     pub notice: Option<String>,
     /// For each camera, the learned links as lines, in fractions of the picture.
     pub skeletons: Vec<Vec<[[f64; 2]; 2]>>,
+    /// What each output is set to.
+    pub outputs: Vec<OutputValue>,
+    pub readings: Vec<Reading>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OutputValue {
+    pub id: String,
+    pub value: f64,
 }

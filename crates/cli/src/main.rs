@@ -2,6 +2,7 @@
 //! window.
 
 mod connection;
+mod devices;
 mod template;
 mod words;
 
@@ -29,8 +30,17 @@ enum Task {
     Status,
     /// Confirms that nobody is near the arm. Only a person may say this.
     AreaIsClear,
-    /// Stops the arm at once.
+    /// Stops the arm at once, and puts every output at rest.
     Stop,
+    /// Lists the outputs and inputs of the machine, and the motors that move
+    /// nothing that the cameras can see.
+    Devices,
+    /// Sets an output, for example a pump or a heater.
+    Output {
+        id: String,
+        #[arg(allow_negative_numbers = true)]
+        value: f64,
+    },
     /// Learns the arm and its limits.
     Learn,
     /// Finds a camera again that was moved.
@@ -112,6 +122,12 @@ fn main() -> anyhow::Result<()> {
             print!("{}", words::describe(&workbench.state()?));
             return Ok(());
         }
+        Task::Devices => {
+            let (hello, state) = (workbench.hello()?, workbench.state()?);
+            print!("{}", devices::describe(&hello, &state));
+            return Ok(());
+        }
+        Task::Output { id, value } => Command::SetOutput { output: id, value },
         Task::Export { file, format } => {
             let format = format.unwrap_or_else(|| format_of(&file).into());
             std::fs::write(&file, workbench.model(&format)?)?;
@@ -148,7 +164,10 @@ fn main() -> anyhow::Result<()> {
         Task::Sequence(task) => sequence_command(task),
         Task::Send { json } => serde_json::from_str(&json)?,
     };
-    let waits = !matches!(command, Command::Stop | Command::Pause { .. });
+    let waits = !matches!(
+        command,
+        Command::Stop | Command::Pause { .. } | Command::SetOutput { .. }
+    );
     let answer = workbench.ask(&command)?;
     if !answer.ok {
         bail!("{}", answer.reason.unwrap_or_default());
