@@ -8,6 +8,7 @@ use crate::{
     exam_scenes::{brick_wall, checked_cloth, screens, tiles},
     film::film,
     render::hit_capsule,
+    second_exam_scenes::{carpet, curtain, posters},
 };
 use nalgebra::{Point3, Vector3};
 
@@ -34,6 +35,12 @@ pub enum Scene {
     Tiles,
     /// A checked cloth on the table and screens on the wall that change their pictures.
     Screens,
+    /// A curtain that sways in the draft. Kept for the second exam, as the next two.
+    Curtain,
+    /// A speckled carpet under the machine.
+    Carpet,
+    /// Posters with print on the wall, and a table with wood grain.
+    Posters,
 }
 
 impl Scene {
@@ -49,6 +56,9 @@ impl Scene {
             "brick" => Self::Brick,
             "tiles" => Self::Tiles,
             "screens" => Self::Screens,
+            "curtain" => Self::Curtain,
+            "carpet" => Self::Carpet,
+            "posters" => Self::Posters,
             _ => return None,
         })
     }
@@ -101,7 +111,10 @@ impl Surroundings {
 
     /// Whether the picture without the arm changes with time.
     pub fn moves(&self) -> bool {
-        matches!(self.scene, Scene::Walker | Scene::Film | Scene::Screens)
+        matches!(
+            self.scene,
+            Scene::Walker | Scene::Film | Scene::Screens | Scene::Curtain
+        )
     }
 
     /// What a ray from the eye meets, without the arm. `time` is in seconds.
@@ -141,7 +154,8 @@ impl Surroundings {
     fn table(&self, place: &Point3<f64>) -> [f32; 3] {
         let (x, y) = (place.x / self.reach, place.y / self.reach);
         match self.scene {
-            Scene::Wood => {
+            Scene::Carpet => carpet([x, y]),
+            Scene::Wood | Scene::Posters => {
                 let bend = 0.5 * (1.3 * x + 0.8 * y).sin() + 0.06 * (9.0 * x + 2.0).sin();
                 let grain =
                     (90.0 * y + 3.0 * bend).sin() * 0.45 + (263.0 * y + 7.0 * bend).sin() * 0.35;
@@ -177,6 +191,8 @@ impl Surroundings {
             Scene::Film => film([angle, height], time),
             Scene::Brick => brick_wall([angle, height]),
             Scene::Screens => screens([angle, height], WALL, time),
+            Scene::Curtain => curtain([angle, height], time),
+            Scene::Posters => posters([angle, height], WALL),
             Scene::Walker => {
                 // One walk around takes 40 seconds.
                 let person = std::f64::consts::TAU * time / 40.0;
@@ -231,7 +247,7 @@ mod tests {
     }
 
     #[test]
-    fn only_walker_film_and_screens_change_with_time() {
+    fn only_scenes_with_movement_change_with_time() {
         let eye = Point3::new(0.5, 0.0, 0.4);
         for scene in [
             Scene::Brick,
@@ -239,6 +255,7 @@ mod tests {
             Scene::Walker,
             Scene::Film,
             Scene::Screens,
+            Scene::Curtain,
         ] {
             let around = Surroundings::new(scene, 0.4, [0.1; 3]);
             let changed = (0..60).any(|step| {

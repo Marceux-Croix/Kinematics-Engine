@@ -26,6 +26,7 @@ mod raster;
 mod real_arm;
 mod render;
 mod scene;
+mod second_exam_scenes;
 mod so101;
 mod solids;
 mod stickers;
