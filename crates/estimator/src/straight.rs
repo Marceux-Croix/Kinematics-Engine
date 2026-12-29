@@ -6,7 +6,7 @@
 //! points, and only `k` differs, by the distance from the camera. This needs no lens.
 
 use crate::{Observations, Structure, structure::responses_to};
-use nalgebra::{Matrix3, SymmetricEigen, Vector2, Vector3};
+use nalgebra::{Matrix2x3, Matrix3, SymmetricEigen, Vector2, Vector3};
 
 const FEWEST_POINTS: usize = 4;
 /// The usual miss of a straight path, in times the noise or as a share of its length. A
@@ -90,27 +90,43 @@ fn seen_at(path: &Path, toward: &Vector3<f64>, step: f64) -> Vector2<f64> {
 /// The common direction in the picture. Every start, every later place and this direction
 /// lie on one line, so it is the direction most square to all these lines. Points far off
 /// lose their pull.
+///
+/// An error of a place moves its line by more the farther the direction is from the point.
+/// Without a correction for that, short paths with some noise all seem to meet in the middle
+/// of the part.
 fn common_direction(paths: &[Path]) -> Vector3<f64> {
-    let lines: Vec<Vector3<f64>> = paths
+    let lines: Vec<(Vector3<f64>, Vector2<f64>)> = paths
         .iter()
         .flat_map(|path| {
             let start = path.start.push(1.0);
-            path.places
-                .iter()
-                .map(move |(_, p)| start.cross(&p.push(1.0)))
+            let places = path.places.iter();
+            places.map(move |(_, p)| (start.cross(&p.push(1.0)), path.start))
         })
         .collect();
     let mut weights = vec![1.0; lines.len()];
     let mut toward = Vector3::x();
     for _ in 0..ROUNDS {
-        let square: Matrix3<f64> = lines
+        let (mut square, mut lever) = (Matrix3::zeros(), Matrix3::zeros());
+        for ((line, start), weight) in lines.iter().zip(&weights) {
+            square += line * line.transpose() * *weight;
+            let effect = Matrix2x3::new(1.0, 0.0, -start.x, 0.0, 1.0, -start.y);
+            lever += effect.transpose() * effect * *weight;
+        }
+        // Points in one place cannot tell the lever apart in all directions.
+        lever += Matrix3::identity() * (1e-9 * lever.trace());
+        let Some(unscale) = lever.cholesky().and_then(|half| half.l().try_inverse()) else {
+            return toward;
+        };
+        let eigen = SymmetricEigen::new(unscale * square * unscale.transpose());
+        let lowest = eigen.eigenvectors.column(eigen.eigenvalues.imin());
+        toward = (unscale.transpose() * lowest).normalize();
+        let off: Vec<f64> = lines
             .iter()
-            .zip(&weights)
-            .map(|(line, weight)| line * line.transpose() * *weight)
-            .sum();
-        let eigen = SymmetricEigen::new(square);
-        toward = eigen.eigenvectors.column(eigen.eigenvalues.imin()).into();
-        let off: Vec<f64> = lines.iter().map(|line| line.dot(&toward).abs()).collect();
+            .map(|(line, start)| {
+                let lever = toward.xy() - start * toward.z;
+                line.dot(&toward).abs() / lever.norm().max(1e-9)
+            })
+            .collect();
         let usual = middle(off.clone()).unwrap_or(0.0).max(1e-9);
         for (weight, off) in weights.iter_mut().zip(off) {
             *weight = (2.0 * usual / off).min(1.0);
@@ -166,6 +182,29 @@ mod tests {
             let paths = seen(|q, point| point + Vector3::from(way) * q);
             assert!(are_straight(&paths, NOISE), "{way:?}");
         }
+    }
+
+    #[test]
+    fn a_small_part_that_slides_a_few_pixels_is_straight() {
+        let look = |p: Point3<f64>| Vector2::new(p.x, p.y) * (0.9 / p.z);
+        let path = |index: usize| {
+            let (a, b) = ((index % 4) as f64, (index / 4) as f64);
+            let point = Point3::new(0.01 * a, 0.012 * b, 1.0 + 0.003 * a * b);
+            let error = |n: f64| Vector2::new((7.0 * n).sin(), (9.0 * n).cos()) * 3e-4;
+            let amounts = [-0.45, -0.3, -0.15, 0.15, 0.3, 0.45];
+            let slid = |q: f64| look(point + Vector3::new(0.01 * q, 0.001 * q, 0.002 * q));
+            Path {
+                start: look(point),
+                places: amounts
+                    .map(|q| (q, slid(q) + error(5.0 * q + a + b)))
+                    .to_vec(),
+            }
+        };
+        let paths: Vec<Path> = (0..12).map(path).collect();
+        let toward = common_direction(&paths);
+        let way = toward.xy() - paths[5].start * toward.z;
+        assert!(way.x.abs() > 5.0 * way.y.abs(), "{toward:?}");
+        assert!(are_straight(&paths, 2.0 * NOISE));
     }
 
     #[test]

@@ -74,7 +74,8 @@ pub(crate) fn join(mut first: Fit, mut other: Fit, seen: &Observations, camera: 
     let (scale, place) = same_frame(&shared(&other), &shared(&first));
     other.rescale(scale);
     first.lenses[camera] = other.lenses[camera];
-    first.to_camera[camera] = place.inverse();
+    // The solution for the other camera alone may have moved that camera with the machine.
+    first.to_camera[camera] = other.to_camera[camera] * place.inverse();
     for motor in 0..first.solved.len() {
         if other.solved[motor] && !first.solved[motor] {
             first.solved[motor] = true;

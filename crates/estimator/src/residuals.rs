@@ -10,7 +10,6 @@ use nalgebra::{Isometry3, Matrix2x3, Point2, Point3, Vector2, Vector3};
 
 /// One seen pixel, linearized about the present fit.
 pub(crate) struct Row {
-    pub track: usize,
     pub error: Vector2<f64>,
     /// Column of the shared unknowns, with its effect on the pixel.
     pub shared: Vec<(usize, Vector2<f64>)>,
@@ -108,9 +107,22 @@ pub(crate) fn predicted(
     track: usize,
     pose: usize,
 ) -> Option<Point2<f64>> {
-    let (motor, point) = (fit.structure.link_of_track[track]?, fit.points[track]?);
+    let link = fit.structure.link_of_track[track]?;
+    predicted_on(fit, seen, motions, track, pose, link)
+}
+
+/// The same for a point that is taken to be on `link`.
+pub(crate) fn predicted_on(
+    fit: &Fit,
+    seen: &Observations,
+    motions: &Motions,
+    track: usize,
+    pose: usize,
+    link: usize,
+) -> Option<Point2<f64>> {
+    let point = fit.points[track]?;
     let camera = seen.tracks[track].camera;
-    let in_camera = fit.to_camera[camera] * (motions.link(pose, motor) * point);
+    let in_camera = fit.to_camera[camera] * (motions.link(pose, link) * point);
     fit.lenses[camera].project(&in_camera)
 }
 
@@ -185,7 +197,6 @@ pub(crate) fn row(
         *effect *= sharp;
     }
     Some(Row {
-        track,
         error,
         shared,
         point: to_pixel * link.rotation.to_rotation_matrix().matrix() * sharp,

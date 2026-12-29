@@ -9,6 +9,7 @@ use crate::{
     parallel::side_by_side,
     residuals::Motions,
     solver::{Options, solve},
+    split_view::cameras_disagree,
 };
 use nalgebra::Vector3;
 
@@ -32,6 +33,16 @@ pub(crate) fn disagreement(fit: &Fit, seen: &Observations, options: &Options) ->
         }
         for (joint, apart) in passive_apart(fit, &alone, seen) {
             largest[joint] = largest[joint].max(apart);
+        }
+    }
+    // Two cameras that contradict each other on a branch leave its axes open.
+    for base in (0..fit.screws.len()).filter(|&joint| fit.structure.parent[joint].is_none()) {
+        if cameras_disagree(fit, seen, base) {
+            for (joint, largest) in largest.iter_mut().enumerate() {
+                if fit.structure.chain(joint)[0] == base {
+                    *largest = f64::INFINITY;
+                }
+            }
         }
     }
     largest

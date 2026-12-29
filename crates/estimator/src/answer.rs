@@ -4,13 +4,17 @@ use crate::{
     Fit, Observations, Structure,
     agreement::disagreement,
     cameras::{fullest, put_back, with_first},
-    coupled::{FEWEST, is_sure, own_points, poor_joints, split, strained_joints},
+    coupled::{
+        FEWEST, goes_two_ways, have_points, is_sure, own_points, poor_joints, slow_joints, split,
+        strained_joints,
+    },
     far_view::try_usual_lens,
     gears::{cost_with_gears, with_gears, without_gears},
     init::{FEWEST_POINTS, blank_fit, fine_options, mean_depth, rough_options, solve_all},
     kinds::settle_kinds,
     merge::{join_structure, joined, merge_one, move_alike},
     mirror::settle_mirrors,
+    parallel::side_by_side,
     second_part::may_have_second_part,
     separate::with_single_moves,
     settle_linkage::{settle_linkage, with_columns},
@@ -175,7 +179,9 @@ impl State {
             may_have_second_part(fit, seen, single, joint, &lost, noise).then_some(joint)
         };
         let mut suspects: Vec<usize> = poor.into_iter().filter_map(has_more).collect();
-        suspects.extend(strained_joints(fit, seen, noise));
+        // Two parts that slide apart on one motor look like one slow turn. Its error can be
+        // small, so the split has to show whether there are two.
+        suspects.extend(slow_joints(fit, seen));
         suspects
     }
 
@@ -189,13 +195,26 @@ impl State {
         let limit = self.best.as_ref().map_or(f64::INFINITY, |fit| {
             cost(fit, &self.seen) * (1.0 - CLEAR_SHARE)
         });
-        let better = split(&self.structure, &self.single, joint, noise)
+        // Two parts that slide apart look like one slow turn. Where nothing is known yet, two
+        // parts that are not certain are then no loss.
+        let may_be_unsure = self.best.as_ref().is_ok_and(|fit| {
+            let mut all = 0..fit.solved.len();
+            slow_joints(fit, &self.seen).contains(&joint)
+                && all.all(|joint| fit.doubt(joint).is_some())
+        });
+        let solved = |trial: &Structure| {
+            let fit = solve_structure(&seen, &single, trial, noise).ok()?;
+            let both = [joint, added];
+            let are_parts = match may_be_unsure {
+                true => have_points(&fit, both),
+                false => is_sure(&fit, both),
+            };
+            let are_two = are_parts && !move_alike(&fit, both);
+            are_two.then(|| (cost(&fit, &seen), fit, trial.clone()))
+        };
+        let better = side_by_side(&split(&self.structure, &self.single, joint, noise), solved)
             .into_iter()
-            .filter_map(|trial| {
-                let fit = solve_structure(&seen, &single, &trial, noise).ok()?;
-                let are_two = is_sure(&fit, [joint, added]) && !move_alike(&fit, [joint, added]);
-                are_two.then(|| (cost(&fit, &seen), fit, trial))
-            })
+            .flatten()
             .filter(|(cost, ..)| *cost < limit)
             // Parts side by side come first. Another order must be clearly better.
             .reduce(|first, other| {
@@ -216,7 +235,9 @@ impl State {
     /// The answer, with what is still not explained.
     fn with_notes(self) -> Result<Fit, FitError> {
         let mut best = self.best?;
-        best.is_strained = !strained_joints(&best, &self.seen, self.noise).is_empty();
+        let mut slow = slow_joints(&best, &self.seen).into_iter();
+        best.is_strained = !strained_joints(&best, &self.seen, self.noise).is_empty()
+            || slow.any(|j| goes_two_ways(&self.structure, &self.single, j, self.noise));
         // Fewer points are too few for a part, but they show that something is missing.
         let poor = poor_joints(
             &best,

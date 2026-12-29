@@ -24,6 +24,8 @@ const STRAINED: f64 = 1.4;
 /// tracks also miss by more than the noise, so faster joints are not judged this way.
 const SMALL_TURN: f64 = 0.12;
 const ROUNDS: usize = 10;
+/// Cameras after the first whose groups are matched in both ways. Each one doubles the work.
+const MOST_MATCHED: usize = 2;
 
 /// Joints that leave `fewest` or more of their points unexplained, and a good part of
 /// them, with these points. `structure` holds what the points showed before the machine was
@@ -61,9 +63,17 @@ pub(crate) fn strained_joints(fit: &Fit, seen: &Observations, noise: f64) -> Vec
         errors.sort_by(f64::total_cmp);
         errors.get(errors.len() / 2).copied().unwrap_or(0.0)
     };
-    (0..fit.solved.len())
-        .filter(|&joint| fit.has_gear(joint))
+    slow_joints(fit, seen)
+        .into_iter()
         .filter(|&joint| is_strained(fit.ratios[joint] * reach[joint], usual_miss(joint) / noise))
+        .collect()
+}
+
+/// Joints with a gear that turn so little that their points could also slide.
+pub(crate) fn slow_joints(fit: &Fit, seen: &Observations) -> Vec<usize> {
+    let reach = largest_moves(seen);
+    (0..fit.solved.len())
+        .filter(|&joint| fit.has_gear(joint) && fit.ratios[joint] * reach[joint] < SMALL_TURN)
         .collect()
 }
 
@@ -93,28 +103,90 @@ pub(crate) fn split(
     joint: usize,
     noise: f64,
 ) -> Vec<Structure> {
+    let added = structure.parent.len();
+    let carrier = structure.parent[joint];
+    let mut ways = vec![];
+    for on_second in groupings(structure, single, joint, noise) {
+        for parent in [carrier, Some(joint)] {
+            let mut next = structure.clone();
+            next.parent.push(parent);
+            next.kinds.push(structure.kinds[joint]);
+            next.drives.push(structure.drives[joint].clone());
+            for &track in &on_second {
+                next.link_of_track[track] = Some(added);
+            }
+            ways.push(next);
+        }
+    }
+    ways
+}
+
+/// The points that may be on a second part, once for each way to match the groups that the
+/// cameras see. The same part can move fast in one picture and slowly in another.
+fn groupings(
+    structure: &Structure,
+    single: &Observations,
+    joint: usize,
+    noise: f64,
+) -> Vec<Vec<usize>> {
     let own = own_points(structure, single, joint, noise);
-    let rates: Vec<Vector2<f64>> = own.iter().map(|&t| rate(single, joint, t)).collect();
-    let Some(is_faster) = two_groups(&rates) else {
+    let split_of = |camera: usize| -> Option<[Vec<usize>; 2]> {
+        let own: Vec<usize> = own
+            .iter()
+            .copied()
+            .filter(|&t| single.tracks[t].camera == camera)
+            .collect();
+        let rates: Vec<Vector2<f64>> = own.iter().map(|&t| rate(single, joint, t)).collect();
+        let is_faster = two_groups(&rates)?;
+        let group = |wanted: bool| {
+            let both = own.iter().zip(&is_faster);
+            both.filter(|(_, faster)| **faster == wanted)
+                .map(|(track, _)| *track)
+                .collect()
+        };
+        Some([group(true), group(false)])
+    };
+    // The points of a camera that sees no two groups stay where they are.
+    let mut splits = (0..single.picture_sizes.len()).filter_map(split_of);
+    let Some([first, _]) = splits.next() else {
         return vec![];
     };
-    let added = structure.parent.len();
-    let with = |faster: usize, slower: usize, parents: [Option<usize>; 2]| {
-        let mut next = structure.clone();
-        next.parent.push(parents[1]);
-        next.parent[joint] = parents[0];
-        next.kinds.push(structure.kinds[joint]);
-        next.drives.push(structure.drives[joint].clone());
-        for (&track, is_faster) in own.iter().zip(&is_faster) {
-            next.link_of_track[track] = Some(if *is_faster { faster } else { slower });
-        }
-        next
+    let mut ways = vec![first];
+    for [faster, slower] in splits.take(MOST_MATCHED) {
+        let with = |way: &Vec<usize>, more: &Vec<usize>| [way.clone(), more.clone()].concat();
+        ways = ways
+            .iter()
+            .flat_map(|way| [with(way, &faster), with(way, &slower)])
+            .collect();
+    }
+    ways
+}
+
+/// Whether a camera sees two groups of points of the joint go in opposite directions. When
+/// the joint also turns very slowly, it can stand for two parts that slide apart.
+pub(crate) fn goes_two_ways(
+    structure: &Structure,
+    single: &Observations,
+    joint: usize,
+    noise: f64,
+) -> bool {
+    let own = own_points(structure, single, joint, noise);
+    let is_opposite = |camera: usize| {
+        let own = own.iter().filter(|&&t| single.tracks[t].camera == camera);
+        let rates: Vec<Vector2<f64>> = own.map(|&t| rate(single, joint, t)).collect();
+        two_groups(&rates).is_some_and(|is_faster| are_opposite(&rates, &is_faster))
     };
-    let carrier = structure.parent[joint];
-    vec![
-        with(added, joint, [carrier, carrier]),
-        with(added, joint, [carrier, Some(joint)]),
-    ]
+    (0..single.picture_sizes.len()).any(is_opposite)
+}
+
+fn are_opposite(rates: &[Vector2<f64>], is_faster: &[bool]) -> bool {
+    let sum = |wanted: bool| -> Vector2<f64> {
+        let both = rates.iter().zip(is_faster);
+        both.filter(|(_, faster)| **faster == wanted)
+            .map(|(rate, _)| rate)
+            .sum()
+    };
+    sum(true).dot(&sum(false)) < 0.0
 }
 
 /// The usual shift of a point for each unit of movement.
@@ -174,10 +246,15 @@ fn two_groups(rates: &[Vector2<f64>]) -> Option<Vec<bool>> {
 
 /// Whether both joints of a motor carry a part that is known: enough points, and no doubt.
 pub(crate) fn is_sure(fit: &Fit, joints: [usize; 2]) -> bool {
+    have_points(fit, joints) && joints.into_iter().all(|joint| fit.doubt(joint).is_none())
+}
+
+/// Whether both joints carry enough points to be parts.
+pub(crate) fn have_points(fit: &Fit, joints: [usize; 2]) -> bool {
     joints.into_iter().all(|joint| {
         let own = (0..fit.points.len())
             .filter(|&t| fit.uses(t) && fit.structure.link_of_track[t] == Some(joint));
-        own.count() >= FEWEST && fit.doubt(joint).is_none()
+        own.count() >= FEWEST
     })
 }
 
@@ -197,6 +274,9 @@ mod tests {
         assert!(groups[..9].iter().all(|g| *g == groups[0]));
         assert!(groups[9..].iter().all(|g| *g != groups[0]));
         assert!(!groups[0], "the second jaw is the faster one");
+        assert!(are_opposite(&rates, &groups));
+        let one_way: Vec<_> = rates.iter().map(|r| Vector2::new(r.x.abs(), r.y)).collect();
+        assert!(!are_opposite(&one_way, &groups));
     }
 
     #[test]
