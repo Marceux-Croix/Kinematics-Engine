@@ -1,6 +1,7 @@
 /** Connects the live data to the views and the screens. */
 
 import { ArmView } from "./armView";
+import { deviceNotes } from "./deviceNotes";
 import { connect } from "./connection";
 import { Lead, write } from "./lead";
 import { MotorList } from "./motorList";
@@ -12,7 +13,7 @@ import type { MainAction, Panel } from "./panels/panel";
 import { SequencePanel } from "./panels/sequence";
 import { Pictures } from "./pictures";
 import { prompt } from "./prompt";
-import type { ArmState, Command, Hello } from "./protocol";
+import type { ArmState, Command, Hello, Mechanism } from "./protocol";
 import { RestWatch } from "./restWatch";
 import { ScreenTabs } from "./screenTabs";
 import { Stage } from "./stage";
@@ -25,6 +26,7 @@ let hello: Hello | null = null;
 let state: ArmState | null = null;
 let refusal = "";
 let isLost = false;
+let drafted: Mechanism | null = null;
 
 // A new command makes the last refusal old.
 const send = (command: Command) => {
@@ -80,6 +82,7 @@ const transmit = connect({
     if (fresh) stage.setCameras(fresh);
     element("simulated").hidden = !message.simulated;
     for (const each of panels) each.hello(message);
+    showNotes();
     refresh();
   },
   state(report) {
@@ -90,10 +93,17 @@ const transmit = connect({
     motors.update(message.motors, performance.now());
     pictures.setTips(message.tips);
     pictures.setSkeletons(message.skeletons);
+    pictures.setDraft(message.draft?.skeletons ?? null);
     for (const each of panels) each.state(message);
     refresh();
   },
   preview: (message) => view.play(message),
+  draft({ model }) {
+    view.draft(model);
+    stage.setDraft(model !== null);
+    drafted = model;
+    showNotes();
+  },
   refused({ reason }) {
     refusal = reason;
     refresh();
@@ -101,12 +111,22 @@ const transmit = connect({
   picture: (picture) => pictures.show(picture),
   lost() {
     view.release();
+    // The program sends the draft again when there still is one.
+    view.draft(null);
+    drafted = null;
+    stage.setDraft(false);
+    pictures.setDraft(null);
     state = null;
     isLost = true;
     refresh();
   },
 });
 show(panel.name);
+
+/** Names beside the picture what the 3D view cannot draw. */
+function showNotes(): void {
+  motors.setNotes(deviceNotes(drafted ?? hello?.model ?? null, hello?.outputs ?? [], hello?.inputs ?? []));
+}
 
 function show(name: string): void {
   panel = panels.find((each) => each.name === name) ?? panel;
@@ -136,7 +156,7 @@ function refresh(): void {
   tabs.setDone("Learn", hello.learned && state.learning === null);
   lead.show(prompt(state, hello, panel, refusal, show));
   const isFree = state.mode === "ready" && state.learning === null && !state.busy;
-  pictures.setClickable(hello.learned && isFree);
+  pictures.setClickable(hello.learned && isFree && !state.draft);
 }
 
 function stop(): void {

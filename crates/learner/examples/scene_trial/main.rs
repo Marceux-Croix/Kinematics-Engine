@@ -127,6 +127,7 @@ fn learn(
         tracker: &tracker,
         explorer: &mut TimedExplorer(InformedExplorer::new(NOISE, seed), choosing.clone()),
         progress: &mut |_| {},
+        draft: &mut |_| {},
     };
     let failed = |problem: String| {
         let seconds = begun.elapsed().as_secs();

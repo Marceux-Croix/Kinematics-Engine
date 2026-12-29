@@ -144,6 +144,7 @@ impl Arm {
         if let Some((learning, _)) = self.learning.take() {
             learning.cancel();
         }
+        self.drafts.clear();
         self.bus.stop().map_err(|error| error.to_string())
     }
 
@@ -266,6 +267,7 @@ impl Arm {
         self.may_move()?;
         self.halt();
         self.notice = None;
+        self.drafts.clear();
         self.watch.watch(false);
         let cameras = self.cameras.iter().cloned();
         let cameras = cameras.map(|camera| Box::new(camera) as Box<dyn Camera>);

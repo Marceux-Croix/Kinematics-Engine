@@ -46,3 +46,6 @@ function doing({ mode, learning, running, busy }: ArmState): Pick<Words, "status
   }
   return running || busy ? { status: "Moving", tone: "moving" } : { status: "Ready", tone: "ready" };
 }
+
+/** The label of everything that shows the draft of a learning run. */
+export const DRAFT_LABEL = "What it understands so far";

@@ -27,10 +27,16 @@ export interface Joint {
 }
 
 export interface Mechanism {
-  links: { name: string; shape: [Triple, Triple, number][] }[];
+  links: {
+    name: string;
+    /** The bar of the part: two ends and a radius. */
+    shape: [Triple, Triple, number][];
+    /** The followed points of the part, in its own frame. */
+    points?: Learned<Triple>[];
+  }[];
   joints: Joint[];
   /** Links that must meet. A robot file (URDF) cannot describe them. */
-  loops?: unknown[];
+  loops?: LoopClosure[];
   actuators?: { address: string }[];
   actuation?: { terms: { motor: string; joint: number; ratio: number }[] };
   /** What is not known about a motor, by its address. */
@@ -39,6 +45,15 @@ export interface Mechanism {
   /** Where the cameras stand, in the frame of the first link. */
   cameras?: { pose: Learned<Pose> }[];
   gripper?: { joint: number; open: number; closed: number } | null;
+}
+
+/** A pin that joins two links and closes a loop, at a pose in each of them. */
+export interface LoopClosure {
+  link_a: number;
+  pose_a: Pose;
+  link_b: number;
+  pose_b: Pose;
+  hinged: boolean;
 }
 
 export interface CameraInfo {
@@ -146,9 +161,30 @@ export interface ArmState {
   notice: string | null;
   /** For each camera, the learned links in fractions of the picture. */
   skeletons: Line[][];
+  /** The pose of the draft, while there is one. */
+  draft: DraftPose | null;
   /** What each output is set to. */
   outputs: { id: string; value: number }[];
   readings: { id: string; value: number | null }[];
+}
+
+export interface DraftLine {
+  ends: Line;
+  /** Whether the joint that moves this link is known. */
+  known: boolean;
+}
+
+export interface DraftPose {
+  joints: (number | null)[];
+  skeletons: DraftLine[][];
+}
+
+/** What the program understands while it still learns. It is for the eye only and never
+ * the model. */
+export interface Draft {
+  type: "draft";
+  /** Null ends the display of the draft. */
+  model: Mechanism | null;
 }
 
 export interface TipMark {

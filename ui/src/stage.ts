@@ -4,12 +4,20 @@
 
 import { button, make } from "./elements";
 import { icon } from "./icons";
+import { DRAFT_LABEL } from "./words";
 
 export type View = "model" | number;
 
 /** The views to show, with the large one first. */
-export function arrange(cameras: number, hasModel: boolean, chosen: View | null): View[] {
+export function arrange(
+  cameras: number,
+  hasModel: boolean,
+  chosen: View | null,
+  hasDraft = false,
+): View[] {
   const views: View[] = [...(hasModel ? (["model"] as const) : []), ...Array(cameras).keys()];
+  // Before the machine is learned, a draft stands beside the pictures, not over them.
+  if (hasDraft && !hasModel) views.push("model");
   if (chosen === null || !views.includes(chosen)) return views;
   return [chosen, ...views.filter((view) => view !== chosen)];
 }
@@ -18,6 +26,7 @@ export class Stage {
   private cameras: HTMLElement[] = [];
   private hasModel: boolean | null = null;
   private chosen: View | null = null;
+  private hasDraft = false;
   private readonly empty = make(
     "div",
     { className: "view no-camera is-main", hidden: true },
@@ -50,6 +59,15 @@ export class Stage {
     this.place();
   }
 
+  setDraft(hasDraft: boolean): void {
+    this.model.classList.toggle("is-draft", hasDraft);
+    const caption = this.model.querySelector("figcaption");
+    if (caption) caption.textContent = hasDraft ? DRAFT_LABEL : "Learned model";
+    if (hasDraft === this.hasDraft) return;
+    this.hasDraft = hasDraft;
+    this.place();
+  }
+
   private enlarge(view: View, what: string): HTMLButtonElement {
     const enlarge = button("", () => {
       this.chosen = view;
@@ -61,9 +79,14 @@ export class Stage {
   }
 
   private place(): void {
-    const order = arrange(this.cameras.length, this.hasModel ?? false, this.chosen);
+    const order = arrange(
+      this.cameras.length,
+      this.hasModel ?? false,
+      this.chosen,
+      this.hasDraft,
+    );
     const [main] = order;
-    this.model.hidden = !this.hasModel;
+    this.model.hidden = !this.hasModel && !this.hasDraft;
     this.empty.hidden = main !== undefined;
     this.empty.classList.toggle("is-main", main === undefined);
     this.model.classList.toggle("is-main", main === "model");

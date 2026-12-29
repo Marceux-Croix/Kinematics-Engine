@@ -151,7 +151,8 @@
 }
 
 .model:not(.is-main) .hint,
-.model.is-main figcaption {
+.model.is-main:not(.is-draft) figcaption,
+.model.is-draft .hint {
   display: none;
 }
 

@@ -3,6 +3,7 @@
 
 mod by_itself;
 mod doubts;
+mod draft;
 mod explore;
 mod lane;
 mod look;
@@ -12,6 +13,7 @@ mod probe;
 mod routine;
 mod wider;
 
+pub use draft::Draft;
 pub use explore::{Explorer, InformedExplorer};
 pub use lane::SendTracker;
 pub use look::LearnError;

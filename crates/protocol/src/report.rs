@@ -54,10 +54,35 @@ pub enum ToWindow {
     Hello(Box<Hello>),
     State(Box<ArmState>),
     Preview(Preview),
+    Draft(Draft),
     /// The last command was not accepted.
     Refused {
         reason: String,
     },
+}
+
+/// What the program understands of the machine while it still learns it, sent each time it
+/// changes. It is for the eye only and never the model: nothing is planned or moved with it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Draft {
+    /// `None` ends the display of the draft.
+    pub model: Option<Box<Mechanism>>,
+}
+
+/// The draft at the present motor positions.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DraftPose {
+    /// `None` for a joint that no motor reports.
+    pub joints: Vec<Option<f64>>,
+    /// For each camera, the draft's links as lines, in fractions of the picture.
+    pub skeletons: Vec<Vec<DraftLine>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DraftLine {
+    pub ends: [[f64; 2]; 2],
+    /// Whether the joint that moves this link is known.
+    pub known: bool,
 }
 
 /// The part of a planned motion that runs now.
@@ -89,6 +114,8 @@ pub struct ArmState {
     pub notice: Option<String>,
     /// For each camera, the learned links as lines, in fractions of the picture.
     pub skeletons: Vec<Vec<[[f64; 2]; 2]>>,
+    /// The pose of the draft, while there is one.
+    pub draft: Option<DraftPose>,
     /// Every tip of the machine. A command names a tip by its place in this list.
     pub tips: Vec<TipMark>,
     /// What each output is set to.

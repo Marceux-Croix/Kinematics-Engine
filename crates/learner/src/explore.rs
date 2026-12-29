@@ -27,6 +27,12 @@ pub trait Explorer {
     /// goes farther than `widest` from its start. This is asked before each `next`, and once more
     /// when `next` has no pose.
     fn farther(&mut self, seen: &Observations, widest: f64) -> Option<Vec<f64>>;
+
+    /// The answer that was found since this was last asked, for a display. An explorer that
+    /// solves nothing has none.
+    fn answer(&mut self) -> Option<Fit> {
+        None
+    }
 }
 
 /// First turns each joint together with the one that it carries. Then tries random poses
@@ -57,6 +63,9 @@ pub struct InformedExplorer {
     /// Whether no joint asked for a wider turn.
     is_wide_enough: bool,
     answer: Option<Fit>,
+    /// A copy of the newest solved answer, until the display takes it. It is a copy, so that
+    /// showing it cannot change which answer the search goes on with.
+    fresh: Option<Fit>,
 }
 
 impl InformedExplorer {
@@ -77,6 +86,7 @@ impl InformedExplorer {
             wide_rounds: 0,
             is_wide_enough: false,
             answer: None,
+            fresh: None,
         }
     }
 
@@ -90,9 +100,17 @@ impl InformedExplorer {
 
     /// The present answer with its doubts. Without one, the search starts afresh.
     fn examined(&mut self, seen: &Observations) -> Option<Fit> {
-        match self.answer.take() {
+        let answer = match self.answer.take() {
             Some(answer) => Some(examine(&answer, seen, self.noise)),
             None => fit(seen, &find_structure(seen, self.noise), self.noise).ok(),
+        };
+        self.keep_for_display(answer.as_ref());
+        answer
+    }
+
+    fn keep_for_display(&mut self, answer: Option<&Fit>) {
+        if let Some(answer) = answer {
+            self.fresh = Some(answer.clone());
         }
     }
 
@@ -118,6 +136,10 @@ impl InformedExplorer {
 }
 
 impl Explorer for InformedExplorer {
+    fn answer(&mut self) -> Option<Fit> {
+        self.fresh.take()
+    }
+
     fn farther(&mut self, seen: &Observations, widest: f64) -> Option<Vec<f64>> {
         let is_early = self.pairs.as_ref().is_none_or(|pairs| !pairs.is_empty());
         if is_early || self.chosen < self.most || !self.again.is_empty() {
@@ -162,6 +184,7 @@ impl Explorer for InformedExplorer {
             Some(answer) => Some(refine(answer, seen, self.noise)),
             None => fit(seen, &find_structure(seen, self.noise), self.noise).ok(),
         };
+        self.keep_for_display(answer.as_ref());
         // Without an answer yet, a random pose is the best that can be done.
         let Some(answer) = answer else {
             return Some(self.random_pose(&start, reach));
@@ -185,5 +208,68 @@ impl Explorer for InformedExplorer {
         }
         self.chosen = self.most;
         self.look_at_doubts(seen, reach)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use estimator::Track;
+    use nalgebra::Point3;
+    use sim::{random_arm, see_points, surface_points, webcam};
+
+    /// A two-joint arm that one camera saw exactly, each joint alone.
+    fn watched() -> Observations {
+        let design = random_arm(3, 2);
+        let size = [1280.0, 720.0];
+        let camera = webcam(
+            "test",
+            Point3::new(0.9, -0.5, 0.6),
+            Point3::new(0.0, 0.0, 0.25),
+            60.0,
+            [1280, 720],
+        );
+        let points = surface_points(&design, 30, 3);
+        let mut poses = vec![vec![0.0; 2]];
+        for joint in 0..2 {
+            for turn in [-0.45, -0.3, -0.15, 0.15, 0.3, 0.45] {
+                let mut pose = vec![0.0; 2];
+                pose[joint] = turn;
+                poses.push(pose);
+            }
+        }
+        let views: Vec<_> = poses
+            .iter()
+            .map(|pose| see_points(&design, &camera, size, pose, &points))
+            .collect();
+        let tracks = (0..points.len())
+            .map(|point| Track::new(0, views.iter().map(|view| view[point]).collect()));
+        Observations {
+            tracks: tracks.collect(),
+            motors: poses,
+            picture_sizes: vec![size],
+        }
+    }
+
+    /// Looking at the answers must not change which poses are chosen.
+    #[test]
+    fn each_new_answer_is_given_once_and_asking_changes_no_pose() {
+        let seen = watched();
+        let mut asked = InformedExplorer::new(0.4, 1);
+        let mut silent = InformedExplorer::new(0.4, 1);
+        assert!(asked.answer().is_none(), "nothing is solved yet");
+        let mut answers = 0;
+        for _ in 0..8 {
+            let pose = asked.next(&seen, 0.45);
+            assert_eq!(pose, silent.next(&seen, 0.45));
+            if asked.answer().is_some() {
+                answers += 1;
+                assert!(asked.answer().is_none());
+            }
+            if pose.is_none() {
+                break;
+            }
+        }
+        assert!(answers > 0);
     }
 }

@@ -157,6 +157,7 @@ fn learn_with_a_bump(at: Duration) -> Observations {
             tracker: &|| Box::<ClassicTracker>::default(),
             explorer: &mut InformedExplorer::new(NOISE, 1),
             progress: &mut |_| {},
+            draft: &mut |_| {},
         },
         &Plan::default(),
     )

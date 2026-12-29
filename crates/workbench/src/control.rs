@@ -1,7 +1,7 @@
 //! Runs the arm's cycle 50 times a second, and passes commands in and reports out.
 
 use crate::arm::Arm;
-use protocol::{Answer, ArmState, Command, Hello, Preview};
+use protocol::{Answer, ArmState, Command, Draft, Hello, Preview};
 use std::{
     sync::mpsc,
     thread,
@@ -19,6 +19,8 @@ pub struct Control {
     pub hello: watch::Receiver<Hello>,
     pub state: watch::Receiver<ArmState>,
     pub preview: watch::Receiver<Preview>,
+    /// The draft of a learning run, kept apart from the model in `hello`.
+    pub draft: watch::Receiver<Draft>,
     commands: mpsc::Sender<Asked>,
 }
 
@@ -35,6 +37,7 @@ pub fn start(mut arm: Arm) -> anyhow::Result<Control> {
     let (tell_hello, hello) = watch::channel(arm.hello());
     let (tell_state, state) = watch::channel(arm.cycle());
     let (tell_preview, preview) = watch::channel(Preview::default());
+    let (tell_draft, draft) = watch::channel(Draft::default());
     let (commands, received) = mpsc::channel::<Asked>();
     thread::Builder::new()
         .name("control".into())
@@ -47,6 +50,9 @@ pub fn start(mut arm: Arm) -> anyhow::Result<Control> {
                 let state = arm.cycle();
                 if arm.take_changed() {
                     tell_hello.send_replace(arm.hello());
+                }
+                if let Some(draft) = arm.take_draft() {
+                    tell_draft.send_replace(draft);
                 }
                 if let Some(preview) = arm.take_preview() {
                     tell_preview.send_replace(preview);
@@ -62,6 +68,7 @@ pub fn start(mut arm: Arm) -> anyhow::Result<Control> {
         hello,
         state,
         preview,
+        draft,
         commands,
     })
 }

@@ -6,6 +6,7 @@
 
 use crate::{
     by_itself::ByItself,
+    draft::Draft,
     explore::Explorer,
     lane::{Lane, SendTracker},
     look::{Eyes, LearnError},
@@ -54,6 +55,8 @@ pub struct Tools<'a> {
     pub explorer: &'a mut dyn Explorer,
     /// Hears how much is done, from 0 to 1.
     pub progress: &'a mut dyn FnMut(f64),
+    /// Hears each new answer of the explorer, for a display.
+    pub draft: &'a mut dyn FnMut(Draft),
 }
 
 /// What the cameras saw. Each place where a camera stood is one view, and counts
@@ -129,6 +132,14 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
                     .farther(seen, plan.widest)
                     .or_else(|| explorer.next(seen, plan.reach))
                     .or_else(|| explorer.farther(seen, plan.widest));
+                if let Some(fit) = explorer.answer() {
+                    let views: Vec<usize> = watcher.lanes.iter().map(|lane| lane.view).collect();
+                    (tools.draft)(Draft {
+                        fit: &fit,
+                        seen,
+                        views: &views,
+                    });
+                }
                 let Some(target) = target else { break };
                 target
             }

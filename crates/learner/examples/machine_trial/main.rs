@@ -246,6 +246,7 @@ fn watch(
                 eprintln!("{:.0} percent after {seconds} s", 100.0 * done);
             }
         },
+        draft: &mut |_| {},
     };
     let watched = watch_arm(tools, plan).map_err(|error| error.to_string())?;
     Ok(watched.seen)

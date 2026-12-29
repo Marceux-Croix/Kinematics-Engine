@@ -18,11 +18,12 @@ export class MotorList {
   readonly element = make("section", { className: "motors", ariaLabel: "Motors" });
   private readonly list = make("ol");
   private readonly trace = new MotorTrace();
+  private readonly notes = make("ul", { className: "notes", ariaLabel: "Also on this machine" });
   private rows: Row[] = [];
   private shown = "";
 
   constructor() {
-    this.element.append(make("h2", {}, "Motors in the last minute"), this.list);
+    this.element.append(make("h2", {}, "Motors in the last minute"), this.list, this.notes);
   }
 
   update(motors: Motor[], now: number): void {
@@ -35,6 +36,11 @@ export class MotorList {
       const degrees = motors[motor]?.temperature_celsius;
       heat.textContent = degrees == null ? "" : `${degrees.toFixed(0)} \u00b0C`;
     });
+  }
+
+  /** What has no part in the 3D view. */
+  setNotes(lines: string[]): void {
+    this.notes.replaceChildren(...lines.map((line) => make("li", {}, line)));
   }
 
   private setMotors(motors: Motor[], names: string): void {

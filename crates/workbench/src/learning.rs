@@ -1,6 +1,7 @@
 //! Runs the learning beside the control loop: first the joints, then their limits.
 
 use crate::{
+    draft_model,
     following::Following,
     knowledge::lowest,
     limits::{Limits, joints},
@@ -46,6 +47,8 @@ pub struct Lesson {
 pub enum News {
     /// Share that is done, from 0 to 1.
     Progress(f64),
+    /// What is understood so far. It is not the model.
+    Draft(Box<Mechanism>),
     Learned(Box<Lesson>),
     /// The same model with measured limits, and the lowest place reached.
     Limits(Box<Mechanism>, Option<f64>),
@@ -190,6 +193,10 @@ fn learn(
         most: MOST_PLUGIN_POSES,
         fault: None,
     });
+    let names: Vec<_> = motors
+        .iter()
+        .map(|m| MotorAddress(m.id.0.clone()))
+        .collect();
     let mut own = InformedExplorer::new(TRACKING_NOISE, 1);
     let explorer: &mut dyn Explorer = match &mut from_plugin {
         Some(plugin) => plugin,
@@ -202,6 +209,10 @@ fn learn(
         tracker: &|| chosen.make(),
         explorer,
         progress: &mut |done| progress(WATCHING * done),
+        draft: &mut |draft| {
+            let model = draft_model::model_of(&draft, &names);
+            let _ = tell.send(News::Draft(Box::new(model)));
+        },
     };
     let watched = watch_arm(tools, &Plan::default());
     if let Some(failure) = chosen.failure() {
@@ -218,17 +229,10 @@ fn learn(
     let seen = watched.seen;
     let structure = find_structure(&seen, TRACKING_NOISE);
     let fit = fit(&seen, &structure, TRACKING_NOISE)?;
-    let names: Vec<_> = motors
-        .iter()
-        .map(|m| MotorAddress(m.id.0.clone()))
-        .collect();
     let mut model = to_mechanism(&fit, &seen, &names);
     // Only the present place of each camera matters from here on.
-    let cameras = watched
-        .views
-        .iter()
-        .map(|view| model.cameras[*view].clone());
-    model.cameras = cameras.collect();
+    let cameras = draft_model::present(&model.cameras, &watched.views);
+    model.cameras = cameras.ok_or_else(|| anyhow::anyhow!("a camera has no place"))?;
     let poses = seen.motors.iter().map(|motors| joints(&model, motors));
     let floor = lowest(&model, poses);
     let _ = tell.send(News::Learned(Box::new(Lesson {
