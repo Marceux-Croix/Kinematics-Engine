@@ -13,6 +13,8 @@ use nalgebra::{Matrix2, SymmetricEigen, Vector2};
 
 /// A part needs this many points of its own.
 pub(crate) const FEWEST: usize = 8;
+/// So many points that go the other way are enough to doubt that a slow joint is one part.
+const FEWEST_TO_DOUBT: usize = 4;
 /// A joint is looked at again when this share of its points does not follow it.
 const MANY: f64 = 0.2;
 /// A point does not follow when it misses by this many times the noise.
@@ -137,7 +139,7 @@ fn groupings(
             .filter(|&t| single.tracks[t].camera == camera)
             .collect();
         let rates: Vec<Vector2<f64>> = own.iter().map(|&t| rate(single, joint, t)).collect();
-        let is_faster = two_groups(&rates)?;
+        let is_faster = two_groups(&rates, FEWEST)?;
         let group = |wanted: bool| {
             let both = own.iter().zip(&is_faster);
             both.filter(|(_, faster)| **faster == wanted)
@@ -174,7 +176,8 @@ pub(crate) fn goes_two_ways(
     let is_opposite = |camera: usize| {
         let own = own.iter().filter(|&&t| single.tracks[t].camera == camera);
         let rates: Vec<Vector2<f64>> = own.map(|&t| rate(single, joint, t)).collect();
-        two_groups(&rates).is_some_and(|is_faster| are_opposite(&rates, &is_faster))
+        two_groups(&rates, FEWEST_TO_DOUBT)
+            .is_some_and(|is_faster| are_opposite(&rates, &is_faster))
     };
     (0..single.picture_sizes.len()).any(is_opposite)
 }
@@ -204,10 +207,10 @@ fn rate(single: &Observations, joint: usize, track: usize) -> Vector2<f64> {
 }
 
 /// Puts the points into two groups by their speeds. Tells for each point whether it is in
-/// the group that moves faster. `None` when a group is too small to be a part.
-fn two_groups(rates: &[Vector2<f64>]) -> Option<Vec<bool>> {
+/// the group that moves faster. `None` when a group has less than `fewest` points.
+fn two_groups(rates: &[Vector2<f64>], fewest: usize) -> Option<Vec<bool>> {
     let mean = |values: &[Vector2<f64>]| values.iter().sum::<Vector2<f64>>() / values.len() as f64;
-    if rates.len() < 2 * FEWEST {
+    if rates.len() < 2 * fewest {
         return None;
     }
     let middle = mean(rates);
@@ -232,7 +235,7 @@ fn two_groups(rates: &[Vector2<f64>]) -> Option<Vec<bool>> {
                 .zip(&second)
                 .filter(|(_, s)| usize::from(**s) == index);
             let group: Vec<_> = group.map(|(rate, _)| *rate).collect();
-            if group.len() < FEWEST {
+            if group.len() < fewest {
                 return None;
             }
             *center = mean(&group);
@@ -270,7 +273,7 @@ mod tests {
                 Vector2::new(if n < 9 { speed } else { -speed }, 5.0)
             })
             .collect();
-        let groups = two_groups(&rates).unwrap();
+        let groups = two_groups(&rates, FEWEST).unwrap();
         assert!(groups[..9].iter().all(|g| *g == groups[0]));
         assert!(groups[9..].iter().all(|g| *g != groups[0]));
         assert!(!groups[0], "the second jaw is the faster one");
@@ -296,6 +299,14 @@ mod tests {
     fn a_few_points_that_slipped_are_no_part() {
         let mut rates = vec![Vector2::new(50.0, 0.0); 30];
         rates[..5].fill(Vector2::new(-90.0, 0.0));
-        assert_eq!(two_groups(&rates), None);
+        assert_eq!(two_groups(&rates, FEWEST), None);
+    }
+
+    #[test]
+    fn a_jaw_that_shows_few_points_still_puts_one_slow_turn_in_doubt() {
+        let mut rates = vec![Vector2::new(13.0, -3.0); 27];
+        rates.extend([Vector2::new(-12.0, 2.5); 6]);
+        let groups = two_groups(&rates, FEWEST_TO_DOUBT).unwrap();
+        assert!(are_opposite(&rates, &groups));
     }
 }
