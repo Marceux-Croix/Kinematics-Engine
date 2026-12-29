@@ -70,8 +70,8 @@ fn the_ends_of_two_jaws_on_one_motor_are_found_and_the_idle_motor_rests() {
             truth.joints[jaw].range.value,
         );
         assert!(found.is_known(), "{found:?}");
-        for end in 0..2 {
-            assert!((found.value[end] - real[end]).abs() < 0.001, "{found:?}");
+        for (end, real) in found.value.iter().zip(real) {
+            assert!((end - real).abs() < 0.001, "{found:?}");
         }
         // A share of a millimeter, not of a radian.
         let error = found.deviation.unwrap();

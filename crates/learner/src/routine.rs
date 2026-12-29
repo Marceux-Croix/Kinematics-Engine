@@ -6,13 +6,14 @@
 
 use crate::{
     explore::Explorer,
+    lane::{Lane, SendTracker},
     look::{Eyes, LearnError},
     look_again::is_bumped,
 };
 use device::{Camera, MotorBus, MotorId};
 use estimator::{Observations, Track};
 use std::{collections::VecDeque, time::Duration};
-use vision::{Drift, Gray, Steady, Tracker, Usual};
+use vision::{Gray, Steady, Usual};
 
 pub struct Plan {
     /// Farthest move of a motor from its start, in radians.
@@ -43,7 +44,7 @@ pub struct Tools<'a> {
     pub cameras: &'a mut [Box<dyn Camera>],
     pub wait: &'a mut dyn FnMut(Duration),
     /// Makes one tracker for one camera.
-    pub tracker: &'a dyn Fn() -> Box<dyn Tracker>,
+    pub tracker: &'a dyn Fn() -> SendTracker,
     pub explorer: &'a mut dyn Explorer,
     /// Hears how much is done, from 0 to 1.
     pub progress: &'a mut dyn FnMut(f64),
@@ -114,10 +115,13 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
                 target[motor] += turn;
                 target
             }
-            None => match tools.explorer.next(&watcher.seen, plan.reach) {
-                Some(target) => target,
-                None => break,
-            },
+            None => {
+                watcher.note_places();
+                match tools.explorer.next(&watcher.seen, plan.reach) {
+                    Some(target) => target,
+                    None => break,
+                }
+            }
         };
         if watcher.visit(&target)? {
             // The new view has not seen any motor move alone yet.
@@ -129,8 +133,10 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
             mixes += 1;
         }
     }
-    let lanes = watcher.lanes.into_iter();
-    let (views, steady) = lanes.map(|lane| (lane.view, lane.steady)).unzip();
+    let lanes = watcher.lanes.iter();
+    let (views, steady) = lanes
+        .map(|lane| (lane.view, Steady::clone(&lane.steady)))
+        .unzip();
     Ok(Watched {
         seen: watcher.seen,
         views,
@@ -142,16 +148,10 @@ struct Watcher<'a> {
     seen: Observations,
     /// One for each camera.
     lanes: Vec<Lane>,
-    make_tracker: &'a dyn Fn() -> Box<dyn Tracker>,
+    make_tracker: &'a dyn Fn() -> SendTracker,
     eyes: Eyes<'a>,
     plan: &'a Plan,
     start: Vec<f64>,
-}
-
-struct Lane {
-    tracker: Box<dyn Tracker>,
-    view: usize,
-    steady: Steady,
 }
 
 impl Watcher<'_> {
@@ -214,11 +214,7 @@ impl Watcher<'_> {
             pixels[0] = Some(place);
             self.seen.tracks.push(Track::new(view, pixels));
         }
-        Lane {
-            tracker,
-            view,
-            steady,
-        }
+        Lane::new(view, steady, tracker)
     }
 
     /// Goes to a pose and back, and looks at each step on the way out. Returns
@@ -240,27 +236,30 @@ impl Watcher<'_> {
                 pictures.push(picture);
             }
         }
-        self.note_places(before, moves);
+        for (lane, pictures) in self.lanes.iter_mut().zip(moves) {
+            lane.follow(before, pictures);
+        }
         self.eyes.move_to(&self.start)?;
         self.look_for_bumps(before)
     }
 
-    /// Follows the points of each camera through a move that begins at pose `from`.
-    fn note_places(&mut self, from: usize, moves: Vec<Vec<Gray>>) {
+    /// Notes the places of all moves that were followed so far.
+    fn note_places(&mut self) {
+        let poses = self.seen.motors.len();
         for track in &mut self.seen.tracks {
-            track.pixels.resize(self.seen.motors.len(), None);
-            track.blur.resize(self.seen.motors.len(), 1.0);
+            track.pixels.resize(poses, None);
+            track.blur.resize(poses, 1.0);
         }
-        for (lane, pictures) in self.lanes.iter_mut().zip(moves) {
-            let drifts: Vec<Drift> = pictures.iter().map(|now| lane.steady.drift(now)).collect();
-            let followed = lane.tracker.follow(pictures);
-            for (step, (places, drift)) in followed.into_iter().zip(drifts).enumerate() {
-                let own = self.seen.tracks.iter_mut();
-                let own = own.filter(|track| track.camera == lane.view);
-                for (track, place) in own.zip(places) {
-                    let Some(seen) = place else { continue };
-                    track.pixels[from + step] = Some(drift.undo(seen.place));
-                    track.blur[from + step] = seen.blur;
+        for lane in &mut self.lanes {
+            for followed in lane.finish() {
+                for (pose, places) in (followed.from..).zip(followed.places) {
+                    let own = self.seen.tracks.iter_mut();
+                    let own = own.filter(|track| track.camera == lane.view);
+                    for (track, place) in own.zip(places) {
+                        let Some(seen) = place else { continue };
+                        track.pixels[pose] = Some(seen.place);
+                        track.blur[pose] = seen.blur;
+                    }
                 }
             }
         }
@@ -283,6 +282,7 @@ impl Watcher<'_> {
         if self.seen.picture_sizes.len() + bumped.len() > MOST_VIEWS + self.lanes.len() {
             return Err(LearnError::CameraKeepsMoving);
         }
+        self.note_places();
         self.eyes.move_from_below(&self.start, self.plan.take_up)?;
         let (first, moving) = self.look_undisturbed()?;
         for camera in bumped {
