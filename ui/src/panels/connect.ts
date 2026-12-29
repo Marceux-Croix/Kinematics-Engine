@@ -15,7 +15,11 @@ export class ConnectPanel implements Panel {
 
   constructor(private readonly go: (screen: string) => void) {
     const checks: [string, string][] = [
-      ["Place the cameras", "Each picture must show the whole machine, also when it reaches far."],
+      // The places that taught the simulated arms best (docs/trials/scene-trial-findings.md).
+      [
+        "Place the cameras",
+        "Two machine lengths away and a little higher than the machine is best. Each picture must show the whole machine, also when it reaches far.",
+      ],
       ["Keep the cameras still", "A camera that moves must look again."],
       ["Clear the space", "Every part of the machine will move."],
     ];
