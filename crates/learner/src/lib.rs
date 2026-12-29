@@ -1,6 +1,7 @@
 //! Moves an unknown arm in small steps, looks while it is still, and learns it.
 //! It reaches the arm only through the `device` interfaces.
 
+mod by_itself;
 mod doubts;
 mod explore;
 mod lane;

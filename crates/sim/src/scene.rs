@@ -6,6 +6,7 @@ use crate::{
     cell_noise::cell_value,
     clutter::desk_clutter,
     exam_scenes::{brick_wall, checked_cloth, screens, tiles},
+    film::film,
     render::hit_capsule,
 };
 use nalgebra::{Point3, Vector3};
@@ -25,6 +26,8 @@ pub enum Scene {
     ArmColored,
     /// Three people walk along the wall, so every camera place sees one most of the time.
     Walker,
+    /// A film is shown on the whole wall.
+    Film,
     /// A brick wall. Kept for the final exam, as the next two.
     Brick,
     /// A tiled table in two colors.
@@ -42,6 +45,7 @@ impl Scene {
             "shelf" => Self::Shelf,
             "arm-colored" => Self::ArmColored,
             "walker" => Self::Walker,
+            "film" => Self::Film,
             "brick" => Self::Brick,
             "tiles" => Self::Tiles,
             "screens" => Self::Screens,
@@ -97,7 +101,7 @@ impl Surroundings {
 
     /// Whether the picture without the arm changes with time.
     pub fn moves(&self) -> bool {
-        matches!(self.scene, Scene::Walker | Scene::Screens)
+        matches!(self.scene, Scene::Walker | Scene::Film | Scene::Screens)
     }
 
     /// What a ray from the eye meets, without the arm. `time` is in seconds.
@@ -170,6 +174,7 @@ impl Surroundings {
                 }
             }
             Scene::ArmColored => self.blotch([4.0 * angle, height], WALL),
+            Scene::Film => film([angle, height], time),
             Scene::Brick => brick_wall([angle, height]),
             Scene::Screens => screens([angle, height], WALL, time),
             Scene::Walker => {
@@ -226,9 +231,15 @@ mod tests {
     }
 
     #[test]
-    fn only_the_walker_and_the_screens_change_with_time() {
+    fn only_walker_film_and_screens_change_with_time() {
         let eye = Point3::new(0.5, 0.0, 0.4);
-        for scene in [Scene::Brick, Scene::Shelf, Scene::Walker, Scene::Screens] {
+        for scene in [
+            Scene::Brick,
+            Scene::Shelf,
+            Scene::Walker,
+            Scene::Film,
+            Scene::Screens,
+        ] {
             let around = Surroundings::new(scene, 0.4, [0.1; 3]);
             let changed = (0..60).any(|step| {
                 let angle = f64::from(step) * 0.1;

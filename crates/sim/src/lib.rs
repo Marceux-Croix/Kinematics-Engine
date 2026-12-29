@@ -13,6 +13,7 @@ mod count_servo;
 mod cr10;
 mod exam_scenes;
 mod faults;
+mod film;
 mod fourbar;
 mod gripper;
 mod leap_hand;
