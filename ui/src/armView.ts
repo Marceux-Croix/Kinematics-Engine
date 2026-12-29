@@ -14,6 +14,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { anchorTo } from "./anchor";
 import { ArmMesh } from "./armMesh";
 import { PAGE } from "./colors";
 import { dragJoint, type Grab } from "./drag";
@@ -22,6 +23,7 @@ import { Ghost } from "./ghost";
 import { linkPoses } from "./kinematics";
 import type { ArmState, Hello, Mechanism, Preview, Triple } from "./protocol";
 import { RangeRings } from "./rangeRings";
+import { ShownModel, type Shown } from "./shownModel";
 import { SurroundingsMesh } from "./surroundings";
 import { TipChoice } from "./tipChoice";
 import { TipHandles } from "./tipHandles";
@@ -50,6 +52,11 @@ export class ArmView {
   private up = new Vector3(0, 0, 1);
   private readonly raycaster = new Raycaster();
   private model: Mechanism | null = null;
+  private readonly shown = new ShownModel();
+  private isDraft = false;
+  /** The first draft of a learning run. Later drafts are placed where it stands. */
+  private firstDraft: Mechanism | null = null;
+  private surrounding: Pick<Hello, "floor" | "boxes"> = { floor: null, boxes: [] };
   private arm: ArmMesh | null = null;
   private ghost: ArmMesh | null = null;
   private rings: RangeRings | null = null;
@@ -107,10 +114,32 @@ export class ArmView {
   }
 
   hello({ model, floor, boxes }: Hello): void {
+    this.surrounding = { floor, boxes };
     // Only a new model may end a drag.
-    if (JSON.stringify(model) !== JSON.stringify(this.model)) this.setModel(model);
-    this.surroundings.show({ floor, boxes }, this.up, this.frame?.lowest ?? 0, this.frame?.radius ?? 0.3);
+    this.show(this.shown.setLearned(model));
+    this.showSurroundings();
     this.draw();
+  }
+
+  /** Shows what the learning understands so far, or ends that with null. It can be looked
+   * at, but not taken hold of. */
+  draft(model: Mechanism | null): void {
+    this.show(this.shown.setDraft(model));
+    this.showSurroundings();
+    this.draw();
+  }
+
+  private showSurroundings(): void {
+    const { lowest, radius } = this.frame ?? { lowest: 0, radius: 0.3 };
+    this.surroundings.show(this.surrounding, this.up, lowest, radius);
+  }
+
+  private show(change: Shown | null): void {
+    if (!change) return;
+    this.isDraft = change.isDraft;
+    this.firstDraft = change.isDraft ? (change.reframe ? change.model : this.firstDraft) : null;
+    if (change.reframe) this.frame = null;
+    this.setModel(change.model, !change.isDraft || change.reframe);
   }
 
   /** Lets the ghost arm play a planned motion. */
@@ -118,7 +147,7 @@ export class ArmView {
     this.preview.play(preview, performance.now());
   }
 
-  private setModel(model: Mechanism | null): void {
+  private setModel(model: Mechanism | null, mayTurn: boolean): void {
     this.release();
     this.arm?.dispose();
     this.ghost?.dispose();
@@ -127,14 +156,22 @@ export class ArmView {
     this.model = model;
     if (!model) this.frame = null;
     if (model) {
-      this.measure(model);
+      if (mayTurn) this.measure(model);
       this.arm = new ArmMesh(model, false);
-      this.ghost = new ArmMesh(model, true);
-      this.rings = new RangeRings(model, this.frame!.radius);
-      this.emphasize(null);
-      this.scene.add(this.arm.group, this.ghost.group, this.rings.group);
+      this.scene.add(this.arm.group);
+      if (this.isDraft && this.firstDraft) {
+        this.arm.group.matrixAutoUpdate = false;
+        this.arm.group.matrix.copy(anchorTo(this.firstDraft, model));
+        this.arm.group.matrixWorldNeedsUpdate = true;
+        this.arm.place(this.positions);
+      } else {
+        // The ranges and the goal belong to a learned model only.
+        this.ghost = new ArmMesh(model, true);
+        this.rings = new RangeRings(model, this.frame!.radius);
+        this.emphasize(null);
+        this.scene.add(this.ghost.group, this.rings.group);
+      }
     }
-    this.draw();
   }
 
   /** Whether the user looks at the ranges of all joints here. */
@@ -190,14 +227,16 @@ export class ArmView {
     shadow.camera.updateProjectionMatrix();
   }
 
-  update({ joints, goals, tips, mode, learning, busy }: ArmState): void {
-    const positions = joints.map((position) => position ?? 0);
+  update({ joints, goals, tips, mode, learning, busy, draft }: ArmState): void {
+    const present = this.isDraft ? (draft?.joints ?? []) : joints;
+    const positions = present.map((position) => position ?? 0);
     this.positions = positions;
     this.busy = busy;
     if (this.model && this.mustTurn) this.lookAt(this.model);
     this.arm?.place(positions);
     this.rings?.place(positions);
-    this.tips.follow(mode === "ready" && learning === null && !busy ? tips : []);
+    const mayHold = mode === "ready" && learning === null && !busy && !this.isDraft;
+    this.tips.follow(mayHold ? tips : []);
     // Only the program can solve the passive joints of a closed loop.
     const wanted = this.grab && !this.model?.loops?.length
       ? this.dragged
@@ -233,7 +272,7 @@ export class ArmView {
       return;
     }
     const hit = this.pick(event);
-    if (!hit || !this.model) return;
+    if (!hit || !this.model || this.isDraft) return;
     const joint = this.model.joints.findIndex(({ child }) => child === hit.link);
     const held = this.model.joints[joint];
     if (!held || held.kind.value === "fixed" || held.drive === "passive") return;
@@ -256,7 +295,8 @@ export class ArmView {
     }
     if (!this.grab || !this.model) {
       const free = event.buttons === 0;
-      const onArm = free && (this.isOnTip(event) || (this.pick(event)?.link ?? 0) > 0);
+      const overArm = () => this.isOnTip(event) || (this.pick(event)?.link ?? 0) > 0;
+      const onArm = free && !this.isDraft && overArm();
       this.renderer.domElement.style.cursor = onArm ? "grab" : "";
       return;
     }

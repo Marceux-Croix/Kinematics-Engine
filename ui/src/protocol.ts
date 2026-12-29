@@ -146,9 +146,30 @@ export interface ArmState {
   notice: string | null;
   /** For each camera, the learned links in fractions of the picture. */
   skeletons: Line[][];
+  /** The pose of the draft, while there is one. */
+  draft: DraftPose | null;
   /** What each output is set to. */
   outputs: { id: string; value: number }[];
   readings: { id: string; value: number | null }[];
+}
+
+export interface DraftLine {
+  ends: Line;
+  /** Whether the joint that moves this link is known. */
+  known: boolean;
+}
+
+export interface DraftPose {
+  joints: (number | null)[];
+  skeletons: DraftLine[][];
+}
+
+/** What the program understands while it still learns. It is for the eye only and never
+ * the model. */
+export interface Draft {
+  type: "draft";
+  /** Null ends the display of the draft. */
+  model: Mechanism | null;
 }
 
 export interface TipMark {

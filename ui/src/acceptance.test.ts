@@ -13,6 +13,7 @@ vi.mock("./armView", () => ({
     hello() {}
     update() {}
     play() {}
+    draft() {}
     release() {}
   },
 }));

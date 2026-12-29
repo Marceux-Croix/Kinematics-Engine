@@ -1,13 +1,17 @@
 /** Shows each camera's newest picture with the learned links drawn on it. */
 
 import { ON_PICTURE, ON_PICTURE_EDGE } from "./colors";
+import { drawLinks } from "./linkLines";
 import { make } from "./elements";
-import type { CameraInfo, Line, Picture, TipMark } from "./protocol";
+import type { CameraInfo, DraftLine, Line, Picture, TipMark } from "./protocol";
 import { ballAt, type TipChoice } from "./tipChoice";
+import { DRAFT_LABEL } from "./words";
 
 interface View {
   element: HTMLElement;
   canvas: HTMLCanvasElement;
+  caption: HTMLElement;
+  name: string;
   /** The picture in its own size, which can be smaller than the camera's. */
   picture: HTMLCanvasElement | null;
 }
@@ -17,6 +21,7 @@ export class Pictures {
   private shown = "";
   private skeletons: Line[][] = [];
   private tips: TipMark[] = [];
+  private draft: DraftLine[][] | null = null;
   private isClickable = false;
 
   /** `onClick` gets the place as fractions of the picture's width and height. */
@@ -60,14 +65,15 @@ export class Pictures {
         isDown = false;
         pressed = null;
       });
+      const caption = make("figcaption", {}, `${name} camera`);
       const element = make(
         "figure",
         { className: "view picture is-waiting", ariaLabel: `${name} camera` },
         make("span", { className: "waiting" }, `Waiting for the ${name} camera`),
-        make("div", { className: "sheet" }, canvas, make("figcaption", {}, `${name} camera`)),
+        make("div", { className: "sheet" }, canvas, caption),
       );
       element.style.setProperty("--ratio", String(width / height));
-      return { element, canvas, picture: null };
+      return { element, canvas, caption, name, picture: null };
     });
     return this.views.map(({ element }) => element);
   }
@@ -81,6 +87,17 @@ export class Pictures {
   setSkeletons(skeletons: Line[][]): void {
     this.skeletons = skeletons;
     this.views.forEach((view, camera) => this.draw(view, camera));
+  }
+
+  /** The draft of a learning run takes the place of the model's lines. Null ends it. */
+  setDraft(draft: DraftLine[][] | null): void {
+    if (!draft && !this.draft) return;
+    this.draft = draft;
+    this.views.forEach((view, camera) => {
+      const label = draft ? `: ${DRAFT_LABEL.toLowerCase()}` : "";
+      view.caption.textContent = `${view.name} camera${label}`;
+      this.draw(view, camera);
+    });
   }
 
   setTips(tips: TipMark[]): void {
@@ -109,34 +126,9 @@ export class Pictures {
     const context = canvas.getContext("2d");
     if (!context || !picture) return;
     context.drawImage(picture, 0, 0, canvas.width, canvas.height);
-    const lines = (this.skeletons[camera] ?? []).map((line) =>
-      line.map(([x, y]) => [x * canvas.width, y * canvas.height] as const),
-    );
-    // The line keeps its width in relation to the picture.
-    const width = canvas.width / 200;
-    context.lineCap = "round";
-    for (const [color, more] of [[ON_PICTURE_EDGE, width], [ON_PICTURE, 0]] as const) {
-      context.strokeStyle = context.fillStyle = color;
-      context.lineWidth = width + more;
-      context.beginPath();
-      for (const [from, to] of lines) {
-        context.moveTo(...from!);
-        context.lineTo(...to!);
-      }
-      context.stroke();
-      for (const [from] of lines) {
-        context.beginPath();
-        context.arc(...from!, width * 1.6 + more / 2, 0, 2 * Math.PI);
-        context.fill();
-      }
-    }
-    context.fillStyle = "#fff";
-    for (const [from] of lines) {
-      context.beginPath();
-      context.arc(...from!, width * 0.8, 0, 2 * Math.PI);
-      context.fill();
-    }
-    if (this.isClickable) this.drawBalls(context, canvas, camera, width);
+    const learned = (this.skeletons[camera] ?? []).map((ends) => ({ ends, known: true }));
+    drawLinks(context, canvas, this.draft ? (this.draft[camera] ?? []) : learned);
+    if (this.isClickable) this.drawBalls(context, canvas, camera, canvas.width / 200);
   }
 
   private drawBalls(

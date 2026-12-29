@@ -90,10 +90,15 @@ const transmit = connect({
     motors.update(message.motors, performance.now());
     pictures.setTips(message.tips);
     pictures.setSkeletons(message.skeletons);
+    pictures.setDraft(message.draft?.skeletons ?? null);
     for (const each of panels) each.state(message);
     refresh();
   },
   preview: (message) => view.play(message),
+  draft({ model }) {
+    view.draft(model);
+    stage.setDraft(model !== null);
+  },
   refused({ reason }) {
     refusal = reason;
     refresh();
@@ -101,6 +106,10 @@ const transmit = connect({
   picture: (picture) => pictures.show(picture),
   lost() {
     view.release();
+    // The program sends the draft again when there still is one.
+    view.draft(null);
+    stage.setDraft(false);
+    pictures.setDraft(null);
     state = null;
     isLost = true;
     refresh();
@@ -136,7 +145,7 @@ function refresh(): void {
   tabs.setDone("Learn", hello.learned && state.learning === null);
   lead.show(prompt(state, hello, panel, refusal, show));
   const isFree = state.mode === "ready" && state.learning === null && !state.busy;
-  pictures.setClickable(hello.learned && isFree);
+  pictures.setClickable(hello.learned && isFree && !state.draft);
 }
 
 function stop(): void {

@@ -3,6 +3,7 @@
 import {
   unpackPicture,
   type ArmState,
+  type Draft,
   type Hello,
   type Picture,
   type Preview,
@@ -14,6 +15,7 @@ interface Listeners {
   hello(message: Hello): void;
   state(message: ArmState): void;
   preview(message: Preview): void;
+  draft(message: Draft): void;
   refused(message: Refused): void;
   picture(picture: Picture): void;
   lost(): void;
@@ -32,12 +34,14 @@ export function connect(listeners: Listeners): Send {
         listeners.picture(unpackPicture(data));
         return;
       }
-      const message = JSON.parse(data) as Hello | ArmState | Preview | Refused;
+      const message = JSON.parse(data) as Hello | ArmState | Preview | Draft | Refused;
       switch (message.type) {
         case "hello":
           return listeners.hello(message);
         case "state":
           return listeners.state(message);
+        case "draft":
+          return listeners.draft(message);
         case "preview":
           return listeners.preview(message);
         case "refused":
