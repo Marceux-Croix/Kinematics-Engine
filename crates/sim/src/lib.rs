@@ -11,7 +11,9 @@ mod clutter;
 mod count_servo;
 mod cr10;
 mod faults;
+mod fourbar;
 mod gripper;
+mod linkage;
 mod mesh;
 mod motor;
 mod random;
@@ -20,15 +22,16 @@ mod real_arm;
 mod render;
 mod scene;
 mod so101;
+mod solids;
 mod stickers;
 mod tracks;
 mod world;
 
-pub use arm::{ArmDesign, Surface, arm_with_gripper, desktop_arm};
+pub use arm::{ArmDesign, Coupling, Surface, arm_with_gripper, desktop_arm};
 pub use bus::SimMotorBus;
 pub use by_name::{UnknownArm, design_by_name};
 pub use camera::{Bump, SimCamera, webcam, webcam_around};
-pub use channels::{HEATER, SimChannels, THERMOMETER};
+pub use channels::{ChannelDesign, HEATER, SensorDesign, SimChannels, THERMOMETER};
 pub use clock::Clock;
 pub use clutter::{Bar, desk_clutter};
 pub use count_servo::{
@@ -37,6 +40,8 @@ pub use count_servo::{
 };
 pub use cr10::cr10;
 pub use faults::WebcamFaults;
+pub use fourbar::{four_bar, four_bar_lengths, open_four_bar};
+pub use linkage::{Follow, FourBar, Linkage};
 pub use mesh::{Facet, Mesh};
 pub use random::{random_arm, random_geared_arm};
 pub use raster::Hit;

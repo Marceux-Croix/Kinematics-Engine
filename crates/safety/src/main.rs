@@ -66,7 +66,8 @@ fn open_devices(options: &Options) -> anyhow::Result<Devices> {
             if let Some(viewer) = options.sim_view {
                 world.show_to(viewer)?;
             }
-            let channels = SimChannels::new(world.clock().clone());
+            let design = world.design().channels.clone();
+            let channels = SimChannels::of(design, world.clock().clone());
             Ok((
                 Box::new(SimMotorBus::new(world)),
                 Box::new(channels.clone()),

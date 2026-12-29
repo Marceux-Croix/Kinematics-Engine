@@ -1,7 +1,7 @@
 //! The true design of a simulated arm. Only the simulator, tests and displays
 //! may read it.
 
-use crate::{Bar, Mesh, Scene, Sticker};
+use crate::{Bar, ChannelDesign, Linkage, Mesh, Scene, Sticker};
 use mechanism::{
     ActuationTerm, Actuator, Drive, Joint, JointId, JointKind, Learned, Link, LinkId, Mechanism,
     MotorAddress,
@@ -46,15 +46,46 @@ pub struct ArmDesign {
     pub scene: Scene,
     /// Torque that each motor can hold, in newton meters.
     pub rated_torque: f64,
+    pub coupling: Coupling,
+    /// The outputs and inputs besides the motors and cameras.
+    pub channels: ChannelDesign,
+}
+
+/// How the motors move the joints.
+#[derive(Clone, Debug)]
+pub enum Coupling {
+    /// Motor `i` turns joint `i`, as its term of the actuation map says.
+    Serial,
+    Linked(Linkage),
 }
 
 impl ArmDesign {
     /// Length of the stretched arm in meters: the sum of the steps between its joints.
+    /// For a linked machine, a length that lets a camera see all of it.
     pub fn reach(&self) -> f64 {
+        if let Some([low, high]) = self.linked_bounds() {
+            return 0.9 * (high - low).norm();
+        }
         let joints = self.mechanism.joints.iter().skip(1);
         joints
             .map(|joint| joint.origin.value.translation.vector.norm())
             .sum()
+    }
+
+    /// Two opposite corners around all of a linked machine at its start.
+    pub(crate) fn linked_bounds(&self) -> Option<[Point3<f64>; 2]> {
+        let (Coupling::Linked(_), Some(mesh)) = (&self.coupling, &self.mesh) else {
+            return None;
+        };
+        let poses = mechanism::link_poses(&self.mechanism, &self.start).expect("valid design");
+        let corners = mesh.0.iter().zip(poses).flat_map(|(facets, pose)| {
+            let all = facets.iter().flat_map(|facet| facet.corners);
+            all.map(move |corner| pose * corner.cast::<f64>())
+        });
+        let nowhere = [f64::INFINITY, -f64::INFINITY].map(|v| Point3::new(v, v, v));
+        Some(corners.fold(nowhere, |[low, high], corner| {
+            [low.inf(&corner), high.sup(&corner)]
+        }))
     }
 }
 
@@ -133,6 +164,8 @@ pub(crate) fn chain(base: (f64, f64), segments: Vec<Segment>) -> ArmDesign {
         stickers: vec![],
         scene: Scene::Plain,
         rated_torque: 2.5,
+        coupling: Coupling::Serial,
+        channels: ChannelDesign::bench(),
     }
 }
 
