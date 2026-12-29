@@ -149,6 +149,10 @@ impl<'a> ContactChecker<'a> {
     /// Whether the straight move between two poses is free, checked at steps of
     /// at most `step` radians. A sliding joint moves no farther in one step than a turn
     /// moves the far end of the machine.
+    pub(crate) fn mechanism(&self) -> &'a Mechanism {
+        self.mechanism
+    }
+
     pub fn is_move_free(&self, from: &[f64], to: &[f64], step: f64) -> bool {
         let farthest = from
             .iter()

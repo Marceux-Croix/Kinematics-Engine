@@ -5,7 +5,11 @@ mod background;
 mod channels;
 mod commands;
 #[cfg(test)]
+mod driving_tests;
+#[cfg(test)]
 mod moving_tips_tests;
+#[cfg(test)]
+mod test_arm;
 mod tips;
 
 use crate::{
@@ -25,7 +29,7 @@ use crate::{
 use control::{Jog, Mover, Scene};
 use device::{Camera, CameraInfo, DeviceError, MotorBus, MotorId, MotorInfo, MotorState};
 use mechanism::{
-    Gripper, JointId, Learned, Mechanism, MotorAddress, passive_joints, solve_passive,
+    Gripper, JointId, Learned, Mechanism, MotorAddress, MotorDrives, passive_joints, solve_passive,
 };
 use motion::{ContactChecker, find_tip};
 use protocol::{ArmState, Command, Hello, Measurable, Preview, Running};
@@ -72,6 +76,8 @@ pub struct Arm {
     recorder: Recorder,
     goals: Vec<Option<f64>>,
     joints: Vec<Option<f64>>,
+    /// Motor positions of the same moment, in the order of the model's actuators.
+    measured: Vec<Option<f64>>,
     notice: Option<String>,
     mode: Mode,
     started: Instant,
@@ -84,7 +90,7 @@ const LEARNING: &str = "The machine is learning. Press Stop to end that.";
 const NOT_LEARNED: &str = "Learn the machine first.";
 /// The arm waits for the ghost arm, but no longer than this.
 const LONGEST_PREVIEW: Duration = Duration::from_millis(1500);
-/// An arm that moved farther than this (radians) since its plan was asked for needs
+/// An arm whose motors moved farther than this (radians) since its plan was asked for needs
 /// a new plan.
 const SAME_POSE: f64 = 0.03;
 
@@ -116,6 +122,7 @@ impl Arm {
             recorder: parts.recorder,
             goals: vec![None; count],
             joints: vec![None; count],
+            measured: vec![],
             notice: None,
             mode: Mode::Locked,
             started: Instant::now(),
@@ -208,7 +215,7 @@ impl Arm {
         self.follow_mode();
         self.follow_learning();
         self.follow_cameras();
-        self.joints = self.read_joints();
+        self.read_joints();
         self.follow_planner();
         self.pursue();
         if let Some(hand) = self.hand.as_ref().filter(|_| self.mode == Mode::Guiding) {
@@ -234,20 +241,19 @@ impl Arm {
         self.mode = mode;
     }
 
-    fn read_joints(&self) -> Vec<Option<f64>> {
+    fn read_joints(&mut self) {
         let Some(model) = &self.knowledge.model else {
-            return vec![];
+            self.joints = vec![];
+            return;
         };
         let mut bus = self.bus.clone();
         let mut read = |address: &MotorAddress| {
             let state = bus.read(&MotorId(address.0.clone()));
             state.ok()?.position
         };
-        let known: Vec<_> = model.actuators.iter().map(|a| read(&a.address)).collect();
-        let joints = joints_at(model, |motor| {
-            known[model.actuators.iter().position(|a| a.address == *motor)?]
-        });
-        with_passive(model, joints)
+        self.measured = model.actuators.iter().map(|a| read(&a.address)).collect();
+        let joints = joints_at(model, |motor| measured_at(model, &self.measured, motor));
+        self.joints = with_passive(model, joints);
     }
 
     /// Sends the goals of this cycle to the safety process.
@@ -279,13 +285,18 @@ impl Arm {
         let Some(model) = &self.knowledge.model else {
             return Ok(());
         };
-        for (joint, goal) in goals.iter().enumerate() {
-            let asked = goal.and_then(|goal| model.actuation.motor_goal(JointId(joint), goal));
-            if let Some((motor, position)) = asked {
-                let motor = MotorId(motor.0);
-                self.recorder.goal(&motor, position);
-                self.bus.set_goal(&motor, position)?;
-            }
+        let here: Vec<f64> = self.joints.iter().map(|j| j.unwrap_or_default()).collect();
+        let wanted: Vec<(usize, f64)> = goals
+            .iter()
+            .enumerate()
+            .filter(|(joint, _)| self.joints.get(*joint).is_some_and(Option::is_some))
+            .filter_map(|(joint, goal)| Some((joint, (*goal)?)))
+            .collect();
+        let at = |motor: &MotorAddress| measured_at(model, &self.measured, motor);
+        for (motor, position) in MotorDrives::of(model).motor_goals(&wanted, &here, at) {
+            let motor = MotorId(motor.0);
+            self.recorder.goal(&motor, position);
+            self.bus.set_goal(&motor, position)?;
         }
         Ok(())
     }
@@ -340,6 +351,11 @@ impl Arm {
             self.notice = Some(error.to_string());
         }
     }
+}
+
+fn measured_at(model: &Mechanism, measured: &[Option<f64>], motor: &MotorAddress) -> Option<f64> {
+    let index = model.actuators.iter().position(|a| a.address == *motor)?;
+    *measured.get(index)?
 }
 
 /// Fills in the passive joints of closed loops, once every other joint is known.

@@ -1,7 +1,7 @@
 //! Finds joint positions that bring the tip to a point (damped least squares).
 
 use crate::Tip;
-use mechanism::{JointKind, Mechanism, link_poses, passive_joints, solve_passive};
+use mechanism::{JointKind, Mechanism, MotorDrives, link_poses, passive_joints, solve_passive};
 use nalgebra::{DMatrix, DVector, Point3, Vector3};
 
 #[derive(Clone, Debug)]
@@ -12,7 +12,7 @@ pub struct Reached {
 }
 
 const STEPS: usize = 200;
-/// Largest change of one joint in one step.
+/// Largest change of one motor in one step.
 const LARGEST: f64 = 0.15;
 
 /// A miss below this fraction of the arm's reach counts as arrived.
@@ -20,7 +20,8 @@ const ARRIVED: f64 = 1e-3;
 /// Other starts to try when the present pose leads nowhere.
 const OTHER_STARTS: usize = 12;
 
-/// Moves only joints that a motor drives, and keeps each inside its range. The
+/// Moves only joints that a motor drives, those of one motor together, and keeps
+/// each inside its range. The
 /// present pose is tried first. The answer is the nearest that the search finds,
 /// so check `miss`.
 pub fn reach_point(
@@ -41,7 +42,8 @@ pub fn reach_point_where(
     accept: impl Fn(&[f64]) -> bool,
 ) -> Option<Reached> {
     let size = tip.place(mechanism, present)?.coords.norm();
-    let mut best = search(mechanism, tip, target, present)?;
+    let motors = Motors::of(mechanism);
+    let mut best = search(mechanism, &motors, tip, target, present)?;
     for attempt in 1..=OTHER_STARTS {
         let accepted = accept(&best.positions);
         if best.miss < ARRIVED * size && accepted {
@@ -56,7 +58,8 @@ pub fn reach_point_where(
                 low + (high - low) * spread(attempt, number)
             })
             .collect();
-        let found = search(mechanism, tip, target, &start)?;
+        let start = motors.make_possible(present, &start);
+        let found = search(mechanism, &motors, tip, target, &start)?;
         let better = found.miss < best.miss || !accepted;
         let arrives = found.miss < ARRIVED * size && accept(&found.positions);
         if arrives || (accepted && better) {
@@ -64,6 +67,43 @@ pub fn reach_point_where(
         }
     }
     Some(best)
+}
+
+/// What the motors of one machine can do, for the searches.
+pub(crate) struct Motors {
+    pub drives: MotorDrives,
+    pub per_joint: Vec<f64>,
+    pub ranges: Vec<[f64; 2]>,
+}
+
+impl Motors {
+    pub(crate) fn of(mechanism: &Mechanism) -> Self {
+        let drives = MotorDrives::of(mechanism);
+        Self {
+            per_joint: drives.per_joint(),
+            ranges: mechanism.joints.iter().map(|j| j.range.value).collect(),
+            drives,
+        }
+    }
+
+    /// A pose near `wanted` that the motors can make inside the ranges.
+    pub(crate) fn make_possible(&self, from: &[f64], wanted: &[f64]) -> Vec<f64> {
+        let mut pose = self.drives.possible(from, wanted);
+        let still = vec![0.0; self.drives.all().len()];
+        self.drives.step_within(&mut pose, &still, &self.ranges);
+        pose
+    }
+
+    /// Takes a step of the drives, no motor farther than `largest`.
+    pub(crate) fn step(&self, positions: &mut [f64], steps: &DVector<f64>, largest: f64) {
+        let change = self.drives.effect() * steps;
+        let pairs = change.iter().zip(&self.per_joint);
+        let farthest = pairs.fold(0.0_f64, |most, (c, per)| most.max((c * per).abs()));
+        let shrink = (largest / farthest.max(largest)).min(1.0);
+        let steps = steps * shrink;
+        self.drives
+            .step_within(positions, steps.as_slice(), &self.ranges);
+    }
 }
 
 /// Values from 0 to 1 that cover the space evenly and are always the same.
@@ -74,6 +114,7 @@ fn spread(attempt: usize, number: usize) -> f64 {
 
 fn search(
     mechanism: &Mechanism,
+    motors: &Motors,
     tip: &Tip,
     target: &Point3<f64>,
     start: &[f64],
@@ -97,19 +138,14 @@ fn search(
         if miss < 1e-6 {
             break;
         }
-        let effect = tip_by_joint(mechanism, tip, &place, &positions)?;
+        let effect = tip_by_joint(mechanism, tip, &place, &positions)? * motors.drives.effect();
         let square = &effect * effect.transpose();
         let scale = square.trace().max(1e-12);
         let damped = square + DMatrix::identity(3, 3) * (damping * scale);
         let pull = damped
             .cholesky()?
             .solve(&DVector::from_column_slice(error.as_slice()));
-        let change = effect.transpose() * pull;
-        let shrink = (LARGEST / change.amax().max(LARGEST)).min(1.0);
-        for (index, joint) in mechanism.joints.iter().enumerate() {
-            let [low, high] = joint.range.value;
-            positions[index] = (positions[index] + shrink * change[index]).clamp(low, high);
-        }
+        motors.step(&mut positions, &(effect.transpose() * pull), LARGEST);
     }
     best
 }
@@ -125,7 +161,8 @@ pub fn tip_step(
 ) -> Option<Vec<f64>> {
     const DAMPING: f64 = 1e-6;
     let place = tip.place(mechanism, positions)?;
-    let effect = tip_by_joint(mechanism, tip, &place, positions)?;
+    let drives = MotorDrives::of(mechanism);
+    let effect = tip_by_joint(mechanism, tip, &place, positions)? * drives.effect();
     let square = &effect * effect.transpose();
     let damping = DAMPING * square.trace().max(1e-12);
     let damped = square + DMatrix::identity(3, 3) * damping;
@@ -137,7 +174,7 @@ pub fn tip_step(
     const ASTRAY: f64 = 0.1;
     let shift = DVector::from_column_slice(shift.as_slice());
     let astray = (&effect * &step - &shift).norm();
-    (astray <= ASTRAY * shift.norm()).then(|| step.iter().copied().collect())
+    (astray <= ASTRAY * shift.norm()).then(|| (drives.effect() * step).iter().copied().collect())
 }
 
 /// How the tip moves with each joint. Joints with no motor have no effect.

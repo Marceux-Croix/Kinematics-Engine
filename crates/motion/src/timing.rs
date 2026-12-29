@@ -4,11 +4,12 @@
 //! one smooth curve for all joints, so the arm stays on the checked line.
 
 use crate::curve::Curve;
+use mechanism::MotorDrives;
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pace {
-    /// Radians per second, per second squared and per second cubed.
+    /// Motor radians per second, per second squared and per second cubed.
     pub speed: f64,
     pub acceleration: f64,
     pub jerk: f64,
@@ -55,15 +56,26 @@ impl Way {
 }
 
 impl Trajectory {
+    /// The pace holds for the numbers of the path themselves.
     pub fn new(path: &[Vec<f64>], pace: &Pace) -> Self {
+        Self::through(path, pace, &largest)
+    }
+
+    /// The pace holds for every motor, whatever the joint units are.
+    pub fn of_motors(path: &[Vec<f64>], pace: &Pace, drives: &MotorDrives) -> Self {
+        Self::through(path, pace, &|change| drives.motor_span(change))
+    }
+
+    /// `span` tells how far the fastest mover goes for a change of the path.
+    fn through(path: &[Vec<f64>], pace: &Pace, span: &dyn Fn(&[f64]) -> f64) -> Self {
         let parts = path.windows(2).map(|pair| {
-            let moves = pair[0].iter().zip(&pair[1]).map(|(a, b)| (a - b).abs());
+            let moves: Vec<f64> = pair[0].iter().zip(&pair[1]).map(|(a, b)| b - a).collect();
             Part {
                 way: Way::Straight {
                     from: pair[0].clone(),
                     to: pair[1].clone(),
                 },
-                seconds: duration(moves.fold(0.0, f64::max), pace),
+                seconds: duration(span(&moves), pace),
             }
         });
         Self {
@@ -74,6 +86,20 @@ impl Trajectory {
     /// One smooth motion near all points, without a rest between them. It takes at
     /// least `seconds`, and longer when the pace asks for it.
     pub fn along(points: &[Vec<f64>], seconds: f64, pace: &Pace) -> Self {
+        Self::near(points, seconds, pace, &largest)
+    }
+
+    /// `along`, with the pace held for every motor.
+    pub fn along_motors(
+        points: &[Vec<f64>],
+        seconds: f64,
+        pace: &Pace,
+        drives: &MotorDrives,
+    ) -> Self {
+        Self::near(points, seconds, pace, &|change| drives.motor_span(change))
+    }
+
+    fn near(points: &[Vec<f64>], seconds: f64, pace: &Pace, span: &dyn Fn(&[f64]) -> f64) -> Self {
         let way = Way::Curve(Curve::near(points));
         // The derivatives of a motion of one second tell how long it must take.
         const LOOKS: usize = 2000;
@@ -81,7 +107,7 @@ impl Trajectory {
         let looks: Vec<Vec<f64>> = (0..=LOOKS)
             .map(|look| way.at(smooth(look as f64 * step)))
             .collect();
-        let [speed, acceleration, jerk] = largest_changes(&looks, step);
+        let [speed, acceleration, jerk] = largest_changes(&looks, step, span);
         let needed = (speed / pace.speed)
             .max((acceleration / pace.acceleration).sqrt())
             .max((jerk / pace.jerk).cbrt());
@@ -119,8 +145,12 @@ impl Trajectory {
     }
 }
 
-/// The largest first, second and third derivative of any joint.
-fn largest_changes(looks: &[Vec<f64>], step: f64) -> [f64; 3] {
+fn largest(change: &[f64]) -> f64 {
+    change.iter().fold(0.0, |most, value| most.max(value.abs()))
+}
+
+/// The largest first, second and third derivative of any mover.
+fn largest_changes(looks: &[Vec<f64>], step: f64, span: &dyn Fn(&[f64]) -> f64) -> [f64; 3] {
     let mut values = looks.to_vec();
     [(); 3].map(|()| {
         values = values
@@ -130,8 +160,9 @@ fn largest_changes(looks: &[Vec<f64>], step: f64) -> [f64; 3] {
                 changes.map(|(a, b)| (b - a) / step).collect()
             })
             .collect();
-        let all = values.iter().flatten();
-        all.fold(0.0_f64, |most, value| most.max(value.abs()))
+        values
+            .iter()
+            .fold(0.0_f64, |most, change| most.max(span(change)))
     })
 }
 
@@ -195,7 +226,7 @@ mod tests {
             assert!(time >= seconds && time < 30.1);
             let count = 20_000;
             let looks = trajectory.samples(count);
-            let changes = largest_changes(&looks, time / (count - 1) as f64);
+            let changes = largest_changes(&looks, time / (count - 1) as f64, &largest);
             assert!(changes[0] <= pace.speed * 1.01, "{changes:?}");
             assert!(changes[1] <= pace.acceleration * 1.01, "{changes:?}");
             assert!(changes[2] <= pace.jerk * 1.05, "{changes:?}");

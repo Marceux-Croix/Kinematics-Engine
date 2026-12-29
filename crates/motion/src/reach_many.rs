@@ -2,7 +2,10 @@
 //! least squares). Joints that carry more than one of them are solved for all of
 //! them together.
 
-use crate::{Tip, reach::tip_by_joint};
+use crate::{
+    Tip,
+    reach::{Motors, tip_by_joint},
+};
 use mechanism::{Mechanism, solve_passive};
 use nalgebra::{DMatrix, DVector, Point3};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
@@ -25,7 +28,7 @@ impl ReachedMany {
 }
 
 const STEPS: usize = 60;
-/// Largest change of one joint in one step.
+/// Largest change of one motor in one step.
 const LARGEST: f64 = 0.25;
 /// Other starts to try when the present pose leads nowhere.
 const OTHER_STARTS: usize = 60;
@@ -50,10 +53,11 @@ pub fn reach_points(
         .collect();
     // The same input always gives the same answer.
     let mut random = StdRng::seed_from_u64(11);
+    let motors = Motors::of(mechanism);
     let mut start = present.to_vec();
     let mut best: Option<(bool, ReachedMany)> = None;
     for attempt in 0..=OTHER_STARTS {
-        let found = search(mechanism, targets, &start, near)?;
+        let found = search(mechanism, &motors, targets, &start, near)?;
         let arrived = found.worst() <= near;
         let allowed = accept(&found.positions);
         // A tip that cannot get there must not cost another one its place.
@@ -84,6 +88,7 @@ pub fn reach_points(
                 start[index] = low + (high - low) * random.random_range(0.0..=1.0);
             }
         }
+        start = motors.make_possible(present, &start);
     }
     best.map(|(_, reached)| reached)
 }
@@ -101,6 +106,7 @@ fn carriers(mechanism: &Mechanism, tip: &Tip) -> Vec<bool> {
 
 fn search(
     mechanism: &Mechanism,
+    motors: &Motors,
     targets: &[(Tip, Point3<f64>)],
     start: &[f64],
     near: f64,
@@ -146,25 +152,24 @@ fn search(
         if best.as_ref().is_some_and(|b| b.worst() < 0.1 * near) || stuck > PATIENCE {
             break;
         }
-        // A joint at its stop that is pushed outward takes no part in this step.
+        let mut effect = effect * motors.drives.effect();
+        // A drive whose joint at its stop is pushed outward takes no part in this step.
         let push = effect.transpose() * &error;
-        for (index, joint) in mechanism.joints.iter().enumerate() {
-            let [low, high] = joint.range.value;
-            let outward = (positions[index] <= low && push[index] < 0.0)
-                || (positions[index] >= high && push[index] > 0.0);
+        for (number, drive) in motors.drives.all().iter().enumerate() {
+            let outward = drive.joints.iter().any(|&(joint, ratio)| {
+                let [low, high] = motors.ranges[joint];
+                let way = ratio * push[number];
+                (positions[joint] <= low && way < 0.0) || (positions[joint] >= high && way > 0.0)
+            });
             if outward {
-                effect.column_mut(index).fill(0.0);
+                effect.column_mut(number).fill(0.0);
             }
         }
         let square = &effect * effect.transpose();
         let scale = square.trace().max(1e-12) / rows as f64;
         let damped = square + DMatrix::identity(rows, rows) * (damping * scale);
         let change = effect.transpose() * damped.cholesky()?.solve(&error);
-        let shrink = (LARGEST / change.amax().max(LARGEST)).min(1.0);
-        for (index, joint) in mechanism.joints.iter().enumerate() {
-            let [low, high] = joint.range.value;
-            positions[index] = (positions[index] + shrink * change[index]).clamp(low, high);
-        }
+        motors.step(&mut positions, &change, LARGEST);
     }
     best
 }

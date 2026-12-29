@@ -1,6 +1,7 @@
 //! Closes or opens the gripper until it arrives or holds something.
 
-/// The goal runs this far ahead of the joint, in radians. The safety process takes
+/// The goal runs this far ahead of the motor, in radians. All numbers here are motor
+/// radians. The safety process takes
 /// a larger distance for a blocked motor.
 const LEAD: f64 = 0.04;
 const PROGRESS: f64 = 0.002;

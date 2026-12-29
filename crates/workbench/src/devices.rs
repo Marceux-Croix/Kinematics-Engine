@@ -70,10 +70,16 @@ pub fn open(choice: Choice) -> anyhow::Result<Devices> {
 
 /// The safety process lies in the same folder as this program.
 fn safety_program() -> anyhow::Result<std::path::PathBuf> {
+    // A test lies elsewhere, and `cargo test -p workbench` alone does not build it.
+    #[cfg(test)]
+    return safety_build::program();
+    #[cfg(not(test))]
+    beside_this_program()
+}
+
+#[cfg(not(test))]
+fn beside_this_program() -> anyhow::Result<std::path::PathBuf> {
     let mut path = std::env::current_exe()?;
-    if path.parent().is_some_and(|folder| folder.ends_with("deps")) {
-        path.pop();
-    }
     path.set_file_name(format!("safety-process{}", std::env::consts::EXE_SUFFIX));
     if !path.exists() {
         bail!(
@@ -83,6 +89,9 @@ fn safety_program() -> anyhow::Result<std::path::PathBuf> {
     }
     Ok(path)
 }
+
+#[cfg(test)]
+mod safety_build;
 
 fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Box<dyn Camera>> {
     let (backend, detail) = name.split_once(':').unwrap_or((name, ""));

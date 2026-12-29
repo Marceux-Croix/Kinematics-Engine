@@ -1,0 +1,94 @@
+//! The search on the true models of simulated machines, through the safety process.
+
+use super::*;
+use crate::devices;
+use device::{MotorBus, MotorId};
+use safety::GuardedBus;
+use std::sync::atomic::AtomicBool;
+
+/// The machine with limits that are far too narrow, ready for the search.
+fn narrow(name: &str, joint: usize, range: [f64; 2]) -> (Limits, GuardedBus, Mechanism) {
+    let design = sim::design_by_name(name).unwrap();
+    let folder = std::env::temp_dir().join("ke-limits-test");
+    let motors = format!("sim:{name}");
+    let devices = devices::open(devices::Choice {
+        motors: &motors,
+        cameras: &[],
+        plugins: &folder,
+        allowed: &[],
+        sim_shape: None,
+    })
+    .unwrap();
+    let mut bus = devices.motors;
+    bus.area_is_clear().unwrap();
+    let motors = bus.scan().unwrap();
+    let start = motors
+        .iter()
+        .map(|motor| bus.read(&motor.id).unwrap().position.unwrap())
+        .collect();
+    let mut model = design.mechanism.clone();
+    model.joints[joint].range = Learned::unknown(range, "not measured");
+    let limits = Limits {
+        bus: Cancellable::for_limits(bus.clone()),
+        motors,
+        start,
+        blocks: vec![],
+        model,
+    };
+    (limits, bus, design.mechanism)
+}
+
+/// Searches while the workbench says that it is alive, as its loop does.
+fn find(limits: Limits, bus: &GuardedBus) -> Mechanism {
+    let done = AtomicBool::new(false);
+    let alive = bus.clone();
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            let mut alive = alive;
+            while !done.load(Ordering::SeqCst) {
+                let _ = alive.say_alive();
+                thread::sleep(Duration::from_millis(50));
+            }
+        });
+        let found = limits.find(&|_| {});
+        done.store(true, Ordering::SeqCst);
+        found.unwrap().0
+    })
+}
+
+fn position(bus: &mut GuardedBus, motor: &str) -> f64 {
+    bus.read(&MotorId(motor.into())).unwrap().position.unwrap()
+}
+
+#[test]
+fn the_ends_of_two_jaws_on_one_motor_are_found_and_the_idle_motor_rests() {
+    let (limits, mut bus, truth) = narrow("unit-7", 0, [-0.002, 0.002]);
+    let model = find(limits, &bus);
+    for jaw in [0, 1] {
+        let (found, real) = (
+            model.joints[jaw].range.clone(),
+            truth.joints[jaw].range.value,
+        );
+        assert!(found.is_known(), "{found:?}");
+        for end in 0..2 {
+            assert!((found.value[end] - real[end]).abs() < 0.001, "{found:?}");
+        }
+        // A share of a millimeter, not of a radian.
+        let error = found.deviation.unwrap();
+        assert!(error < 0.001, "{error}");
+    }
+    assert_eq!(position(&mut bus, "3"), 0.0);
+}
+
+#[test]
+fn the_ends_of_the_driven_joint_of_a_linkage_are_found() {
+    let (limits, bus, truth) = narrow("fourbar:1", 0, [-0.05, 0.05]);
+    let model = find(limits, &bus);
+    let (found, real) = (model.joints[0].range.clone(), truth.joints[0].range.value);
+    for end in 0..2 {
+        assert!(
+            (found.value[end] - real[end]).abs() < 0.08,
+            "{found:?} {real:?}"
+        );
+    }
+}

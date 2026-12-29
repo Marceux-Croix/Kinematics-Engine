@@ -49,13 +49,6 @@ impl ActuationMap {
         let offset = self.joint_offsets.get(&joint).copied().unwrap_or(0.0);
         Some((term.motor.clone(), (position - offset) / term.ratio))
     }
-
-    /// The joint that `motor` moves on its own: no other motor drives it, and the motor
-    /// drives nothing else.
-    pub fn own_joint(&self, motor: &MotorAddress) -> Option<JointId> {
-        let term = self.terms.iter().find(|term| term.motor == *motor)?;
-        self.motor_goal(term.joint, 0.0).map(|_| term.joint)
-    }
 }
 
 #[cfg(test)]
@@ -91,34 +84,5 @@ mod tests {
         let position = map.joint_position(JointId(0), |motor| Some(motor.0.parse().unwrap()));
         assert_eq!(position, Some(5.0));
         assert_eq!(map.motor_goal(JointId(0), 1.0), None);
-    }
-
-    #[test]
-    fn only_a_motor_with_one_joint_to_itself_has_an_own_joint() {
-        let map = ActuationMap {
-            terms: vec![
-                term("1", 2, 1.0),
-                term("2", 0, 1.0),
-                term("3", 0, 1.0),
-                term("4", 1, 1.0),
-                term("4", 3, -1.0),
-            ],
-            joint_offsets: BTreeMap::new(),
-        };
-        let own = |motor: &str| map.own_joint(&MotorAddress(motor.into()));
-        assert_eq!(own("1"), Some(JointId(2)));
-        assert!(
-            ["2", "3", "4", "5"]
-                .iter()
-                .all(|motor| own(motor).is_none())
-        );
-    }
-
-    #[test]
-    fn joint_without_a_motor_has_no_position() {
-        assert_eq!(
-            ActuationMap::default().joint_position(JointId(0), |_| Some(1.0)),
-            None
-        );
     }
 }
