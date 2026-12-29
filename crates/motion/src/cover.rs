@@ -1,0 +1,151 @@
+//! Capsules that cover the points seen on one part. The part's own capsules only join its
+//! joints, and much of a real part lies outside them.
+
+use mechanism::Link;
+use nalgebra::Point3;
+
+/// Two ends and a radius.
+pub type Capsule = (Point3<f64>, Point3<f64>, f64);
+
+/// Most capsules for one part.
+const PIECES: usize = 12;
+/// Fewer points than this say nothing about the shape.
+const FEWEST_POINTS: usize = 4;
+/// A point this many times farther out than nine of ten others is a tracking error.
+const STRAY: f64 = 1.3;
+
+/// The capsules of the part, and one more from them to each group of points outside them.
+pub fn cover(link: &Link) -> Vec<Capsule> {
+    let mut points: Vec<Reach> = link
+        .points
+        .iter()
+        .filter_map(|point| Reach::new(point.value, &link.shape))
+        .collect();
+    if points.len() < FEWEST_POINTS {
+        return link.shape.clone();
+    }
+    points.sort_by(|a, b| a.length().total_cmp(&b.length()));
+    let usual = points[(points.len() - 1) * 9 / 10].length();
+    points.retain(|point| point.length() <= STRAY * usual);
+
+    let core = 0.5 * points[points.len() / 2].length();
+    let thin = link.shape.iter().map(|(a, b, r)| (*a, *b, r.min(core)));
+    thin.chain(groups(&points).iter().map(|group| around(group)))
+        .collect()
+}
+
+/// A seen point and the nearest place on the lines between the joints.
+#[derive(Clone, Copy)]
+struct Reach {
+    point: Point3<f64>,
+    root: Point3<f64>,
+}
+
+impl Reach {
+    fn new(point: Point3<f64>, shape: &[Capsule]) -> Option<Self> {
+        let roots = shape.iter().map(|(a, b, _)| nearest(&point, a, b));
+        let root = roots.min_by(|a, b| (a - point).norm().total_cmp(&(b - point).norm()))?;
+        Some(Self { point, root })
+    }
+
+    fn length(&self) -> f64 {
+        (self.point - self.root).norm()
+    }
+}
+
+/// Splits the points in groups that are as small as `PIECES` groups can be. The first
+/// point of a group is its middle.
+fn groups(points: &[Reach]) -> Vec<Vec<Reach>> {
+    let mut middles = vec![points[points.len() - 1]];
+    let near = |point: &Reach, middles: &[Reach]| {
+        let distances = middles.iter().map(|m| (m.point - point.point).norm());
+        distances
+            .enumerate()
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .unwrap_or((0, 0.0))
+    };
+    while middles.len() < PIECES.min(points.len()) {
+        let distance = |point: &&Reach| near(point, &middles).1;
+        let Some(farthest) = points
+            .iter()
+            .max_by(|a, b| distance(a).total_cmp(&distance(b)))
+        else {
+            break;
+        };
+        middles.push(*farthest);
+    }
+    let mut groups: Vec<Vec<Reach>> = middles.iter().map(|middle| vec![*middle]).collect();
+    for point in points {
+        groups[near(point, &middles).0].push(*point);
+    }
+    groups
+}
+
+fn around(group: &[Reach]) -> Capsule {
+    let middle = group[0];
+    let away =
+        |reach: &Reach| (reach.point - nearest(&reach.point, &middle.root, &middle.point)).norm();
+    let radius = group.iter().map(away).fold(0.0, f64::max);
+    (middle.root, middle.point, radius)
+}
+
+fn nearest(point: &Point3<f64>, start: &Point3<f64>, end: &Point3<f64>) -> Point3<f64> {
+    let along = end - start;
+    let at = (point - start).dot(&along) / along.norm_squared().max(1e-18);
+    start + along * at.clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mechanism::Learned;
+
+    fn part(points: &[[f64; 3]]) -> Link {
+        Link {
+            name: "part".into(),
+            points: points
+                .iter()
+                .map(|&p| Learned::estimated(p.into(), 0.0))
+                .collect(),
+            shape: vec![(Point3::origin(), Point3::new(0.0, 0.0, 1.0), 0.05)],
+        }
+    }
+
+    fn inside(point: [f64; 3], capsules: &[Capsule]) -> bool {
+        let point = Point3::from(point);
+        let away = |(a, b, r): &Capsule| (point - nearest(&point, a, b)).norm() - r;
+        capsules.iter().any(|capsule| away(capsule) < 1e-9)
+    }
+
+    /// Points on a box that lies beside the line between the joints.
+    fn beside() -> Vec<[f64; 3]> {
+        (0..60)
+            .map(|n| {
+                let [x, y, z] = [n % 5, (n / 5) % 3, n / 15].map(f64::from);
+                [0.1 + 0.02 * x, 0.05 * y - 0.05, 0.2 * z]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_seen_point_is_covered_and_free_space_stays_free() {
+        let points = beside();
+        let capsules = cover(&part(&points));
+        assert!(points.iter().all(|&point| inside(point, &capsules)));
+        assert!(!inside([-0.15, 0.0, 0.5], &capsules));
+        assert!(!inside([0.3, 0.0, 0.5], &capsules));
+    }
+
+    #[test]
+    fn a_tracking_error_far_away_adds_nothing() {
+        let mut points = beside();
+        points.push([3.0, 0.0, 0.5]);
+        assert!(!inside([1.5, 0.0, 0.5], &cover(&part(&points))));
+    }
+
+    #[test]
+    fn a_part_without_points_keeps_its_own_capsules() {
+        let bare = part(&[]);
+        assert_eq!(cover(&bare), bare.shape);
+    }
+}

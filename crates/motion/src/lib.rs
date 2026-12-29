@@ -1,6 +1,7 @@
 //! Turns a target into joint positions, for any mechanism in the graph.
 
 mod collision;
+mod cover;
 mod curve;
 mod path;
 mod reach;
