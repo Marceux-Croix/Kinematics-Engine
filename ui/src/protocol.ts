@@ -27,6 +27,10 @@ export interface Joint {
 export interface Mechanism {
   links: { name: string; shape: [Triple, Triple, number][] }[];
   joints: Joint[];
+  /** Links that must meet. A robot file (URDF) cannot describe them. */
+  loops?: unknown[];
+  actuators?: { address: string }[];
+  actuation?: { terms: { motor: string; joint: number; ratio: number }[] };
   millimeters_per_unit?: Learned<number> | null;
   /** Where the cameras stand, in the frame of the first link. */
   cameras?: { pose: Learned<Pose> }[];
@@ -80,6 +84,15 @@ export interface PluginInfo {
   problem: string | null;
 }
 
+/** An output or input that the machine has besides motors and cameras. */
+export interface Channel {
+  id: string;
+  /** What it acts on or measures, in the words of the device. */
+  quantity: string;
+  unit: string;
+  range: [number, number];
+}
+
 export interface Hello {
   type: "hello";
   model: Mechanism | null;
@@ -95,6 +108,8 @@ export interface Hello {
   sequence: Sequence;
   saved: string[];
   plugins: PluginInfo[];
+  outputs: Channel[];
+  inputs: Channel[];
   /** The step that is not possible, with the reason. */
   problem: [number, string] | null;
 }
@@ -124,6 +139,9 @@ export interface ArmState {
   notice: string | null;
   /** For each camera, the learned links in fractions of the picture. */
   skeletons: Line[][];
+  /** What each output is set to. */
+  outputs: { id: string; value: number }[];
+  readings: { id: string; value: number | null }[];
 }
 
 /** A planned motion for the ghost arm. */
@@ -147,6 +165,7 @@ export type Command =
   | { type: "jog_joint"; joint: number; speed: number }
   | { type: "jog_tip"; direction: Triple }
   | { type: "gripper"; open: boolean }
+  | { type: "set_output"; output: string; value: number }
   | { type: "set_gripper"; joint: number | null; open: number; closed: number }
   | { type: "set_length"; joints: [number, number]; millimeters: number }
   | { type: "set_boxes"; boxes: Box[] }

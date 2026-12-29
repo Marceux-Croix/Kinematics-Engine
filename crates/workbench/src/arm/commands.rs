@@ -1,6 +1,7 @@
 //! What each command does with the arm.
 
 use super::*;
+use device::OutputBus;
 
 impl Arm {
     pub fn obey(&mut self, command: Command) -> Done {
@@ -31,6 +32,11 @@ impl Arm {
                 Ok(())
             }
             Command::Gripper { open } => self.go(Action::Gripper { open }),
+            Command::SetOutput { output, value } => {
+                self.may_move()?;
+                let sent = self.bus.set_output(&output, value);
+                sent.map_err(|error| error.to_string())
+            }
             Command::SetGripper {
                 joint,
                 open,

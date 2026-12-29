@@ -61,9 +61,9 @@ pub enum Coupling {
 
 impl ArmDesign {
     /// Length of the stretched arm in meters: the sum of the steps between its joints.
-    /// For a linked machine, a length that lets a camera see all of it.
+    /// For a linked or branched machine, a length that lets a camera see all of it.
     pub fn reach(&self) -> f64 {
-        if let Some([low, high]) = self.linked_bounds() {
+        if let Some([low, high]) = self.whole_bounds() {
             return 0.9 * (high - low).norm();
         }
         let joints = self.mechanism.joints.iter().skip(1);
@@ -72,11 +72,17 @@ impl ArmDesign {
             .sum()
     }
 
-    /// Two opposite corners around all of a linked machine at its start.
-    pub(crate) fn linked_bounds(&self) -> Option<[Point3<f64>; 2]> {
-        let (Coupling::Linked(_), Some(mesh)) = (&self.coupling, &self.mesh) else {
-            return None;
-        };
+    /// Two opposite corners around all of a machine at its start, when it is not one
+    /// chain of joints.
+    pub(crate) fn whole_bounds(&self) -> Option<[Point3<f64>; 2]> {
+        let joints = &self.mechanism.joints;
+        let branched = joints.iter().enumerate().any(|(index, joint)| {
+            joints[..index]
+                .iter()
+                .any(|other| other.parent == joint.parent)
+        });
+        let chain = matches!(self.coupling, Coupling::Serial) && !branched;
+        let mesh = self.mesh.as_ref().filter(|_| !chain)?;
         let poses = mechanism::link_poses(&self.mechanism, &self.start).expect("valid design");
         let corners = mesh.0.iter().zip(poses).flat_map(|(facets, pose)| {
             let all = facets.iter().flat_map(|facet| facet.corners);

@@ -2,6 +2,7 @@
 //! and reports.
 
 mod background;
+mod channels;
 mod commands;
 
 use crate::{
@@ -47,6 +48,7 @@ pub struct Arm {
     motors: Vec<MotorInfo>,
     cameras: Vec<SharedCamera>,
     views: Vec<CameraInfo>,
+    channels: channels::Channels,
     knowledge: Knowledge,
     changed: bool,
     mover: Mover,
@@ -87,6 +89,7 @@ impl Arm {
         let count = parts.knowledge.joint_count();
         Ok(Self {
             motors: bus.scan()?,
+            channels: channels::Channels::of(&mut bus)?,
             bus,
             views: parts.cameras.iter().map(|camera| camera.info()).collect(),
             watch: BumpWatch::start(parts.cameras.clone())?,
@@ -134,6 +137,8 @@ impl Arm {
             saved: self.desk.saved(),
             plugins: self.plugins.list(),
             problem: self.desk.problem.clone(),
+            outputs: self.channels.outputs.clone(),
+            inputs: self.channels.inputs.clone(),
         }
     }
 
@@ -317,6 +322,8 @@ impl Arm {
             bumped: self.bumped.clone(),
             notice: self.notice.clone(),
             skeletons,
+            outputs: self.channels.values(&self.bus),
+            readings: self.channels.readings(&mut self.bus),
         }
     }
 

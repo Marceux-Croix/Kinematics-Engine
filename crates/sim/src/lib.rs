@@ -13,6 +13,7 @@ mod cr10;
 mod faults;
 mod fourbar;
 mod gripper;
+mod leap_hand;
 mod linkage;
 mod mesh;
 mod motor;
@@ -42,6 +43,7 @@ pub use count_servo::{
 pub use cr10::cr10;
 pub use faults::WebcamFaults;
 pub use fourbar::{four_bar, four_bar_lengths, open_four_bar};
+pub use leap_hand::leap_hand;
 pub use linkage::{Follow, FourBar, Linkage};
 pub use mesh::{Facet, Mesh};
 pub use packet_machine::packet_machine;

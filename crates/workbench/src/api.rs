@@ -19,6 +19,7 @@ pub fn routes(shared: &Shared) -> Router<Shared> {
         .route("/api/state", get(state))
         .route("/api/hello", get(hello))
         .route("/api/model.urdf", get(urdf))
+        .route("/api/model.mjcf", get(mjcf))
         .route("/api/export", get(export))
         .layer(middleware::from_fn_with_state(shared.clone(), admit))
 }
@@ -61,14 +62,24 @@ async fn hello(State(shared): State<Shared>) -> Json<Hello> {
 
 async fn urdf(State(shared): State<Shared>) -> Response {
     let model = shared.control.hello.borrow().model.clone();
-    match model.as_ref().map(mechanism::to_urdf) {
+    let text = model.as_ref().map(mechanism::to_urdf);
+    model_file("machine.urdf", text)
+}
+
+/// The model for MuJoCo, which can hold closed loops.
+async fn mjcf(State(shared): State<Shared>) -> Response {
+    let model = shared.control.hello.borrow().model.clone();
+    let text = model.as_ref().map(mechanism::to_mjcf);
+    model_file("machine.xml", text)
+}
+
+/// A model file to save. `None` before the machine is learned.
+fn model_file<E: ToString>(name: &str, text: Option<Result<String, E>>) -> Response {
+    match text {
         Some(Ok(text)) => {
-            let kind = (header::CONTENT_TYPE, "application/xml");
-            let name = (
-                header::CONTENT_DISPOSITION,
-                "attachment; filename=\"machine.urdf\"",
-            );
-            ([kind, name], text).into_response()
+            let kind = (header::CONTENT_TYPE, "application/xml".to_string());
+            let file = format!("attachment; filename=\"{name}\"");
+            ([kind, (header::CONTENT_DISPOSITION, file)], text).into_response()
         }
         Some(Err(reason)) => (StatusCode::CONFLICT, reason.to_string()).into_response(),
         None => (StatusCode::CONFLICT, "Learn the machine first.").into_response(),

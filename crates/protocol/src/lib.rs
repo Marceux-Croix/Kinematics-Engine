@@ -7,4 +7,4 @@ mod report;
 
 pub use command::{Answer, Command};
 pub use plugin::{ControlInfo, ControlShape, PluginInfo, PluginKind};
-pub use report::{ArmState, Hello, Measurable, Preview, Running, ToWindow};
+pub use report::{ArmState, Hello, Measurable, OutputValue, Preview, Running, ToWindow};

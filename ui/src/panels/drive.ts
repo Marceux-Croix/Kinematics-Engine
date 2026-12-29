@@ -1,6 +1,7 @@
 /** The screen on which the user moves the machine. */
 
-import { button, make } from "../elements";
+import { ChannelList } from "../channelList";
+import { button, drawer, make } from "../elements";
 import { JointList } from "../jointList";
 import type { ArmState, Hello, Send } from "../protocol";
 import { tipPad } from "../tipPad";
@@ -15,6 +16,8 @@ export class DrivePanel implements Panel {
   readonly element = make("div");
   private readonly grip = make("div", { className: "block", hidden: true });
   private readonly joints: JointList;
+  private readonly channels: ChannelList;
+  private readonly others: HTMLDetailsElement;
   private ways = directions(upOf(null));
 
   constructor(send: Send) {
@@ -24,6 +27,8 @@ export class DrivePanel implements Panel {
       jog: (joint, speed) => send({ type: "jog_joint", joint, speed }),
       letGo,
     });
+    this.channels = new ChannelList(send);
+    this.others = drawer("Other outputs and inputs", this.channels.element);
     this.grip.append(
       make("h2", {}, "Grip"),
       make(
@@ -43,6 +48,7 @@ export class DrivePanel implements Panel {
       ),
       make("h2", {}, "Joints"),
       this.joints.element,
+      this.others,
     );
   }
 
@@ -57,14 +63,18 @@ export class DrivePanel implements Panel {
     this.joints.hold(joint);
   }
 
-  hello({ model }: Hello): void {
+  hello(message: Hello): void {
+    const { model, outputs, inputs } = message;
+    this.others.hidden = outputs.length + inputs.length === 0;
+    this.channels.hello(message);
     this.grip.hidden = !model?.gripper;
     this.joints.setModel(model);
     this.ways = directions(upOf(model));
   }
 
-  state({ joints, goals }: ArmState): void {
+  state({ joints, goals, outputs, readings }: ArmState): void {
     this.joints.update(joints, goals);
+    this.channels.update(outputs, readings);
   }
 
   action({ bumped }: ArmState): MainAction | null {

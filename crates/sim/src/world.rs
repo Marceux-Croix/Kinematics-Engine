@@ -1,7 +1,7 @@
 //! The state of the simulated arm over time, shared by its motors and cameras.
 
 use crate::{ArmDesign, Clock, Coupling, motor::Servo};
-use mechanism::{JointId, MotorAddress, link_poses};
+use mechanism::{JointId, LinkId, MotorAddress, link_poses};
 use nalgebra::{Isometry3, Vector3, center};
 use std::{
     io,
@@ -314,7 +314,8 @@ fn holding_torques(design: &ArmDesign, joints: &[f64]) -> Vec<f64> {
             let joint = &design.mechanism.joints[index];
             let frame = poses[joint.child.0];
             let axis = frame * joint.axis.value;
-            let torque: f64 = (joint.child.0..poses.len())
+            let torque: f64 = (0..poses.len())
+                .filter(|&link| carries(design, joint.child, link))
                 .map(|link| {
                     let (start, end, _) = design.mechanism.links[link].shape[0];
                     let middle = poses[link] * center(&start, &end);
@@ -325,6 +326,18 @@ fn holding_torques(design: &ArmDesign, joints: &[f64]) -> Vec<f64> {
             -torque / design.rated_torque
         })
         .collect()
+}
+
+/// Whether `link` is `from` or hangs on it.
+fn carries(design: &ArmDesign, from: LinkId, mut link: usize) -> bool {
+    while link != from.0 {
+        let joints = &design.mechanism.joints;
+        match joints.iter().find(|joint| joint.child.0 == link) {
+            Some(joint) => link = joint.parent.0,
+            None => return false,
+        }
+    }
+    true
 }
 
 fn to_motor(design: &ArmDesign, joint: usize, position: f64) -> f64 {
