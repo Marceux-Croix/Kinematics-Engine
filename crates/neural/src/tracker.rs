@@ -6,7 +6,7 @@ use crate::{
     shrink::{shrink, to_large, to_small},
 };
 use std::sync::{Arc, Mutex};
-use vision::{Gray, Sharpener, Tracker, center, pick_points};
+use vision::{Gray, Seen, Sharpener, Tracker, center, pick_points};
 
 /// Pictures that the network looks at together. The first one is always among them.
 const TOGETHER: usize = 8;
@@ -15,6 +15,9 @@ const SEEN: f32 = 0.5;
 /// From this score a place counts even when it cannot be made sharp, for example because the
 /// part has turned and looks different now.
 const SURE: f32 = 0.9;
+/// The usual error of such a place against a sharp one, about 1.6 to 0.6 pixels in the sets
+/// of `docs/trials/tracker-comparison.md`.
+const BLUR: f64 = 2.5;
 
 pub struct NeuralTracker {
     model: Arc<Model>,
@@ -85,7 +88,7 @@ impl NeuralTracker {
     }
 
     /// Follows the points in more pictures of the same move.
-    fn go_on(&mut self, pictures: Vec<Gray>) -> Vec<Vec<Option<[f64; 2]>>> {
+    fn go_on(&mut self, pictures: Vec<Gray>) -> Vec<Vec<Option<Seen>>> {
         let found = match self.try_follow(&pictures) {
             Ok(found) => found,
             Err(error) => {
@@ -108,8 +111,14 @@ impl NeuralTracker {
             let (rough, sure) = (above(SEEN), above(SURE));
             let sharp = start.sharpener.sharpen(picture, &rough);
             let best = sharp.into_iter().zip(sure);
-            best.map(|(sharp, sure)| sharp.or(sure).map(center))
-                .collect()
+            best.map(|(sharp, sure)| {
+                let sharp = sharp.map(|place| Seen::sharp(center(place)));
+                sharp.or(sure.map(|place| Seen {
+                    place: center(place),
+                    blur: BLUR,
+                }))
+            })
+            .collect()
         };
         pictures.into_iter().zip(found).map(sharpen).collect()
     }
@@ -130,7 +139,7 @@ impl Tracker for NeuralTracker {
         places
     }
 
-    fn next(&mut self, picture: Gray) -> Vec<Option<[f64; 2]>> {
+    fn next(&mut self, picture: Gray) -> Vec<Option<Seen>> {
         self.go_on(vec![picture]).pop().unwrap_or_default()
     }
 
@@ -138,7 +147,7 @@ impl Tracker for NeuralTracker {
         self.since.clear();
     }
 
-    fn follow(&mut self, pictures: Vec<Gray>) -> Vec<Vec<Option<[f64; 2]>>> {
+    fn follow(&mut self, pictures: Vec<Gray>) -> Vec<Vec<Option<Seen>>> {
         self.restart();
         self.go_on(pictures)
     }

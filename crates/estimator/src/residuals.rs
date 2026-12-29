@@ -55,7 +55,8 @@ impl Motions {
 }
 
 /// Distance in pixels between seen and predicted, or `None` when the point is
-/// not part of the fit or falls behind the camera.
+/// not part of the fit or falls behind the camera. A place that is less exact counts less:
+/// its distance is divided by its blur.
 pub(crate) fn error(
     fit: &Fit,
     seen: &Observations,
@@ -65,7 +66,8 @@ pub(crate) fn error(
 ) -> Option<Vector2<f64>> {
     let pixel = seen.tracks[track].pixels[pose]?;
     let predicted = predicted(fit, seen, motions, track, pose)?;
-    Some(Vector2::new(predicted.x - pixel[0], predicted.y - pixel[1]))
+    let miss = Vector2::new(predicted.x - pixel[0], predicted.y - pixel[1]);
+    Some(miss / seen.tracks[track].blur_at(pose))
 }
 
 /// The pixel where the fit puts a point in a pose.
@@ -95,6 +97,7 @@ pub(crate) fn row(
     let link = motions.link(pose, motor);
     let moved = link * point;
     let place = fit.to_camera[camera];
+    let sharp = 1.0 / seen.tracks[track].blur_at(pose);
     let in_camera = place * moved;
     let lens = &fit.lenses[camera];
     let by_position = pixel_by_position(lens, &in_camera);
@@ -146,11 +149,14 @@ pub(crate) fn row(
             to_pixel * (before.rotation * sweep),
         ));
     }
+    for (_, effect) in &mut shared {
+        *effect *= sharp;
+    }
     Some(Row {
         track,
         error,
         shared,
-        point: to_pixel * link.rotation.to_rotation_matrix().matrix(),
+        point: to_pixel * link.rotation.to_rotation_matrix().matrix() * sharp,
     })
 }
 

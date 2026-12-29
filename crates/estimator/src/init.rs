@@ -181,10 +181,7 @@ fn only_camera(seen: &Observations, camera: usize) -> Observations {
         if track.camera == camera {
             track.clone()
         } else {
-            Track {
-                camera: track.camera,
-                pixels: vec![None; track.pixels.len()],
-            }
+            Track::new(track.camera, vec![None; track.pixels.len()])
         }
     };
     Observations {
