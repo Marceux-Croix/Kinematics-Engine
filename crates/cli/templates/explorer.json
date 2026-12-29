@@ -1,0 +1,15 @@
+[
+  {
+    "call": { "call": "next_pose", "poses": [[0.0, 1.0]], "reach": 0.5, "settings": [] },
+    "answer": { "answer": "pose", "value": [0.25, 1.0] }
+  },
+  {
+    "call": {
+      "call": "next_pose",
+      "poses": [[0.0, 1.0], [0.25, 1.0]],
+      "reach": 0.5,
+      "settings": []
+    },
+    "answer": { "answer": "pose", "value": [0.0, 1.25] }
+  }
+]

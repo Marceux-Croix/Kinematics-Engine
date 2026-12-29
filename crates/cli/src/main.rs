@@ -2,6 +2,7 @@
 //! window.
 
 mod connection;
+mod template;
 mod words;
 
 use anyhow::bail;
@@ -61,6 +62,9 @@ enum Task {
     Export { file: PathBuf },
     /// Sends any command as JSON, for example '{"type":"stop"}'.
     Send { json: String },
+    /// Makes a new plugin from a template, builds it and runs its test. No
+    /// workbench is needed.
+    NewPlugin(template::NewPlugin),
 }
 
 #[derive(Subcommand)]
@@ -90,6 +94,9 @@ enum SequenceTask {
 
 fn main() -> anyhow::Result<()> {
     let options = Options::parse();
+    if let Task::NewPlugin(wanted) = &options.task {
+        return template::make(wanted);
+    }
     let workbench = Connection::to(options.port);
     let index = |joint: usize| match joint.checked_sub(1) {
         Some(index) => Ok(index),
@@ -111,6 +118,7 @@ fn main() -> anyhow::Result<()> {
             }
             return Ok(());
         }
+        Task::NewPlugin(_) => unreachable!("answered before"),
         Task::AreaIsClear => Command::AreaIsClear,
         Task::Stop => Command::Stop,
         Task::Learn => Command::Learn,

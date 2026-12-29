@@ -1,7 +1,10 @@
 //! The core's side: a motor bus that asks the safety process for everything.
 
 use crate::messages::{Mode, Report, Request};
-use device::{DeviceError, MotorBus, MotorId, MotorInfo, MotorState};
+use device::{
+    DeviceError, InputBus, InputInfo, MotorBus, MotorId, MotorInfo, MotorState, OutputBus,
+    OutputInfo, Reading,
+};
 use std::{
     io::{BufRead, BufReader, Write},
     process::{Child, ChildStdin, Command, Stdio},
@@ -26,6 +29,11 @@ struct Shared {
 struct Latest {
     motors: Option<Vec<MotorInfo>>,
     states: Vec<MotorState>,
+    outputs: Vec<OutputInfo>,
+    inputs: Vec<InputInfo>,
+    values: Vec<(String, f64)>,
+    readings: Vec<Reading>,
+    cycled: bool,
     mode: Mode,
     reason: Option<String>,
     lost: Option<String>,
@@ -50,6 +58,11 @@ impl GuardedBus {
             latest: Mutex::new(Latest {
                 motors: None,
                 states: vec![],
+                outputs: vec![],
+                inputs: vec![],
+                values: vec![],
+                readings: vec![],
+                cycled: false,
                 mode: Mode::Locked,
                 reason: None,
                 lost: None,
@@ -71,7 +84,7 @@ impl GuardedBus {
         });
         let bus = Self { shared };
         let waiting = |latest: &mut Latest| {
-            latest.lost.is_none() && (latest.motors.is_none() || latest.states.is_empty())
+            latest.lost.is_none() && (latest.motors.is_none() || !latest.cycled)
         };
         let (latest, timeout) = bus
             .shared
@@ -118,6 +131,11 @@ impl GuardedBus {
         (latest.mode, latest.reason.clone())
     }
 
+    /// What the safety process has set each output to.
+    pub fn output_values(&self) -> Vec<(String, f64)> {
+        self.shared.latest().values.clone()
+    }
+
     fn ask(&self, request: &Request) -> Result<(), DeviceError> {
         let mut line = serde_json::to_vec(request).expect("requests are plain data");
         line.push(b'\n');
@@ -150,12 +168,21 @@ impl Latest {
     fn take(&mut self, report: Report) {
         match report {
             Report::Motors { motors } => self.motors = Some(motors),
+            Report::Channels { outputs, inputs } => {
+                self.outputs = outputs;
+                self.inputs = inputs;
+            }
             Report::Failed { reason } => self.lost = Some(reason),
             Report::Cycle {
                 mode,
                 reason,
                 states,
+                outputs,
+                readings,
             } => {
+                self.values = outputs;
+                self.readings = readings;
+                self.cycled = true;
                 self.mode = mode;
                 self.reason = reason;
                 self.states = states;
@@ -203,5 +230,41 @@ impl MotorBus for GuardedBus {
     /// The core may not switch torque. Hand guiding is a mode of its own.
     fn set_torque(&mut self, _: &MotorId, _: bool) -> Result<(), DeviceError> {
         Ok(())
+    }
+}
+
+impl OutputBus for GuardedBus {
+    fn outputs(&mut self) -> Result<Vec<OutputInfo>, DeviceError> {
+        Ok(self.shared.latest().outputs.clone())
+    }
+
+    fn set_output(&mut self, id: &str, value: f64) -> Result<(), DeviceError> {
+        if !self.shared.latest().outputs.iter().any(|o| o.id == id) {
+            return Err(DeviceError::UnknownChannel(id.into()));
+        }
+        if !value.is_finite() {
+            return Err(DeviceError::InvalidValue(id.into()));
+        }
+        self.ask(&Request::Set {
+            output: id.into(),
+            value,
+        })
+    }
+}
+
+impl InputBus for GuardedBus {
+    fn inputs(&mut self) -> Result<Vec<InputInfo>, DeviceError> {
+        Ok(self.shared.latest().inputs.clone())
+    }
+
+    fn read_input(&mut self, id: &str) -> Result<Reading, DeviceError> {
+        let latest = self.shared.latest();
+        if let Some(reason) = &latest.lost {
+            return Err(DeviceError::Lost(reason.clone()));
+        }
+        let reading = latest.readings.iter().find(|reading| reading.id == id);
+        reading
+            .cloned()
+            .ok_or_else(|| DeviceError::UnknownChannel(id.into()))
     }
 }

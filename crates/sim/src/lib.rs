@@ -1,36 +1,50 @@
-//! A simulated arm on a table, seen by simulated webcams. The motors and the
-//! cameras are backends of the `device` interfaces.
+//! A simulated arm on a table, seen by simulated webcams. The motors, the cameras, a
+//! heater and a thermometer are backends of the `device` interfaces.
 
 mod arm;
 mod bus;
 mod by_name;
 mod camera;
+mod channels;
 mod clock;
 mod clutter;
+mod count_servo;
 mod cr10;
 mod faults;
+mod fourbar;
 mod gripper;
+mod linkage;
 mod mesh;
 mod motor;
+mod packet_machine;
 mod random;
 mod raster;
 mod real_arm;
 mod render;
 mod scene;
 mod so101;
+mod solids;
 mod stickers;
 mod tracks;
 mod world;
 
-pub use arm::{ArmDesign, Surface, arm_with_gripper, desktop_arm};
+pub use arm::{ArmDesign, Coupling, Surface, arm_with_gripper, desktop_arm};
 pub use bus::SimMotorBus;
 pub use by_name::{UnknownArm, design_by_name};
 pub use camera::{Bump, SimCamera, webcam, webcam_around};
+pub use channels::{ChannelDesign, HEATER, SensorDesign, SimChannels, THERMOMETER};
 pub use clock::Clock;
 pub use clutter::{Bar, desk_clutter};
+pub use count_servo::{
+    COUNTS_PER_TURN, CountFeedback, CountMotor, CountServoBus, ZERO_COUNT, centirpm, counts,
+    radians, speed_radians,
+};
 pub use cr10::cr10;
 pub use faults::WebcamFaults;
+pub use fourbar::{four_bar, four_bar_lengths, open_four_bar};
+pub use linkage::{Follow, FourBar, Linkage};
 pub use mesh::{Facet, Mesh};
+pub use packet_machine::packet_machine;
 pub use random::{random_arm, random_geared_arm};
 pub use raster::Hit;
 pub use scene::Scene;
@@ -38,3 +52,7 @@ pub use so101::so101;
 pub use stickers::Sticker;
 pub use tracks::{SurfacePoint, see_points, surface_points};
 pub use world::{SimWorld, Truth};
+
+/// Names the environment variable with the address where simulated cameras listen for
+/// the pose of an arm that another process simulates.
+pub const VIEW_VARIABLE: &str = "KINEMATICS_SIM_VIEW";

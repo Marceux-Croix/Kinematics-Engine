@@ -29,6 +29,17 @@ pub(crate) mod tracker {
     });
 }
 
+pub(crate) mod driver {
+    wasmtime::component::bindgen!({
+        world: "driver-plugin",
+        path: "wit",
+        additional_derives: [serde::Serialize, serde::Deserialize, PartialEq],
+    });
+}
+
+pub use driver::exports::kinematics::plugin::driver::{
+    Input, InputState, Inventory, Motor, MotorState, Output,
+};
 pub use exporter::exports::kinematics::plugin::exporter::Document;
 pub use exporter::kinematics::plugin::types::{Picture, Place, Setting};
 
@@ -41,6 +52,7 @@ pub enum Kind {
     Exporter,
     Explorer,
     Tracker,
+    Driver,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -64,6 +76,30 @@ pub enum Call {
         now: Picture,
     },
     Restart,
+    Scan,
+    ReadMotor {
+        motor: String,
+    },
+    SetGoal {
+        motor: String,
+        position: f64,
+    },
+    SetCaps {
+        motor: String,
+        speed: f64,
+        torque: f64,
+    },
+    SetTorque {
+        motor: String,
+        on: bool,
+    },
+    SetOutput {
+        output: String,
+        value: f64,
+    },
+    ReadInput {
+        input: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -74,6 +110,11 @@ pub enum Answer {
     Points(Vec<Place>),
     Seen(Vec<Option<Place>>),
     Done,
+    Inventory(Inventory),
+    Motor(MotorState),
+    Input(InputState),
+    /// A driver could not do what was asked, and says why.
+    Failed(String),
 }
 
 impl Call {
@@ -95,6 +136,16 @@ impl Call {
                 places.len() == points && places.iter().flatten().all(finite)
             }
             (Self::Restart, Answer::Done) => true,
+            (Self::Scan, Answer::Inventory(_)) => true,
+            (Self::ReadMotor { .. }, Answer::Motor(_) | Answer::Failed(_)) => true,
+            (Self::ReadInput { .. }, Answer::Input(_) | Answer::Failed(_)) => true,
+            (
+                Self::SetGoal { .. }
+                | Self::SetCaps { .. }
+                | Self::SetTorque { .. }
+                | Self::SetOutput { .. },
+                Answer::Done | Answer::Failed(_),
+            ) => true,
             _ => false,
         };
         good.then_some(())

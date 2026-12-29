@@ -96,7 +96,8 @@ pub fn tracker(step: f64, extra: &str) -> Vec<u8> {
     )
 }
 
-pub const NEEDS: [(&str, &str); 3] = [
+pub const NEEDS: [(&str, &str); 4] = [
+    ("driver", "devices"),
     ("exporter", "model"),
     ("explorer", "motors"),
     ("tracker", "frames"),
@@ -116,4 +117,75 @@ pub fn write(folder: &Path, kind: &str, version: &str, code: &[u8]) {
     );
     fs::write(folder.join("plugin.toml"), manifest).unwrap();
     fs::write(folder.join("plugin.wasm"), code).unwrap();
+}
+
+/// A driver with no motor, one heater and one thermometer that always shows 25.
+/// Setting an output does nothing.
+pub fn driver() -> Vec<u8> {
+    driver_that("")
+}
+
+/// The same driver, with extra code before it sets an output.
+pub fn driver_that(on_output: &str) -> Vec<u8> {
+    let export = |function: &str| format!("kinematics:plugin/driver@1.0.0#{function}");
+    let text = |at: u32, start: u32, length: u32| {
+        format!(
+            "(i32.store (i32.const {at}) (i32.const {start})) \
+             (i32.store (i32.const {}) (i32.const {length}))",
+            at + 4
+        )
+    };
+    let number = |at: u32, value: f64| format!("(f64.store (i32.const {at}) (f64.const {value}))");
+    // The inventory lies at 0, the output at 64 and the input at 128.
+    let inventory = [
+        text(0, 0, 0),
+        text(8, 64, 1),
+        text(16, 128, 1),
+        text(64, 300, 1),
+        text(72, 301, 4),
+        text(80, 305, 8),
+        number(88, 0.0),
+        number(96, 1.0),
+        number(104, 0.0),
+        number(112, 10.0),
+        number(120, 0.0),
+        text(128, 313, 1),
+        text(136, 314, 11),
+        text(144, 325, 7),
+        number(152, -10.0),
+        number(160, 60.0),
+        number(168, 10.0),
+        number(176, 0.0),
+    ]
+    .concat();
+    let done = "(i32.store8 (i32.const 200) (i32.const 0)) (i32.const 200)";
+    // A failed call with an empty reason.
+    let failed = "(i32.store8 (i32.const 208) (i32.const 1)) (i32.const 208)";
+    component(
+        "driver-plugin",
+        &format!(
+            r#"(data (i32.const 300) "hheatfractionttemperaturecelsius")
+            (global $time (mut f64) (f64.const 0))
+            (func (export "{scan}") (result i32) {inventory} (i32.const 0))
+            (func (export "{motor}") (param i32 i32) (result i32) {failed})
+            (func (export "{goal}") (param i32 i32 f64) (result i32) {done})
+            (func (export "{caps}") (param i32 i32 f64 f64) (result i32) {done})
+            (func (export "{torque}") (param i32 i32 i32) (result i32) {done})
+            (func (export "{output}") (param i32 i32 f64) (result i32) {on_output} {done})
+            (func (export "{input}") (param i32 i32) (result i32)
+              (global.set $time (f64.add (global.get $time) (f64.const 1)))
+              (i32.store8 (i32.const 224) (i32.const 0))
+              (f64.store (i32.const 232) (global.get $time))
+              (i32.store8 (i32.const 240) (i32.const 1))
+              (f64.store (i32.const 248) (f64.const 25))
+              (i32.const 224))"#,
+            scan = export("scan"),
+            motor = export("read-motor"),
+            goal = export("set-goal"),
+            caps = export("set-caps"),
+            torque = export("set-torque"),
+            output = export("set-output"),
+            input = export("read-input"),
+        ),
+    )
 }

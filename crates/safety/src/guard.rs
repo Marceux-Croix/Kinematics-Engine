@@ -3,9 +3,14 @@
 use crate::{
     Limits,
     hand::Hand,
+    inputs::Inputs,
     messages::{Mode, Request},
+    outputs::Outputs,
 };
-use device::{DeviceError, MotorBus, MotorId, MotorInfo, MotorState};
+use device::{
+    DeviceError, InputBus, InputInfo, MotorBus, MotorId, MotorInfo, MotorState, OutputBus,
+    OutputInfo, Reading,
+};
 use std::time::Duration;
 
 /// Bad readings in a row that stop the arm. One alone may be a bad reading.
@@ -21,6 +26,8 @@ pub struct Guard {
     bus: Box<dyn MotorBus>,
     limits: Limits,
     motors: Vec<Watched>,
+    outputs: Option<Outputs>,
+    inputs: Option<Inputs>,
     mode: Mode,
     reason: Option<String>,
     last_word: Duration,
@@ -59,10 +66,39 @@ impl Guard {
             bus,
             limits,
             motors,
+            outputs: None,
+            inputs: None,
             mode: Mode::Locked,
             reason: None,
             last_word: Duration::ZERO,
         })
+    }
+
+    /// Adds the other outputs and inputs of the machine. Every output is put at rest.
+    pub fn with_channels(
+        mut self,
+        outputs: Box<dyn OutputBus>,
+        inputs: Box<dyn InputBus>,
+    ) -> Result<Self, DeviceError> {
+        self.outputs = Some(Outputs::new(outputs)?);
+        self.inputs = Some(Inputs::new(inputs)?);
+        Ok(self)
+    }
+
+    pub fn outputs(&self) -> Vec<OutputInfo> {
+        self.outputs.as_ref().map_or(vec![], Outputs::infos)
+    }
+
+    pub fn inputs(&self) -> Vec<InputInfo> {
+        self.inputs.as_ref().map_or(vec![], Inputs::infos)
+    }
+
+    pub fn output_values(&self) -> Vec<(String, f64)> {
+        self.outputs.as_ref().map_or(vec![], Outputs::values)
+    }
+
+    pub fn readings(&self) -> Vec<Reading> {
+        self.inputs.as_ref().map_or(vec![], Inputs::readings)
     }
 
     pub fn motors(&self) -> Vec<MotorInfo> {
@@ -93,6 +129,7 @@ impl Guard {
                 speed,
                 torque,
             } => self.lower_caps(&motor, speed, torque),
+            Request::Set { output, value } => self.set_output(&output, value, now),
             Request::Stop => {
                 self.stop("Stop was pressed.");
                 Ok(())
@@ -141,8 +178,17 @@ impl Guard {
                 trouble = trouble.or(fault);
             }
         }
+        if let Some(inputs) = &mut self.inputs {
+            trouble = trouble.or(inputs.read(now, STRIKES));
+        }
+        if let Some(outputs) = &mut self.outputs
+            && let Err(error) = outputs.send(now)
+        {
+            trouble = trouble.or(Some(error.to_string()));
+        }
         let silent = now.saturating_sub(self.last_word) > self.limits.silence;
-        if silent && self.is_moving() {
+        let busy = self.is_moving() || self.outputs.as_ref().is_some_and(Outputs::is_active);
+        if silent && busy {
             trouble = trouble.or(Some("The main program stopped answering.".into()));
         }
         if let Some(reason) = trouble.filter(|_| self.mode != Mode::Stopped) {
@@ -150,9 +196,12 @@ impl Guard {
         }
     }
 
-    /// Holds every motor where it is. A motor that fails does not keep the
-    /// others from being told.
+    /// Puts every output at rest and holds every motor where it is. A device that
+    /// fails does not keep the others from being told.
     pub fn stop(&mut self, reason: &str) {
+        if let Some(outputs) = &mut self.outputs {
+            outputs.rest();
+        }
         self.mode = Mode::Stopped;
         self.reason = Some(reason.into());
         for motor in &mut self.motors {
@@ -186,6 +235,10 @@ impl Guard {
                 self.limits.guiding_speed.min(motor.info.max_speed),
                 self.limits.guiding_torque,
             )?;
+        }
+        // A person is about to touch the machine.
+        if let Some(outputs) = &mut self.outputs {
+            outputs.rest();
         }
         self.mode = Mode::Guiding;
         Ok(())
@@ -234,6 +287,17 @@ impl Guard {
         }
         motor.goal = Some(goal);
         self.bus.set_goal(id, goal)
+    }
+
+    /// Like a goal, a value is ignored unless the machine is ready.
+    fn set_output(&mut self, id: &str, value: f64, now: Duration) -> Result<(), DeviceError> {
+        if self.mode != Mode::Ready {
+            return Ok(());
+        }
+        match &mut self.outputs {
+            Some(outputs) => outputs.want(id, value, now),
+            None => Err(DeviceError::UnknownChannel(id.into())),
+        }
     }
 
     fn lower_caps(&mut self, id: &MotorId, speed: f64, torque: f64) -> Result<(), DeviceError> {

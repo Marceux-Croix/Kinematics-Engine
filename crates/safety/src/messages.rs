@@ -1,7 +1,7 @@
 //! What the core may ask and what the safety process answers. One JSON message
 //! per line.
 
-use device::{MotorId, MotorInfo, MotorState};
+use device::{InputInfo, MotorId, MotorInfo, MotorState, OutputInfo, Reading};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -20,6 +20,11 @@ pub enum Request {
         motor: MotorId,
         speed: f64,
         torque: f64,
+    },
+    /// Sets an output. The value is cut to the safe range.
+    Set {
+        output: String,
+        value: f64,
     },
     Stop,
     /// A person wants to move the arm by hand. Works only from `Ready`.
@@ -46,11 +51,19 @@ pub enum Mode {
 pub enum Report {
     /// Sent once at the start.
     Motors { motors: Vec<MotorInfo> },
+    /// Sent once at the start, before the motors.
+    Channels {
+        outputs: Vec<OutputInfo>,
+        inputs: Vec<InputInfo>,
+    },
     Cycle {
         mode: Mode,
         /// Why the arm stopped, in words for the user.
         reason: Option<String>,
         states: Vec<MotorState>,
+        /// What each output is set to now.
+        outputs: Vec<(String, f64)>,
+        readings: Vec<Reading>,
     },
     /// The motors cannot be used at all.
     Failed { reason: String },

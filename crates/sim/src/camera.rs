@@ -88,7 +88,10 @@ pub fn webcam_around(
 ) -> CameraModel {
     let poses = world.truth().link_poses;
     let sum: Vector3<f64> = poses.iter().map(|pose| pose.translation.vector).sum();
-    let middle = Point3::from(sum / poses.len() as f64);
+    let middle = match world.design().linked_bounds() {
+        Some([low, high]) => nalgebra::center(&low, &high),
+        None => Point3::from(sum / poses.len() as f64),
+    };
     let (direction, height) = (direction.to_radians(), height.to_radians());
     let level = Vector3::new(direction.cos(), direction.sin(), 0.0);
     let away = level * height.cos() + Vector3::z() * height.sin();
