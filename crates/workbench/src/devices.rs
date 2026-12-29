@@ -6,7 +6,7 @@ use device::Camera;
 use mechanism::Mechanism;
 use nalgebra::Point3;
 use safety::GuardedBus;
-use sim::{SimCamera, SimWorld, WebcamFaults, design_by_name, webcam};
+use sim::{SimCamera, SimWorld, WebcamFaults, design_by_name, webcam, webcam_around};
 use std::{net::UdpSocket, process::Command};
 
 pub struct Devices {
@@ -72,13 +72,22 @@ fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Box<dyn C
                 Some(place) => (place, true),
                 None => (detail, false),
             };
-            let eye = match place {
-                "front" => Point3::new(0.62, -0.42, 0.45),
-                "side" => Point3::new(-0.20, -0.75, 0.38),
-                other => bail!("there is no simulated camera named {other:?}"),
-            };
             let size = [1280, 720];
-            let model = webcam(place, eye, Point3::new(0.0, 0.0, 0.24), 58.0, size);
+            let small = |eye| webcam(place, eye, Point3::new(0.0, 0.0, 0.24), 58.0, size);
+            let around = |place| webcam_around(world, place, 55.0, size);
+            // An arm with its true shape can have any size.
+            let real = world.design().mesh.is_some();
+            let mut model = match place {
+                "front" if real => around([20.0, 25.0, 2.0]),
+                "side" if real => around([80.0, 25.0, 2.0]),
+                "front" => small(Point3::new(0.62, -0.42, 0.45)),
+                "side" => small(Point3::new(-0.20, -0.75, 0.38)),
+                other => match three_numbers(other) {
+                    Some(place) => around(place),
+                    None => bail!("there is no simulated camera named {other:?}"),
+                },
+            };
+            model.name = place.into();
             let camera = SimCamera::new(world.clone(), model, size);
             Ok(Box::new(if poor {
                 camera.with_faults(WebcamFaults::poor(place.len() as u64))
@@ -90,9 +99,24 @@ fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Box<dyn C
     }
 }
 
+/// Reads "20:25:2": direction and height in degrees about the middle of the arm, and the
+/// distance in lengths of the arm.
+fn three_numbers(place: &str) -> Option<[f64; 3]> {
+    let numbers: Option<Vec<f64>> = place.split(':').map(|n| n.parse().ok()).collect();
+    numbers?.try_into().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_camera_can_stand_anywhere_around_an_arm() {
+        let world = SimWorld::new(design_by_name("so101").unwrap(), sim::Clock::manual());
+        let camera = open_camera("sim:110:50:1.5-poor", Some(&world)).unwrap();
+        assert_eq!(camera.info().name, "110:50:1.5");
+        assert!(open_camera("sim:110:50", Some(&world)).is_err());
+    }
 
     #[test]
     fn an_unknown_camera_is_named_in_the_error() {

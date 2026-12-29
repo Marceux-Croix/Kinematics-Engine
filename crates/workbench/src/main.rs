@@ -28,11 +28,12 @@ use std::{net::SocketAddr, path::PathBuf};
 #[derive(Parser)]
 struct Options {
     /// Where the motors are: "sim:desktop", "sim:bare", "sim:stickered",
-    /// "sim:gripper" or "sim:random:<seed>:<joints>".
+    /// "sim:gripper", "sim:so101", "sim:cr10+gripper" or "sim:random:<seed>:<joints>".
     #[arg(long, default_value = "sim:desktop")]
     motors: String,
 
-    /// Where a picture comes from: "sim:front" or "sim:side", with "-poor" at the
+    /// Where a picture comes from: "sim:front", "sim:side" or "sim:110:50:1.5" (direction,
+    /// height and distance about the arm), with "-poor" at the
     /// end for a poor webcam. Repeat for more cameras.
     #[arg(long, default_values_t = [String::from("sim:front-poor"), String::from("sim:side-poor")])]
     camera: Vec<String>,
