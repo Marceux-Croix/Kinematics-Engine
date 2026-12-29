@@ -148,12 +148,19 @@ fn learn(
     let ranges: Vec<_> = (0..motors).map(range).collect();
     let matches = matches(&fit, &real);
     let exam = Exam::new(&world, start, &seen.motors[0], &ranges);
-    let (verdicts, too_near) = exam.judge(&learned, &seen.motors[0], &views, &matches);
+    let (verdicts, stands) = exam.judge(&learned, &seen.motors[0], &views, &matches);
     let passive = passive_error(world.design(), &learned, &matches, ranges[0]);
     let passive = passive.map_or(String::new(), |error| format!("{error:.2}"));
     if env::var("TIPS").is_ok() {
         let design = &world.design().mechanism;
-        let found = tip_errors(&exam, &learned, &seen.motors[0], &model, design, &verdicts);
+        let found = tip_errors(
+            &exam,
+            &learned,
+            &seen.motors[0],
+            &views,
+            design,
+            (&verdicts, &stands),
+        );
         match found {
             Some(found) => eprintln!(
                 "tips: {} of {} poses, median {:.2} mm, worst {:.2} mm",
@@ -179,13 +186,14 @@ fn learn(
         .collect();
     let doubt = (0..fit.solved.len()).find_map(|joint| fit.doubt(joint));
     Ok(format!(
-        "{},{},{wrong},{},{},{:.2},{},{too_near:.3},{},{},{passive},{thought},{:.0}",
+        "{},{},{wrong},{},{},{:.2},{},{:.3},{},{},{passive},{thought},{:.0}",
         known.len() - wrong,
         verdicts.len() - known.len(),
         learned.loops.len(),
         world.design().mechanism.loops.len(),
         fit.pixel_error,
         seen.motors.len(),
+        stands.too_near,
         doubt.unwrap_or("").replace(',', ";"),
         details.join(" | "),
         moved.as_secs_f64()

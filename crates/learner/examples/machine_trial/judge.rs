@@ -98,7 +98,7 @@ impl Exam {
         eye.inverse() * motion * eye
     }
 
-    /// One verdict for each learned link, and by what share the machine seems too near.
+    /// One verdict for each learned link, and where the whole machine really stands.
     /// `matches` names the real links that each learned part can be. Of these, or of all without
     /// a name, it is the one that moves most like it.
     pub fn judge(
@@ -107,7 +107,7 @@ impl Exam {
         reference: &[f64],
         cameras: &[CameraModel],
         matches: &[Vec<usize>],
-    ) -> (Vec<Verdict>, f64) {
+    ) -> (Vec<Verdict>, Place) {
         // A camera that saw too little has no place in the learned machine.
         let has_place = |camera: &CameraModel| camera.pose.is_known();
         let judge = learned.cameras.iter().position(has_place).unwrap_or(0);
@@ -199,8 +199,23 @@ impl Exam {
                 }
             })
             .collect();
-        (verdicts, farther)
+        let place = Place {
+            camera: judge,
+            too_near: farther,
+            shift,
+        };
+        (verdicts, place)
     }
+}
+
+/// Where the machine stands before a camera. One camera hardly shows the distance, and it is no
+/// part of the machine.
+pub struct Place {
+    pub camera: usize,
+    /// By what share the learned machine is too near.
+    pub too_near: f64,
+    /// Brings the learned places, in the frame of the camera, to their real distance.
+    pub shift: Vector3<f64>,
 }
 
 /// Sums for the size `s` that brings `s * (motion p - turn p)` nearest to the real shifts.

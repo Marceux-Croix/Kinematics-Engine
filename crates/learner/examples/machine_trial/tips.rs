@@ -3,9 +3,10 @@
 //!
 //! One length is given, as a person would measure it: the distance between the two known
 //! axes that are the farthest apart. An end is the followed point on the last link of a branch
-//! that is the farthest from the axis of that link.
+//! that is the farthest from the axis of that link. The machine stands where the judge found it:
+//! an error of its distance from the camera would mark a spot beside the real end.
 
-use crate::judge::{Exam, Verdict, learned_poses};
+use crate::judge::{Exam, Place, Verdict, learned_poses};
 use mechanism::{CameraModel, Mechanism};
 use nalgebra::{Isometry3, Point3, Vector3};
 
@@ -25,9 +26,9 @@ pub fn tip_errors(
     exam: &Exam,
     learned: &Mechanism,
     reference: &[f64],
-    camera: &CameraModel,
+    cameras: &[CameraModel],
     real: &Mechanism,
-    verdicts: &[Verdict],
+    (verdicts, stands): (&[Verdict], &Place),
 ) -> Option<TipErrors> {
     let known = || verdicts.iter().filter(|verdict| verdict.is_known);
     let first = learned_poses(learned, reference, &vec![0.0; reference.len()]);
@@ -47,8 +48,9 @@ pub fn tip_errors(
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .filter(|(_, seems)| *seems > 0.0)?;
     let size = length / seems;
-    let eye = learned.cameras[0].pose.value.inverse();
-    let to_world = |place: Point3<f64>| camera.pose.value * ((eye * place) * size);
+    let eye = learned.cameras[stands.camera].pose.value.inverse();
+    let camera = cameras[stands.camera].pose.value;
+    let to_world = |place: Point3<f64>| camera * ((eye * place + stands.shift) * size);
 
     let millimeters = real
         .millimeters_per_unit

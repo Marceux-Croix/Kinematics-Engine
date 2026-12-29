@@ -3,7 +3,6 @@
 
 use device::{Camera, Frame, MotorBus};
 use mechanism::JointId;
-use nalgebra::{Isometry3, Point3};
 use neural::{Model, NeuralTracker, TrackerFiles};
 use sim::*;
 use std::{path::Path, sync::Arc, time::Duration};
@@ -16,9 +15,11 @@ const SECONDS: usize = 30;
 const EVERY: usize = 5;
 /// Share of the followed points that must lie on the right part.
 const ON_THE_RIGHT_PART: f64 = 0.95;
-/// Share of the visible points that must be followed, on average.
-const FOLLOWED: f64 = 0.3;
 const JOINTS: usize = 6;
+/// Points that must be followed in each picture, on average: a rigid part shows its motion with
+/// three, and some more make up for lost ones. This was a share of the visible points until
+/// plain places joined the clear ones. Many of those are tried and few are followed.
+const FOLLOWED: f64 = 4.0 * JOINTS as f64;
 /// A point sits on the outline as often as inside it, so a part within this many pixels
 /// counts as being there.
 const NEAR: i32 = 5;
@@ -62,9 +63,6 @@ impl View {
     }
 }
 
-/// A followed point: its link, and its place in the frame of that link.
-type Spot = (usize, Point3<f64>);
-
 fn watch(tracker: &mut dyn Tracker, arm: &str, scene: Scene, place: [f64; 3], seed: u64) {
     let design = ArmDesign {
         scene,
@@ -80,16 +78,16 @@ fn watch(tracker: &mut dyn Tracker, arm: &str, scene: Scene, place: [f64; 3], se
         bus.set_torque(&motor.id, false).unwrap();
     }
     let start = world.truth().joints;
-    let mut look = |turns: [f64; JOINTS]| -> (Gray, View, Vec<Isometry3<f64>>) {
+    let mut look = |turns: [f64; JOINTS]| -> (Gray, View) {
         for ((joint, from), turn) in start.iter().enumerate().zip(turns) {
             world.push_joint(JointId(joint), from + turn);
         }
         world.clock().wait(Duration::from_millis(66));
         let taken = picture(&camera.capture().unwrap());
         let view = View(camera.true_hits().unwrap());
-        (taken, view, world.truth().link_poses)
+        (taken, view)
     };
-    let (first, view, poses) = look([0.0; JOINTS]);
+    let (first, view) = look([0.0; JOINTS]);
     let moving: Vec<Gray> = (0..JOINTS)
         .flat_map(|joint| [FIRST_TURN, -FIRST_TURN].map(|turn| (joint, turn)))
         .map(|(joint, turn)| {
@@ -99,32 +97,20 @@ fn watch(tracker: &mut dyn Tracker, arm: &str, scene: Scene, place: [f64; 3], se
         })
         .collect();
 
-    let lens = &model.lens.value;
-    let spot_at = |place: &[f64; 2]| -> Option<Spot> {
+    let link_at = |place: &[f64; 2]| -> Option<usize> {
         let ([x, y], hit) = *view.around(*place).first()?;
         // A mark farther from the arm is on the table, for example the edge of a shadow.
         let middle = [x, y].map(|value| f64::from(value) + 0.5);
-        if (middle[0] - place[0]).hypot(middle[1] - place[1]) > 2.0 {
-            return None;
-        }
-        // The lens bends the picture a little, so the ray is found by trying.
-        let mut flat = [0.0, 0.0];
-        for _ in 0..10 {
-            let seen = lens.project(&Point3::new(flat[0], flat[1], 1.0))?;
-            flat[0] += (f64::from(x) + 0.5 - seen.x) / lens.focal;
-            flat[1] += (f64::from(y) + 0.5 - seen.y) / lens.focal;
-        }
-        let depth = f64::from(hit.depth);
-        let there = model.pose.value * Point3::new(flat[0] * depth, flat[1] * depth, depth);
-        Some((hit.link, poses[hit.link].inverse() * there))
+        let is_beside = (middle[0] - place[0]).hypot(middle[1] - place[1]) > 2.0;
+        (!is_beside).then_some(hit.link)
     };
     let places = tracker.start(first, &moving);
-    let spots: Vec<Option<Spot>> = places.iter().map(spot_at).collect();
+    let links: Vec<Option<usize>> = places.iter().map(link_at).collect();
 
-    let (mut visible, mut followed, mut right) = (0, 0, 0);
+    let (mut pictures, mut followed, mut right) = (0, 0, 0);
     for index in 1..=SECONDS * PICTURES_A_SECOND {
         let time = index as f64 / PICTURES_A_SECOND as f64;
-        let (picture, view, poses) = look(std::array::from_fn(|joint| swing(joint, time)));
+        let (picture, view) = look(std::array::from_fn(|joint| swing(joint, time)));
         if index % EVERY != 0 {
             continue;
         }
@@ -132,11 +118,10 @@ fn watch(tracker: &mut dyn Tracker, arm: &str, scene: Scene, place: [f64; 3], se
         if index % PICTURES_A_SECOND != 0 {
             continue;
         }
-        for (spot, now) in spots.iter().zip(&now) {
-            let Some((link, point)) = spot else { continue };
+        pictures += 1;
+        for (link, now) in links.iter().zip(&now) {
+            let Some(link) = link else { continue };
             let on_link = |place: [f64; 2]| view.around(place).iter().any(|(_, h)| h.link == *link);
-            let truth = model.project(&(poses[*link] * point));
-            visible += usize::from(truth.is_some_and(|truth| on_link([truth.x, truth.y])));
             if let Some(now) = now {
                 followed += 1;
                 right += usize::from(on_link(now.place));
@@ -145,13 +130,13 @@ fn watch(tracker: &mut dyn Tracker, arm: &str, scene: Scene, place: [f64; 3], se
     }
     let share = |part: usize, all: usize| part as f64 / all as f64;
     println!(
-        "{arm}: {} points, {:.3} of the visible followed, {:.3} on the right part",
+        "{arm}: {} points, {:.1} followed in each picture, {:.3} on the right part",
         places.len(),
-        share(followed, visible),
+        share(followed, pictures),
         share(right, followed)
     );
     assert!(share(right, followed) >= ON_THE_RIGHT_PART);
-    assert!(share(followed, visible) >= FOLLOWED);
+    assert!(share(followed, pictures) >= FOLLOWED);
 }
 
 fn watch_with_the_usual_tracker(arm: &str, scene: Scene, place: [f64; 3], seed: u64) {
