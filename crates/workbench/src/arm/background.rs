@@ -13,6 +13,10 @@ impl Arm {
             start,
             result,
         } = plan;
+        if purpose == Purpose::Correct {
+            self.correct(result.ok().map(|(legs, _)| legs));
+            return;
+        }
         let of_sequence = matches!(purpose, Purpose::Run | Purpose::Check);
         let (legs, preview) = match result {
             Ok(planned) => planned,
@@ -33,7 +37,7 @@ impl Arm {
         }
         let wait = match purpose {
             Purpose::Move => Duration::from_secs_f64(preview.seconds).min(LONGEST_PREVIEW),
-            Purpose::Run | Purpose::LookAgain | Purpose::Check => Duration::ZERO,
+            Purpose::Run | Purpose::LookAgain | Purpose::Check | Purpose::Correct => Duration::ZERO,
         };
         if purpose != Purpose::Run {
             self.preview = Some(preview);
@@ -54,6 +58,7 @@ impl Arm {
             self.notice = Some("The machine moved meanwhile. Ask again.".into());
             return;
         }
+        self.correction = None;
         self.mover.run(legs, wait, &present);
         self.running = Some(purpose);
     }
