@@ -58,9 +58,25 @@ const HOLD: f64 = 1e15;
 /// Focal lengths of webcams, as multiples of the picture width: views from 90 to 35
 /// degrees. Nothing is preferred inside this range.
 const FOCAL_RANGE: [f64; 2] = [0.5, 1.6];
-/// How much stronger the pull back into the range is than the one on distortion. Clear
+/// How much stronger than the usual lens prior the pull back into the range is. Clear
 /// data can still win, for a camera of another kind.
 const FOCAL_PULL: f64 = 2000.0;
+
+/// The usual range of the first number for distortion. The errors of followed points are not
+/// random, and they can look like a strongly bent picture: without a limit the lens took
+/// them up, and the whole machine bent with it. See `docs/trials/lens-hold.md`.
+const USUAL_BEND: f64 = 0.1;
+/// How much stronger than the usual lens prior the pull back into that range is.
+const BEND_PULL: f64 = 1e5;
+/// The same for the second number, which is held at zero. The points on a machine do not show
+/// it apart from the first one.
+const SECOND_PULL: f64 = 1e6;
+
+/// The pull on each number for distortion, and how far the number is from where it may be.
+fn bend_excess(radial: [f64; 2]) -> [(f64, f64); 2] {
+    let first = radial[0] - radial[0].clamp(-USUAL_BEND, USUAL_BEND);
+    [(BEND_PULL, first), (SECOND_PULL, radial[1])]
+}
 
 /// How far a focal length is outside the usual range, as a logarithm.
 pub(crate) fn focal_excess(fit: &Fit, camera: usize) -> f64 {
@@ -143,6 +159,12 @@ pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f
     let lenses: f64 = fit
         .lenses
         .iter()
+        .flat_map(|lens| bend_excess(lens.radial))
+        .map(|(pull, excess)| pull * options.lens_prior * excess * excess)
+        .sum();
+    let bends: f64 = fit
+        .lenses
+        .iter()
         .flat_map(|lens| lens.radial)
         .map(|k| options.lens_prior * k * k)
         .sum();
@@ -163,7 +185,7 @@ pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f
         .iter()
         .map(|pair| across(fit, *pair).norm_squared())
         .sum();
-    pixels + lenses + views + gears + CLOSE_PULL * loops + TIE_PULL * ties
+    pixels + lenses + bends + views + gears + CLOSE_PULL * loops + TIE_PULL * ties
 }
 
 /// The cost for comparing two answers. A point on the arm that an answer leaves
@@ -279,9 +301,14 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
             normal.shared[(start, start)] += FOCAL_PULL * options.lens_prior;
             normal.gradient[start] += FOCAL_PULL * options.lens_prior * excess;
         }
-        for (index, k) in lens.radial.iter().enumerate() {
-            normal.shared[(start + 1 + index, start + 1 + index)] += options.lens_prior;
-            normal.gradient[start + 1 + index] += options.lens_prior * k;
+        for (index, (pull, excess)) in bend_excess(lens.radial).into_iter().enumerate() {
+            let at = start + 1 + index;
+            normal.shared[(at, at)] += options.lens_prior;
+            normal.gradient[at] += options.lens_prior * lens.radial[index];
+            if excess != 0.0 {
+                normal.shared[(at, at)] += pull * options.lens_prior;
+                normal.gradient[at] += pull * options.lens_prior * excess;
+            }
         }
         if options.free == Free::EverythingButLenses {
             for index in 0..LENS_SIZE {
