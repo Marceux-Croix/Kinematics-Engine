@@ -7,7 +7,7 @@ use crate::{
 };
 use device::{Camera, DeviceError, Frame, MotorBus, MotorId, MotorInfo, MotorState};
 use estimator::{find_structure, fit, to_mechanism};
-use learner::{End, Explorer, InformedExplorer, Plan, ProbePlan, Prober, Tools, watch_arm};
+use learner::{End, Explorer, InformedExplorer, Open, Plan, ProbePlan, Prober, Tools, watch_arm};
 use mechanism::{JointId, Learned, Mechanism, MotorAddress};
 use motion::{Block, ContactChecker, Surroundings};
 use plugins::{PluginExplorer, PluginTracker};
@@ -278,6 +278,24 @@ struct Limits {
     model: Mechanism,
 }
 
+/// Why not both ends of a joint are known. The nearest cause that a person can change
+/// comes first.
+fn why_open(ends: &[End; 2]) -> Option<&'static str> {
+    let is = |wanted: Open| {
+        let open = |end: &End| matches!(end, End::NotFound(_, why) if *why == wanted);
+        ends.iter().any(open)
+    };
+    if is(Open::InTheWay) {
+        Some("something is in the way before the end of its travel")
+    } else if is(Open::NoLoad) {
+        Some("the motor cannot feel an end, so it keeps to the places that it has visited")
+    } else if is(Open::TurnsFar) {
+        Some("no end within half a turn, so it keeps to that")
+    } else {
+        None
+    }
+}
+
 /// How long a person has to look at a stopped arm.
 const PATIENCE: Duration = Duration::from_secs(120);
 const TRIES: usize = 3;
@@ -308,12 +326,9 @@ impl Limits {
                 joints(&self.model, &pose)[index]
             });
             range.sort_by(f64::total_cmp);
-            let proven = ends.iter().all(|end| matches!(end, End::Found(_)));
-            self.model.joints[index].range = if proven {
-                Learned::estimated(range, END_ERROR)
-            } else {
-                let reason = "something is in the way before the end of its travel";
-                Learned::unknown(range, reason)
+            self.model.joints[index].range = match why_open(&ends) {
+                None => Learned::estimated(range, END_ERROR),
+                Some(reason) => Learned::unknown(range, reason),
             };
         }
         let floor = lowest(&self.model, reached.into_iter());

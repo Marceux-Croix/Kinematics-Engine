@@ -12,5 +12,5 @@ mod routine;
 pub use explore::{Explorer, InformedExplorer};
 pub use look::LearnError;
 pub use look_again::{find_camera, is_bumped, is_bumped_at_rest};
-pub use probe::{End, ProbePlan, Prober};
+pub use probe::{End, Open, ProbePlan, Prober};
 pub use routine::{Plan, Tools, Watched, watch_arm};

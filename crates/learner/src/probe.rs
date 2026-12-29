@@ -40,14 +40,25 @@ impl Default for ProbePlan {
 pub enum End {
     /// The joint cannot turn farther. The margin is already taken off.
     Found(f64),
-    /// Not a proven end, only the farthest place that is safe to use.
-    NotFound(f64),
+    /// Not a proven end, only the farthest place that is safe to use, and why.
+    NotFound(f64, Open),
+}
+
+/// Why an end was not found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Open {
+    /// The joint turned as far as the search goes.
+    TurnsFar,
+    /// Something is there before the end, or the machine would touch itself.
+    InTheWay,
+    /// The motor cannot tell what holds it.
+    NoLoad,
 }
 
 impl End {
     pub fn position(&self) -> f64 {
         match self {
-            Self::Found(position) | Self::NotFound(position) => *position,
+            Self::Found(position) | Self::NotFound(position, _) => *position,
         }
     }
 }
@@ -96,7 +107,7 @@ impl Prober<'_> {
         visited: [f64; 2],
     ) -> Result<[End; 2], LearnError> {
         if !motors[index].reports_load {
-            return Ok(visited.map(End::NotFound));
+            return Ok(visited.map(|position| End::NotFound(position, Open::NoLoad)));
         }
         let low = self.probe_end(motors, index, start, -1.0)?;
         let high = self.probe_end(motors, index, start, 1.0)?;
@@ -135,9 +146,15 @@ impl Prober<'_> {
                 End::Found(inside(sign * (sign * a).min(sign * b)))
             }
             // The joint went farther once, so the nearer halt was not the end.
-            (a, b) => End::NotFound(inside(
-                sign * (sign * a.position()).min(sign * b.position()),
-            )),
+            (a, b) => {
+                let nearer = sign * (sign * a.position()).min(sign * b.position());
+                let why = if a.is_far() && b.is_far() {
+                    Open::TurnsFar
+                } else {
+                    Open::InTheWay
+                };
+                End::NotFound(inside(nearer), why)
+            }
         })
     }
 
@@ -173,7 +190,10 @@ impl Prober<'_> {
             let mut next = pose.to_vec();
             next[index] = goal;
             let outside = goal < motor.range[0] || goal > motor.range[1];
-            if outside || sign * (goal - last) > 0.0 || !(self.is_free)(&next) {
+            if outside || sign * (goal - last) > 0.0 {
+                break Halt::Far(here);
+            }
+            if !(self.is_free)(&next) {
                 break Halt::Forbidden(here);
             }
             self.bus.set_goal(id, goal)?;
@@ -235,14 +255,20 @@ impl Prober<'_> {
 #[derive(Clone, Copy)]
 enum Halt {
     Held(f64),
-    /// The arm would touch something, or the motor's own range ends.
+    /// The arm would touch itself.
     Forbidden(f64),
+    /// The search or the motor's own range ends here.
+    Far(f64),
 }
 
 impl Halt {
     fn position(&self) -> f64 {
         match self {
-            Self::Held(position) | Self::Forbidden(position) => *position,
+            Self::Held(position) | Self::Forbidden(position) | Self::Far(position) => *position,
         }
+    }
+
+    fn is_far(&self) -> bool {
+        matches!(self, Self::Far(_))
     }
 }
