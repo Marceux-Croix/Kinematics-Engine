@@ -275,7 +275,10 @@ fn build_up(
         fit = best_axis(fit, &alone, motor, &moved, &options(noise, 15, 2.0, free));
         used_poses.extend(poses);
         let so_far = seen.only_poses(used_poses.iter().copied());
-        fit = solve(fit, &so_far, &options(noise, 12, 1.5, Free::Everything));
+        // The first few joints hardly show the lens. A free one then runs away, and takes the
+        // machine with it.
+        let held = Free::EverythingButLenses;
+        fit = solve(fit, &so_far, &options(noise, 12, 1.5, held));
         let depth = mean_depth(&fit);
         if !(depth.is_finite() && depth > 0.0) {
             return Err(FitError::NoAnswer);
