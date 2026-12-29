@@ -88,7 +88,7 @@ pub fn webcam_around(
 ) -> CameraModel {
     let poses = world.truth().link_poses;
     let sum: Vector3<f64> = poses.iter().map(|pose| pose.translation.vector).sum();
-    let middle = match world.design().linked_bounds() {
+    let middle = match world.design().whole_bounds() {
         Some([low, high]) => nalgebra::center(&low, &high),
         None => Point3::from(sum / poses.len() as f64),
     };

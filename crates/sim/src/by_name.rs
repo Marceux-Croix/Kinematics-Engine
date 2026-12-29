@@ -2,13 +2,13 @@
 
 use crate::{
     ArmDesign, Surface, arm_with_gripper, cr10, desktop_arm, four_bar, gripper::with_gripper,
-    open_four_bar, packet_machine, random_arm, so101, stickers::place_stickers,
+    leap_hand, open_four_bar, packet_machine, random_arm, so101, stickers::place_stickers,
 };
 use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq)]
 #[error(
-    "there is no simulated arm named {0:?}; try \"desktop\", \"so101\", \"cr10\", \"random:7:5\", \"fourbar:7\" or \"unit-7\""
+    "there is no simulated arm named {0:?}; try \"desktop\", \"so101\", \"cr10\", \"random:7:5\", \"fourbar:7\", \"unit-7\" or \"leap\""
 )]
 pub struct UnknownArm(String);
 
@@ -16,7 +16,7 @@ pub struct UnknownArm(String);
 /// The CR10 can have a gripper, "cr10+gripper", and both real arms can have stickers, for
 /// example "so101+stickers". "fourbar:<seed>" is a closed linkage,
 /// "fourbar-open:<seed>" the open machine that looks like it, and "unit-<seed>" a
-/// machine whose name says nothing about it.
+/// machine whose name says nothing about it, and "leap" a hand.
 pub fn design_by_name(name: &str) -> Result<ArmDesign, UnknownArm> {
     let with = |surface| ArmDesign {
         surface,
@@ -48,6 +48,7 @@ pub fn design_by_name(name: &str) -> Result<ArmDesign, UnknownArm> {
         "so101" => Ok(so101()),
         "so101+stickers" => Ok(stickered(so101())),
         "cr10" => Ok(cr10()),
+        "leap" => Ok(leap_hand()),
         "cr10+gripper" => Ok(with_gripper(cr10())),
         "cr10+gripper+stickers" => Ok(stickered(with_gripper(cr10()))),
         _ => random().ok_or_else(|| UnknownArm(name.into())),
