@@ -1,9 +1,12 @@
 //! The state of the arm in words.
 
+use crate::joint_words::shown;
+use mechanism::Mechanism;
 use protocol::ArmState;
 use std::fmt::Write;
 
-pub fn describe(state: &ArmState) -> String {
+/// The model gives the kind of each joint, and so its unit.
+pub fn describe(model: Option<&Mechanism>, state: &ArmState) -> String {
     let mut text = String::new();
     let mode = format!("{:?}", state.mode);
     let doing = match (state.learning, state.running) {
@@ -15,9 +18,7 @@ pub fn describe(state: &ArmState) -> String {
     };
     let _ = writeln!(text, "{mode}, {doing}");
     for (index, joint) in state.joints.iter().enumerate() {
-        let place = joint.map_or("not reported".into(), |p| {
-            format!("{:.1} deg", p.to_degrees())
-        });
+        let place = joint.map_or("not reported".into(), |p| shown(model, index, p));
         let _ = writeln!(text, "  joint {}: {place}", index + 1);
     }
     if state.tips.len() > 1 {

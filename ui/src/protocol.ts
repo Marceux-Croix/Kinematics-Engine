@@ -33,6 +33,8 @@ export interface Mechanism {
   loops?: unknown[];
   actuators?: { address: string }[];
   actuation?: { terms: { motor: string; joint: number; ratio: number }[] };
+  /** What is not known about a motor, by its address. */
+  motor_notes?: Record<string, string>;
   millimeters_per_unit?: Learned<number> | null;
   /** Where the cameras stand, in the frame of the first link. */
   cameras?: { pose: Learned<Pose> }[];

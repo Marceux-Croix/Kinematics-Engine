@@ -1,6 +1,5 @@
-//! The outputs, inputs and idle motors of the machine in words.
+//! The outputs and inputs of the machine in words, and what is not known of a motor.
 
-use mechanism::{Mechanism, MotorAddress};
 use protocol::{ArmState, Hello};
 use std::fmt::Write;
 
@@ -32,43 +31,8 @@ pub fn describe(hello: &Hello, state: &ArmState) -> String {
         text.push_str("This machine has no other outputs or inputs.\n");
     }
     let learned = hello.model.as_ref().filter(|_| hello.learned);
-    for motor in learned.map_or(vec![], idle_motors) {
-        let _ = writeln!(
-            text,
-            "Motor {motor} moves nothing that the cameras can see."
-        );
+    for (motor, note) in learned.iter().flat_map(|model| &model.motor_notes) {
+        let _ = writeln!(text, "Motor {}: {note}.", motor.0);
     }
     text
-}
-
-/// Motors of a learned model that move no joint of it.
-fn idle_motors(model: &Mechanism) -> Vec<&str> {
-    let moves = |address: &MotorAddress| {
-        let mut terms = model.actuation.terms.iter();
-        terms.any(|term| term.motor == *address && term.ratio != 0.0)
-    };
-    let actuators = model.actuators.iter();
-    actuators
-        .filter(|actuator| !moves(&actuator.address))
-        .map(|actuator| actuator.address.0.as_str())
-        .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use mechanism::Actuator;
-
-    #[test]
-    fn a_motor_without_a_joint_is_idle() {
-        let mut model = Mechanism::default();
-        model.actuators.push(Actuator {
-            address: MotorAddress("3".into()),
-            reports_position: true,
-            reports_load: true,
-            torque_limit: None,
-            speed_limit: None,
-        });
-        assert_eq!(idle_motors(&model), ["3"]);
-    }
 }

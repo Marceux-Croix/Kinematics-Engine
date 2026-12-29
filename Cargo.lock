@@ -291,6 +291,7 @@ dependencies = [
  "plugins",
  "protocol",
  "serde_json",
+ "sim",
  "tempfile",
  "ureq",
 ]
