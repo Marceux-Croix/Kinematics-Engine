@@ -3,6 +3,7 @@
 
 use crate::{
     TrackerFiles,
+    quiet_threads::QuietThreads,
     shrink::{HEIGHT, WIDTH},
 };
 use ort::{
@@ -55,6 +56,8 @@ impl Model {
         let open = |file| -> Result<_, ModelError> {
             let mut builder = Session::builder(&runtime)?
                 .with_intra_threads(vision::workers())
+                .map_err(ort::Error::from)?
+                .with_thread_manager(QuietThreads)
                 .map_err(ort::Error::from)?
                 // Waiting threads would take the processors from the rest of the program.
                 .with_intra_op_spinning(false)
