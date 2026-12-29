@@ -4,6 +4,9 @@
 mod background;
 mod channels;
 mod commands;
+#[cfg(test)]
+mod moving_tips_tests;
+mod tips;
 
 use crate::{
     bumps::BumpWatch,
@@ -21,8 +24,10 @@ use crate::{
 };
 use control::{Jog, Mover, Scene};
 use device::{Camera, CameraInfo, DeviceError, MotorBus, MotorId, MotorInfo, MotorState};
-use mechanism::{Gripper, JointId, Learned, Mechanism, MotorAddress};
-use motion::{ContactChecker, find_tip, point_under_pixel};
+use mechanism::{
+    Gripper, JointId, Learned, Mechanism, MotorAddress, passive_joints, solve_passive,
+};
+use motion::{ContactChecker, find_tip};
 use protocol::{ArmState, Command, Hello, Measurable, Preview, Running};
 use safety::{GuardedBus, messages::Mode};
 use sequence::{Action, Sequence, Step, fingerprint};
@@ -239,9 +244,10 @@ impl Arm {
             state.ok()?.position
         };
         let known: Vec<_> = model.actuators.iter().map(|a| read(&a.address)).collect();
-        joints_at(model, |motor| {
+        let joints = joints_at(model, |motor| {
             known[model.actuators.iter().position(|a| a.address == *motor)?]
-        })
+        });
+        with_passive(model, joints)
     }
 
     /// Sends the goals of this cycle to the safety process.
@@ -312,7 +318,8 @@ impl Arm {
         });
         ArmState {
             joints: self.joints.clone(),
-            goals: self.goals.clone(),
+            goals: self.ghost_goals(),
+            tips: self.tip_marks(present.as_deref()),
             tip,
             motors,
             mode: self.mode,
@@ -333,4 +340,25 @@ impl Arm {
             self.notice = Some(error.to_string());
         }
     }
+}
+
+/// Fills in the passive joints of closed loops, once every other joint is known.
+fn with_passive(model: &Mechanism, mut joints: Vec<Option<f64>>) -> Vec<Option<f64>> {
+    let passive = passive_joints(model);
+    let driven_known = joints
+        .iter()
+        .enumerate()
+        .all(|(index, joint)| joint.is_some() || passive.contains(&index));
+    if passive.is_empty() || !driven_known {
+        return joints;
+    }
+    let driven: Vec<f64> = joints
+        .iter()
+        .map(|joint| joint.unwrap_or_default())
+        .collect();
+    let solved = solve_passive(model, &driven);
+    for index in passive {
+        joints[index] = Some(solved[index]);
+    }
+    joints
 }

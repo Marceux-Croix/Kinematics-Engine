@@ -8,6 +8,7 @@ mod graph;
 mod kinematics;
 mod learned;
 mod mjcf;
+mod passive;
 mod scale;
 mod urdf;
 
@@ -21,5 +22,6 @@ pub use graph::{
 pub use kinematics::{joint_motion, link_poses, loop_errors};
 pub use learned::{Learned, Status};
 pub use mjcf::{MjcfError, to_mjcf};
+pub use passive::{passive_joints, solve_passive};
 pub use scale::ScaleError;
 pub use urdf::{UrdfError, to_urdf};

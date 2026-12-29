@@ -5,7 +5,7 @@ use crate::{
     jog::{Jog, Jogging},
     player::{Player, Progress},
 };
-use mechanism::Mechanism;
+use mechanism::{Mechanism, passive_joints};
 use motion::ContactChecker;
 use sequence::Leg;
 use std::time::Duration;
@@ -70,6 +70,10 @@ impl Mover {
         let Some(range) = scene.model.joints.get(joint).map(|j| j.range.value) else {
             return;
         };
+        // A passive joint follows the driven ones and takes no goal of its own.
+        if passive_joints(scene.model).contains(&joint) {
+            return;
+        }
         if !position.is_finite() {
             return;
         }
@@ -149,6 +153,7 @@ impl Mover {
                 }
             }
             Motion::Jog(jogging) => {
+                let present = &followed(scene.model, present, jogging.goals());
                 if jogging.is_released(now) {
                     self.motion = Motion::Rest;
                     cycle.goals = present.iter().copied().map(Some).collect();
@@ -168,7 +173,8 @@ impl Mover {
                 goals,
             } => {
                 if wait.is_zero() {
-                    cycle.finished = player.next(goals, present, seconds);
+                    let present = followed(scene.model, present, goals);
+                    cycle.finished = player.next(goals, &present, seconds);
                     cycle.goals = goals.iter().copied().map(Some).collect();
                 } else {
                     *wait = wait.saturating_sub(Duration::from_secs_f64(seconds));
@@ -185,6 +191,16 @@ impl Mover {
         }
         cycle
     }
+}
+
+/// The measured positions as a motion may compare them with its goals: a passive
+/// joint counts as where its goal is, because no motor can bring it there sooner.
+fn followed(model: &Mechanism, present: &[f64], goals: &[f64]) -> Vec<f64> {
+    let mut seen = present.to_vec();
+    for joint in passive_joints(model) {
+        seen[joint] = goals[joint];
+    }
+    seen
 }
 
 /// Goals of a slow motion lie close to the arm, so the look ahead goes on in the

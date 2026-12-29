@@ -34,6 +34,7 @@ export const ready: ArmState = {
   bumped: [],
   notice: null,
   skeletons: [],
+  tips: [],
   outputs: [],
   readings: [],
 };

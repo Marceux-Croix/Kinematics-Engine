@@ -27,6 +27,11 @@ export class TipHandle {
     this.ball.visible = false;
   }
 
+  /** The tip that clicks and the buttons move is drawn solid. */
+  setChosen(isChosen: boolean): void {
+    this.ball.material.opacity = isChosen ? 0.95 : 0.45;
+  }
+
   get isHeld(): boolean {
     return this.plane !== null;
   }

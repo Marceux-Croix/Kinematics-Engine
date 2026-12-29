@@ -16,6 +16,7 @@ import type { ArmState, Command, Hello } from "./protocol";
 import { RestWatch } from "./restWatch";
 import { ScreenTabs } from "./screenTabs";
 import { Stage } from "./stage";
+import { TipChoice } from "./tipChoice";
 import { connectStop } from "./stopControl";
 import { describeState, NO_CONNECTION } from "./words";
 
@@ -30,7 +31,8 @@ const send = (command: Command) => {
   refusal = "";
   transmit(command);
 };
-const drive = new DrivePanel(send);
+const choice = new TipChoice();
+const drive = new DrivePanel(send, choice);
 const panels: Panel[] = [
   new ConnectPanel(show),
   new LearnPanel(send, show),
@@ -57,9 +59,13 @@ const view = new ArmView(element("model"), {
       send({ type: "simulated_hand", joint: before, position: null });
     }
   },
-  tip: (place) => send({ type: "move_tip", place }),
-});
-const pictures = new Pictures((camera, at) => send({ type: "click", camera, at }));
+  tip: (place, tip) => send({ type: "move_tip", place, tip: choice.named(tipCount(), tip) }),
+}, choice);
+const pictures = new Pictures(
+  (camera, at) => send({ type: "click", camera, at, tip: choice.named(tipCount()) }),
+  choice,
+);
+const tipCount = () => state?.tips.length ?? 0;
 const motors = new MotorList();
 const rest = new RestWatch();
 const stage = new Stage(element("views"), element("model"), motors.element);
@@ -82,6 +88,7 @@ const transmit = connect({
     state = message;
     view.update(message);
     motors.update(message.motors, performance.now());
+    pictures.setTips(message.tips);
     pictures.setSkeletons(message.skeletons);
     for (const each of panels) each.state(message);
     refresh();

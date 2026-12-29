@@ -53,7 +53,14 @@ enum Task {
     },
     /// Moves the tip to a place, in the units of the model.
     #[command(allow_negative_numbers = true)]
-    Tip { x: f64, y: f64, z: f64 },
+    Tip {
+        x: f64,
+        y: f64,
+        z: f64,
+        /// Which tip, for a machine with several. `status` lists them, from 1.
+        #[arg(long)]
+        tip: Option<usize>,
+    },
     /// Opens or closes the gripper.
     Gripper {
         #[arg(value_parser = ["open", "close"])]
@@ -149,7 +156,16 @@ fn main() -> anyhow::Result<()> {
             joint: index(joint)?,
             position: degrees.to_radians(),
         },
-        Task::Tip { x, y, z } => Command::MoveTip { place: [x, y, z] },
+        Task::Tip { x, y, z, tip } => Command::MoveTip {
+            place: [x, y, z],
+            tip: tip
+                .map(|number| {
+                    number
+                        .checked_sub(1)
+                        .ok_or_else(|| anyhow::anyhow!("tips are numbered from 1"))
+                })
+                .transpose()?,
+        },
         Task::Gripper { how } => Command::Gripper {
             open: how == "open",
         },

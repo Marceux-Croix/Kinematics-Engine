@@ -89,6 +89,8 @@ pub struct ArmState {
     pub notice: Option<String>,
     /// For each camera, the learned links as lines, in fractions of the picture.
     pub skeletons: Vec<Vec<[[f64; 2]; 2]>>,
+    /// Every tip of the machine. A command names a tip by its place in this list.
+    pub tips: Vec<TipMark>,
     /// What each output is set to.
     pub outputs: Vec<OutputValue>,
     pub readings: Vec<Reading>,
@@ -98,4 +100,12 @@ pub struct ArmState {
 pub struct OutputValue {
     pub id: String,
     pub value: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TipMark {
+    /// In the root frame.
+    pub place: [f64; 3],
+    /// Where each camera sees it, in fractions of the picture.
+    pub seen: Vec<Option<[f64; 2]>>,
 }
