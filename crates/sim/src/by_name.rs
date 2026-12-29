@@ -2,20 +2,21 @@
 
 use crate::{
     ArmDesign, Surface, arm_with_gripper, cr10, desktop_arm, four_bar, gripper::with_gripper,
-    open_four_bar, random_arm, so101, stickers::place_stickers,
+    open_four_bar, packet_machine, random_arm, so101, stickers::place_stickers,
 };
 use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq)]
 #[error(
-    "there is no simulated arm named {0:?}; try \"desktop\", \"so101\", \"cr10\", \"random:7:5\", \"fourbar:7\""
+    "there is no simulated arm named {0:?}; try \"desktop\", \"so101\", \"cr10\", \"random:7:5\", \"fourbar:7\" or \"unit-7\""
 )]
 pub struct UnknownArm(String);
 
 /// "desktop", "bare", "stickered", "gripper", "so101", "cr10" or "random:<seed>:<joints>" with 1 to 12 joints.
 /// The CR10 can have a gripper, "cr10+gripper", and both real arms can have stickers, for
 /// example "so101+stickers". "fourbar:<seed>" is a closed linkage,
-/// "fourbar-open:<seed>" the open machine that looks like it.
+/// "fourbar-open:<seed>" the open machine that looks like it, and "unit-<seed>" a
+/// machine whose name says nothing about it.
 pub fn design_by_name(name: &str) -> Result<ArmDesign, UnknownArm> {
     let with = |surface| ArmDesign {
         surface,
@@ -35,6 +36,9 @@ pub fn design_by_name(name: &str) -> Result<ArmDesign, UnknownArm> {
     }
     if let Some(seed) = seeded("fourbar-open:") {
         return Ok(open_four_bar(seed));
+    }
+    if let Some(seed) = seeded("unit-") {
+        return Ok(packet_machine(seed));
     }
     match name {
         "" | "desktop" => Ok(desktop_arm()),

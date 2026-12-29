@@ -87,6 +87,7 @@ fn a_seed_always_gives_the_same_machine() {
         (world.design().mechanism.clone(), corners, picture.rgb)
     };
     assert_eq!(draw(four_bar(3)), draw(four_bar(3)));
+    assert_eq!(draw(packet_machine(3)), draw(packet_machine(3)));
     assert_ne!(draw(four_bar(3)).0, draw(four_bar(4)).0);
 }
 
@@ -148,4 +149,56 @@ fn the_pictures_agree_with_the_truth() {
         pictures_agree(four_bar(seed), &[("1", 1.0)]);
         pictures_agree(open_four_bar(seed), &[("1", -1.0)]);
     }
+}
+
+#[test]
+fn the_parts_of_the_packet_machine_are_where_the_truth_says() {
+    pictures_agree(packet_machine(7), &[("1", 1.8), ("2", 1.0), ("3", -1.0)]);
+}
+
+#[test]
+fn one_motor_moves_both_jaws_and_one_motor_moves_nothing() {
+    let design = packet_machine(7);
+    let linkage = linkage(&design);
+    let rest = linkage.joints(&[0.0; 3]);
+    let jaws = linkage.joints(&[1.0, 0.0, 0.0]);
+    assert!(jaws[0] - rest[0] > 0.005 && jaws[1] - rest[1] < -0.005);
+    assert_eq!(jaws[2], rest[2]);
+    assert_eq!(linkage.joints(&[0.0, 0.0, 2.0]), rest);
+    let world = SimWorld::new(design, Clock::manual());
+    let clock = world.clock().clone();
+    let mut bus = SimMotorBus::new(world);
+    assert_eq!(bus.scan().unwrap().len(), 3);
+    device::conformance::check_motor_bus(&mut bus, |time| clock.wait(time));
+}
+
+/// The sensors answer the pump and the heater, each with its own delay, and no name
+/// says what anything is.
+#[test]
+fn the_sensors_follow_the_pump_and_the_heater() {
+    use device::{InputBus, OutputBus, conformance};
+    let design = packet_machine(7).channels;
+    let clock = Clock::manual();
+    let mut channels = SimChannels::of(design, clock.clone());
+    conformance::check_output_bus(&mut channels, |time| clock.wait(time));
+    conformance::check_input_bus(&mut channels, |time| clock.wait(time));
+    let ids: Vec<String> = channels
+        .outputs()
+        .unwrap()
+        .into_iter()
+        .map(|o| o.id)
+        .collect();
+    assert_eq!(ids, ["out1", "out2"]);
+    clock.wait(Duration::from_secs(60));
+    let value = |channels: &mut SimChannels, id| channels.read_input(id).unwrap().value.unwrap();
+    let cold = value(&mut channels, "in1");
+    channels.set_output("out2", 1.0).unwrap();
+    clock.wait(Duration::from_millis(300));
+    assert!(value(&mut channels, "in1") - cold < 10.0, "no delay");
+    clock.wait(Duration::from_secs(60));
+    assert!(value(&mut channels, "in1") > 130.0);
+    assert!(value(&mut channels, "in2").abs() < 0.1);
+    channels.set_output("out1", 1.0).unwrap();
+    clock.wait(Duration::from_secs(5));
+    assert!((value(&mut channels, "in2") - 60.0).abs() < 0.1);
 }
