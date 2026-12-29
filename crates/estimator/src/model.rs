@@ -2,7 +2,7 @@
 //! camera, at the reference pose, in units that the camera cannot tell apart
 //! from any other scale.
 
-use crate::{Screw, Structure};
+use crate::{Screw, Structure, solver::focal_excess};
 use mechanism::Lens;
 use nalgebra::{DMatrix, Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
 
@@ -43,10 +43,10 @@ pub struct Fit {
     pub covariance: Option<DMatrix<f64>>,
 }
 
-/// Parts of the data that put an axis this far apart (radians) do not agree. In 77
-/// solutions of two arms with real shapes, 183 joints passed both limits. 180 of them
-/// were right to within 2 degrees and none was wrong by more than 5.
-const DISAGREE: f64 = 0.035;
+/// Parts of the data that put an axis this far apart (radians) do not agree. In 142 runs
+/// with real arm shapes, 558 joints passed this limit of 2.5 degrees and none was wrong
+/// by more than 5. At 3 degrees, three were.
+const DISAGREE: f64 = 0.0436;
 
 /// An answer that misses the pictures by more than this many times the tracking error
 /// does not explain them. Right answers for arms with real shapes missed by up to 1.9
@@ -60,8 +60,11 @@ impl Fit {
         let chain = self.structure.chain(motor);
         if chain.iter().any(|&m| !self.solved[m]) {
             Some("the camera cannot see this part well enough")
+        } else if self.has_odd_lens() {
+            Some("the camera is too far away to tell near from far; move it closer")
         } else if self.pixel_error > UNEXPLAINED * self.noise
             || self.mostly_disagrees()
+            || self.has_unclear_base()
             || chain.iter().any(|&m| self.disagrees(m))
         {
             Some("the surface is too plain to follow; add a sticker or a few pen marks")
@@ -81,6 +84,30 @@ impl Fit {
     fn mostly_disagrees(&self) -> bool {
         let solved = || (0..self.solved.len()).filter(|&m| self.solved[m]);
         2 * solved().filter(|&m| self.disagrees(m)).count() > solved().count()
+    }
+
+    /// Whether the answer needs a lens that webcams do not have. It then usually shows the
+    /// mirror image of the arm.
+    fn has_odd_lens(&self) -> bool {
+        const CLEARLY: f64 = 0.1;
+        (0..self.lenses.len()).any(|camera| focal_excess(self, camera).abs() > CLEARLY)
+    }
+
+    /// Whether a joint on the base is not understood although it moves a good part of
+    /// the points. It may then carry the other joints without being seen to.
+    fn has_unclear_base(&self) -> bool {
+        const GOOD_PART: usize = 4;
+        let base_of = |link: &Option<usize>| link.map(|link| self.structure.chain(link)[0]);
+        let bases: Vec<usize> = self
+            .structure
+            .link_of_track
+            .iter()
+            .filter_map(base_of)
+            .collect();
+        (0..self.solved.len()).any(|motor| {
+            let own = bases.iter().filter(|&&base| base == motor).count();
+            self.solved[motor] && self.disagrees(motor) && GOOD_PART * own > bases.len()
+        })
     }
 
     pub(crate) fn shared_size(&self) -> usize {
@@ -175,6 +202,30 @@ mod tests {
     fn no_joint_is_known_when_most_disagree() {
         let fit = fit([0.02, 0.5, 0.5]);
         assert!((0..3).all(|motor| fit.doubt(motor).is_some()));
+    }
+
+    #[test]
+    fn no_joint_is_known_with_a_lens_that_webcams_do_not_have() {
+        let lens = |focal| Lens {
+            focal,
+            center: [640.0, 360.0],
+            radial: [0.0, 0.0],
+        };
+        let with = |focal| Fit {
+            lenses: vec![lens(focal)],
+            ..fit([0.02; 3])
+        };
+        assert!(with(1200.0).doubt(0).is_none());
+        assert!(with(2400.0).doubt(0).is_some());
+    }
+
+    #[test]
+    fn no_joint_is_known_when_a_large_base_joint_is_unclear() {
+        let mut fit = fit([0.5, 0.02, 0.02]);
+        fit.structure.link_of_track = [[Some(0); 3], [Some(1); 3], [Some(2); 3]].concat();
+        assert!(fit.doubt(1).is_some());
+        fit.structure.link_of_track = [vec![Some(0)], vec![Some(1); 5]].concat();
+        assert!(fit.doubt(1).is_none());
     }
 
     #[test]

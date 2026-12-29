@@ -10,15 +10,17 @@ use crate::{
     Fit, Observations, Screw, Structure, Track,
     agreement::disagreement,
     cameras::{fullest, join, put_back, with_first},
+    far_view::try_usual_lens,
     gears::{cost_with_gears, with_gears, without_gears},
     mirror::settle_mirrors,
     order::improve_order,
-    residuals::{Motions, error, row},
-    solver::{Free, Options, covariance, fair_cost, solve, total_cost, track_cost},
+    parallel::side_by_side,
+    reassign::reassign,
+    solver::{Free, Options, covariance, fair_cost, solve, total_cost},
     structure::responses_to,
 };
 use mechanism::Lens;
-use nalgebra::{Isometry3, Matrix3, Point3, Unit, Vector3};
+use nalgebra::{Isometry3, Point3, Unit, Vector3};
 use thiserror::Error;
 
 /// Focal lengths to try, as multiples of the picture width. They span views from
@@ -67,7 +69,8 @@ fn fit_from_first(seen: &Observations, structure: &Structure, noise: f64) -> Res
                 .1
         }
     };
-    best = settle_mirrors(best, seen, &fine);
+    best = try_usual_lens(best, seen, &rough_options(noise), &fine);
+    best = settle_mirrors(best, seen, &rough_options(noise), &fine);
     best.disagreement = disagreement(&best, seen, &fine);
     let depth = mean_depth(&best);
     best.rescale(1.0 / depth);
@@ -82,11 +85,26 @@ fn solve_all(
     noise: f64,
     geared: bool,
 ) -> Result<Fit, FitError> {
-    let mut best = fit_camera(seen, structure, noise, 0, geared)?;
-    for camera in 1..seen.picture_sizes.len() {
+    let cameras: Vec<usize> = (0..seen.picture_sizes.len()).collect();
+    let alone = |camera: &usize| -> Result<Fit, FitError> {
+        let fit = fit_camera(seen, structure, noise, *camera, geared)?;
+        // A mirrored answer cannot be joined to a right one.
+        Ok(match cameras.len() {
+            1 => fit,
+            _ => settle_mirrors(
+                fit,
+                &only_camera(seen, *camera),
+                &rough_options(noise),
+                &fine_options(noise),
+            ),
+        })
+    };
+    let mut answers = side_by_side(&cameras, alone).into_iter();
+    let mut best = answers.next().ok_or(FitError::NoAnswer)??;
+    for (camera, other) in answers.enumerate() {
         // A camera that sees too little cannot help, but the others still can.
-        if let Ok(other) = fit_camera(seen, structure, noise, camera, geared) {
-            best = join(best, other, seen, camera);
+        if let Ok(other) = other {
+            best = join(best, other, seen, camera + 1);
         }
     }
     place_missing_points(&mut best, seen);
@@ -132,6 +150,11 @@ pub(crate) fn fine_options(noise: f64) -> Options {
     }
 }
 
+/// Settings for a start that is far from its answer.
+fn rough_options(noise: f64) -> Options {
+    options(noise, 40, 2.0, Free::Everything)
+}
+
 /// Solves again with more data, starting from an earlier answer to part of it.
 pub fn refine(fit: &Fit, seen: &Observations, noise: f64) -> Fit {
     solve(fit.clone(), seen, &fine_options(noise))
@@ -157,15 +180,18 @@ fn fit_camera(
 ) -> Result<Fit, FitError> {
     let alone = only_camera(seen, camera);
     let final_check = options(noise, 25, 1.0, Free::Everything);
+    let from_guess = |guess: f64| -> Result<(f64, Fit), FitError> {
+        let mut start = build_up(&alone, structure, noise, camera, (guess, geared))?;
+        improve_order(&mut start, &alone, noise);
+        add_left_out_joints(&mut start, &alone, noise);
+        let fit = solve(start, &alone, &final_check);
+        Ok((fair_cost(&fit, &alone, &final_check), fit))
+    };
     let mut failure = FitError::NothingMoved;
     let mut best: Option<(f64, Fit)> = None;
-    for guess in FOCAL_GUESSES {
-        match build_up(&alone, structure, noise, camera, (guess, geared)) {
-            Ok(mut start) => {
-                improve_order(&mut start, &alone, noise);
-                add_left_out_joints(&mut start, &alone, noise);
-                let fit = solve(start, &alone, &final_check);
-                let cost = fair_cost(&fit, &alone, &final_check);
+    for answer in side_by_side(&FOCAL_GUESSES, |guess| from_guess(*guess)) {
+        match answer {
+            Ok((cost, fit)) => {
                 if best.as_ref().is_none_or(|(lowest, _)| cost < *lowest) {
                     best = Some((cost, fit));
                 }
@@ -366,7 +392,7 @@ fn place_on_rays(fit: &mut Fit, seen: &Observations, tracks: &[usize], camera: u
     }
 }
 
-fn on_ray(lens: &Lens, pixel: [f64; 2], depth: f64) -> Point3<f64> {
+pub(crate) fn on_ray(lens: &Lens, pixel: [f64; 2], depth: f64) -> Point3<f64> {
     Point3::new(
         depth * (pixel[0] - lens.center[0]) / lens.focal,
         depth * (pixel[1] - lens.center[1]) / lens.focal,
@@ -388,73 +414,6 @@ fn place_missing_points(fit: &mut Fit, seen: &Observations) {
     }
 }
 
-/// A track is dropped when its usual error is this many times the middle one.
-const BAD_TRACK: f64 = 3.0;
-
-/// Moves each point to the neighboring link that explains it best, and drops
-/// points that no link explains. Returns how many points changed.
-fn reassign(fit: &mut Fit, seen: &Observations, noise: f64) -> usize {
-    let limit = 4.0 * noise;
-    let motions = Motions::new(fit, seen);
-    let mut changed = 0;
-    let mut usual_errors = vec![];
-    for track in (0..seen.tracks.len())
-        .filter(|&t| fit.uses(t))
-        .collect::<Vec<_>>()
-    {
-        let (Some(link), Some(point)) = (fit.structure.link_of_track[track], fit.points[track])
-        else {
-            continue;
-        };
-        let mut trial = Fit {
-            covariance: None,
-            ..fit.clone()
-        };
-        let mut best = (track_cost(fit, seen, &motions, track, limit), link, point);
-        for other in neighbors(&fit.structure, link).filter(|&m| fit.solved[m]) {
-            trial.structure.link_of_track[track] = Some(other);
-            trial.points[track] = Some(point);
-            refine_point(&mut trial, seen, &motions, track, noise);
-            let cost = track_cost(&trial, seen, &motions, track, limit);
-            if let (true, Some(moved)) = (cost < 0.98 * best.0, trial.points[track]) {
-                best = (cost, other, moved);
-            }
-        }
-        changed += usize::from(best.1 != link);
-        fit.structure.link_of_track[track] = Some(best.1);
-        fit.points[track] = Some(best.2);
-        usual_errors.push((track, usual_error(fit, seen, &motions, track)));
-    }
-    // While the whole fit is still rough, its middle error is large too, so good
-    // points are not dropped for the fault of the fit.
-    usual_errors.sort_by(|a, b| a.1.total_cmp(&b.1));
-    let middle = usual_errors
-        .get(usual_errors.len() / 2)
-        .map_or(noise, |(_, e)| *e);
-    for (track, _) in usual_errors
-        .iter()
-        .filter(|(_, e)| *e > BAD_TRACK * middle.max(noise))
-    {
-        fit.points[*track] = None;
-        changed += 1;
-    }
-    changed
-}
-
-/// The middle error of a track. The tracker can take a whole link for something else
-/// in one picture, and an average would then condemn all its points.
-fn usual_error(fit: &Fit, seen: &Observations, motions: &Motions, track: usize) -> f64 {
-    let mut errors: Vec<f64> = (0..seen.motors.len())
-        .filter(|&pose| seen.tracks[track].pixels[pose].is_some())
-        .map(|pose| error(fit, seen, motions, track, pose).map_or(f64::INFINITY, |e| e.norm()))
-        .collect();
-    errors.sort_by(f64::total_cmp);
-    errors
-        .get(errors.len() / 2)
-        .copied()
-        .unwrap_or(f64::INFINITY)
-}
-
 /// Marks joints that carry too few points as unsolved.
 fn give_up_on_unseen_joints(fit: &mut Fit) {
     for motor in 0..fit.solved.len() {
@@ -469,30 +428,7 @@ fn give_up_on_unseen_joints(fit: &mut Fit) {
     }
 }
 
-fn neighbors(structure: &Structure, link: usize) -> impl Iterator<Item = usize> {
-    let carrier = structure.parent[link];
-    (0..structure.parent.len())
-        .filter(move |&other| Some(other) == carrier || structure.parent[other] == Some(link))
-}
-
-/// Finds the best place of one point while everything else stays still.
-fn refine_point(fit: &mut Fit, seen: &Observations, motions: &Motions, track: usize, noise: f64) {
-    for _ in 0..10 {
-        let (mut square, mut pull) = (Matrix3::zeros(), Vector3::zeros());
-        for row in (0..seen.motors.len()).filter_map(|pose| row(fit, seen, motions, track, pose)) {
-            let weight = (4.0 * noise / row.error.norm()).min(1.0);
-            square += row.point.transpose() * row.point * weight;
-            pull += row.point.transpose() * row.error * weight;
-        }
-        let damped = square + Matrix3::identity() * (1e-6 * square.trace());
-        let (Some(inverse), Some(point)) = (damped.try_inverse(), &mut fit.points[track]) else {
-            return;
-        };
-        *point -= inverse * pull;
-    }
-}
-
-fn mean_depth(fit: &Fit) -> f64 {
+pub(crate) fn mean_depth(fit: &Fit) -> f64 {
     let used = (0..fit.points.len()).filter(|&track| fit.uses(track));
     let depths: Vec<f64> = used.filter_map(|t| Some(fit.points[t]?.z)).collect();
     depths.iter().sum::<f64>() / depths.len() as f64

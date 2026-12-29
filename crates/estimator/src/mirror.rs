@@ -6,6 +6,7 @@
 
 use crate::{
     Fit, Observations, Screw,
+    front::bring_to_front,
     solver::{Options, solve, total_cost},
 };
 use nalgebra::{Point3, Unit, Vector3};
@@ -18,7 +19,12 @@ const SAME_AXIS: f64 = 0.05;
 
 /// Takes a mirrored answer where it fits better, then notes each joint for which
 /// both answers remain possible.
-pub(crate) fn settle_mirrors(mut fit: Fit, seen: &Observations, options: &Options) -> Fit {
+pub(crate) fn settle_mirrors(
+    mut fit: Fit,
+    seen: &Observations,
+    rough: &Options,
+    options: &Options,
+) -> Fit {
     let mut rivals = vec![None; fit.screws.len()];
     for motor in 0..fit.screws.len() {
         if !fit.solved[motor] {
@@ -27,7 +33,10 @@ pub(crate) fn settle_mirrors(mut fit: Fit, seen: &Observations, options: &Option
         let Some(twin) = mirrored(&fit, motor) else {
             continue;
         };
-        let twin = solve(twin, seen, options);
+        // The swapped start is rough. Points far off must pull it into place first.
+        let mut twin = solve(twin, seen, rough);
+        bring_to_front(&mut twin, seen);
+        let twin = solve(solve(twin, seen, rough), seen, options);
         let noise = (fit.pixel_error.min(twin.pixel_error) / 1.177).powi(2);
         let lead = (total_cost(&twin, seen, options) - total_cost(&fit, seen, options)) / noise;
         let better = if lead < 0.0 { &twin } else { &fit };
@@ -56,7 +65,7 @@ fn beyond(fit: &Fit, motor: usize) -> Vec<usize> {
 }
 
 /// Swaps near and far for everything that the joint carries.
-fn mirrored(fit: &Fit, motor: usize) -> Option<Fit> {
+pub(crate) fn mirrored(fit: &Fit, motor: usize) -> Option<Fit> {
     let joints = beyond(fit, motor);
     let on_part = |track: usize| {
         fit.uses(track) && fit.structure.link_of_track[track].is_some_and(|m| joints.contains(&m))

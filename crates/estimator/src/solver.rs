@@ -16,7 +16,7 @@ pub(crate) struct Options {
     /// Points far off lose their pull altogether. Only an answer that is nearly right
     /// can tell which points these are.
     pub fades: bool,
-    /// Prior strength on distortion, which few pictures can determine.
+    /// Prior strength on the lens, which few pictures can determine.
     pub lens_prior: f64,
     /// Prior strength on gear ratios, toward one to one.
     pub gear_prior: f64,
@@ -52,6 +52,20 @@ pub(crate) enum Free {
 
 /// Added to an unknown to hold it still.
 const HOLD: f64 = 1e15;
+
+/// Focal lengths of webcams, as multiples of the picture width: views from 90 to 35
+/// degrees. Nothing is preferred inside this range.
+const FOCAL_RANGE: [f64; 2] = [0.5, 1.6];
+/// How much stronger the pull back into the range is than the one on distortion. Clear
+/// data can still win, for a camera of another kind.
+const FOCAL_PULL: f64 = 2000.0;
+
+/// How far a focal length is outside the usual range, as a logarithm.
+pub(crate) fn focal_excess(fit: &Fit, camera: usize) -> f64 {
+    let lens = &fit.lenses[camera];
+    let share = lens.focal / (2.0 * lens.center[0]);
+    (share / share.clamp(FOCAL_RANGE[0], FOCAL_RANGE[1])).ln()
+}
 
 const PENALTY_BEHIND: f64 = 1e4;
 
@@ -125,11 +139,14 @@ pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f
         .flat_map(|lens| lens.radial)
         .map(|k| options.lens_prior * k * k)
         .sum();
+    let views: f64 = (0..fit.lenses.len())
+        .map(|camera| FOCAL_PULL * options.lens_prior * focal_excess(fit, camera).powi(2))
+        .sum();
     let gears: f64 = (0..fit.ratios.len())
         .filter(|&motor| fit.geared[motor])
         .map(|motor| options.gear_prior * fit.ratios[motor].ln().powi(2))
         .sum();
-    pixels + lenses + gears
+    pixels + lenses + views + gears
 }
 
 /// The cost for comparing two answers. A point on the arm that an answer leaves
@@ -202,6 +219,11 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
     }
     for (camera, lens) in fit.lenses.iter().enumerate() {
         let start = camera * CAMERA_SIZE;
+        let excess = focal_excess(fit, camera);
+        if excess != 0.0 {
+            normal.shared[(start, start)] += FOCAL_PULL * options.lens_prior;
+            normal.gradient[start] += FOCAL_PULL * options.lens_prior * excess;
+        }
         for (index, k) in lens.radial.iter().enumerate() {
             normal.shared[(start + 1 + index, start + 1 + index)] += options.lens_prior;
             normal.gradient[start + 1 + index] += options.lens_prior * k;

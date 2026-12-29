@@ -6,6 +6,7 @@
 
 use crate::{
     Fit, Observations,
+    parallel::side_by_side,
     solver::{Options, solve},
 };
 use nalgebra::Vector3;
@@ -14,12 +15,14 @@ use nalgebra::Vector3;
 /// from the answer to all the data.
 pub(crate) fn disagreement(fit: &Fit, seen: &Observations, options: &Options) -> Vec<f64> {
     let mut largest = vec![0.0_f64; fit.screws.len()];
-    for part in parts(fit, seen) {
+    let solve_part = |part: &Observations| {
         let start = Fit {
             covariance: None,
             ..fit.clone()
         };
-        let alone = solve(start, &part, options);
+        solve(start, part, options)
+    };
+    for alone in side_by_side(&parts(fit, seen), solve_part) {
         for (motor, largest) in largest.iter_mut().enumerate() {
             let turn = fit.screws[motor]
                 .direction

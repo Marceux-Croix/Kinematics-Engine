@@ -5,6 +5,7 @@
 use crate::{
     Fit, Observations,
     init::fine_options,
+    parallel::side_by_side,
     residuals::{Motions, predicted},
     solver::covariance,
 };
@@ -28,14 +29,14 @@ pub fn best_next(
     candidates: &[Vec<f64>],
 ) -> Option<NextPose> {
     let error = tip_error(fit, seen, noise)?;
-    let after = |candidate| tip_error(fit, &imagine(fit, seen, candidate), noise);
-    candidates
-        .iter()
+    let after = |candidate: &Vec<f64>| tip_error(fit, &imagine(fit, seen, candidate), noise);
+    side_by_side(candidates, after)
+        .into_iter()
         .enumerate()
-        .filter_map(|(index, candidate)| {
+        .filter_map(|(index, after)| {
             Some(NextPose {
                 index,
-                gain: 1.0 - after(candidate)? / error,
+                gain: 1.0 - after? / error,
                 error,
             })
         })

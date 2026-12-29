@@ -4,6 +4,8 @@
 mod agreement;
 mod align;
 mod cameras;
+mod far_view;
+mod front;
 mod gears;
 mod init;
 mod mirror;
@@ -11,7 +13,9 @@ mod model;
 mod next_pose;
 mod observations;
 mod order;
+mod parallel;
 mod path;
+mod reassign;
 mod relocate;
 mod residuals;
 mod result;

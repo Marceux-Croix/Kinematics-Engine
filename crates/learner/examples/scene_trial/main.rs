@@ -8,11 +8,14 @@
 //! When the variable `SECOND` holds an angle, a second webcam of the same kind looks from
 //! there, turned by that angle about the arm.
 //!
+//! When the variable `TIMES` is set, the times of the parts go to the error output.
+//!
 //! When the variable `SEEN` names a folder, what the camera saw is kept there. A second
 //! run with the same words solves it again without making the pictures.
 
-#[path = "../tests/common/mod.rs"]
+#[path = "../../tests/common/mod.rs"]
 mod common;
+mod timed;
 
 use common::{axis_errors, tip_error, truth_from_below};
 use device::Camera;
@@ -20,6 +23,7 @@ use estimator::{Observations, find_structure, fit};
 use learner::{InformedExplorer, Plan, Tools, watch_arm};
 use sim::*;
 use std::{env, fs, path::PathBuf, time::Instant};
+use timed::{Spent, TimedCamera, TimedExplorer};
 use vision::ClassicTracker;
 
 /// Usual error of the point tracker, in pixels.
@@ -67,17 +71,21 @@ fn learn(
     kept: Option<PathBuf>,
 ) -> String {
     let begun = Instant::now();
+    let (drawing, choosing) = (Spent::default(), Spent::default());
+    let timed = |camera: SimCamera, seed| -> Box<dyn Camera> {
+        let camera = camera.with_faults(WebcamFaults::poor(seed));
+        Box::new(TimedCamera(camera, drawing.clone()))
+    };
     let world = SimWorld::new(design, Clock::manual());
     let model = webcam_around(&world, place, view, SIZE);
     let camera = SimCamera::new(world.clone(), model.clone(), SIZE);
-    let mut cameras: Vec<Box<dyn Camera>> =
-        vec![Box::new(camera.with_faults(WebcamFaults::poor(seed)))];
+    let mut cameras = vec![timed(camera, seed)];
     if let Ok(turned) = env::var("SECOND") {
         let turned: f64 = turned.parse().expect("an angle in degrees");
         let beside = [place[0] + turned, place[1], place[2]];
         let model = webcam_around(&world, beside, view, SIZE);
         let camera = SimCamera::new(world.clone(), model, SIZE);
-        cameras.push(Box::new(camera.with_faults(WebcamFaults::poor(seed + 100))));
+        cameras.push(timed(camera, seed + 100));
     }
     let plan = Plan::default();
     let clock = world.clock().clone();
@@ -87,7 +95,7 @@ fn learn(
         cameras: &mut cameras,
         wait: &mut |time| clock.wait(time),
         tracker: &|| Box::<ClassicTracker>::default(),
-        explorer: &mut InformedExplorer::new(NOISE, seed),
+        explorer: &mut TimedExplorer(InformedExplorer::new(NOISE, seed), choosing.clone()),
         progress: &mut |_| {},
     };
     let failed = |problem: String| {
@@ -106,11 +114,26 @@ fn learn(
         let text = serde_json::to_string(&seen).expect("plain numbers");
         fs::write(file, text).expect("the folder of `SEEN` can be written");
     }
+    let watched = begun.elapsed();
     let structure = find_structure(&seen, NOISE);
     let fit = match fit(&seen, &structure, NOISE) {
         Ok(fit) => fit,
         Err(error) => return failed(error.to_string()),
     };
+    if env::var("TIMES").is_ok() {
+        let solved = begun.elapsed() - watched;
+        let following = watched - drawing.time() - choosing.time();
+        eprintln!(
+            "{} poses; seconds: arm moves {:.0}, simulated drawing {:.0}, following points {:.0}, \
+             choosing poses {:.0}, last solution {:.0}",
+            seen.motors.len(),
+            world.clock().now().as_secs_f64(),
+            drawing.time().as_secs_f64(),
+            following.as_secs_f64(),
+            choosing.time().as_secs_f64(),
+            solved.as_secs_f64()
+        );
+    }
     let errors = axis_errors(&world, &model, &start, &fit);
     let known = |motor: &usize| fit.doubt(*motor).is_none();
     let mut of_known: Vec<f64> = (0..errors.len()).filter(known).map(|m| errors[m]).collect();
