@@ -1,7 +1,7 @@
 //! Finds joint positions that bring the tip to a point (damped least squares).
 
 use crate::Tip;
-use mechanism::{JointKind, Mechanism, link_poses};
+use mechanism::{JointKind, Mechanism, link_poses, passive_joints, solve_passive};
 use nalgebra::{DMatrix, DVector, Point3, Vector3};
 
 #[derive(Clone, Debug)]
@@ -141,12 +141,15 @@ pub fn tip_step(
 }
 
 /// How the tip moves with each joint. Joints with no motor have no effect.
-fn tip_by_joint(
+pub(crate) fn tip_by_joint(
     mechanism: &Mechanism,
     tip: &Tip,
     place: &Point3<f64>,
     positions: &[f64],
 ) -> Option<DMatrix<f64>> {
+    if !passive_joints(mechanism).is_empty() {
+        return Some(through_loops(mechanism, tip, positions));
+    }
     let poses = link_poses(mechanism, positions).ok()?;
     let mut carriers = vec![false; mechanism.links.len()];
     let mut link = tip.link;
@@ -171,4 +174,27 @@ fn tip_by_joint(
         effect.set_column(index, &column);
     }
     Some(effect)
+}
+
+/// Where a loop closes, a motor moves the tip also through the passive joints, so
+/// the effect is measured by moving each driven joint a little.
+fn through_loops(mechanism: &Mechanism, tip: &Tip, positions: &[f64]) -> DMatrix<f64> {
+    const LITTLE: f64 = 1e-5;
+    let mut effect = DMatrix::zeros(3, mechanism.joints.len());
+    let passive = passive_joints(mechanism);
+    for index in 0..mechanism.joints.len() {
+        let driven = mechanism.actuation.terms.iter().any(|t| t.joint.0 == index);
+        if !driven || passive.contains(&index) {
+            continue;
+        }
+        let at = |change: f64| {
+            let mut pose = solve_passive(mechanism, positions);
+            pose[index] += change;
+            tip.place(mechanism, &pose)
+        };
+        if let (Some(ahead), Some(behind)) = (at(LITTLE), at(-LITTLE)) {
+            effect.set_column(index, &((ahead - behind) / (2.0 * LITTLE)));
+        }
+    }
+    effect
 }

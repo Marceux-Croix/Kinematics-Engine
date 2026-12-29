@@ -2,7 +2,7 @@
 //! are capsules: a line segment with a radius.
 
 use crate::cover::{self, cover};
-use mechanism::{Mechanism, link_poses};
+use mechanism::{Mechanism, link_poses, solve_passive};
 use nalgebra::{Point3, Vector3};
 
 /// A box that the user marked, in the root frame, with sides along its axes.
@@ -161,7 +161,8 @@ fn visited(mechanism: &Mechanism) -> Vec<Vec<f64>> {
 }
 
 fn place(mechanism: &Mechanism, parts: &[Vec<cover::Capsule>], positions: &[f64]) -> Vec<Capsule> {
-    let Ok(poses) = link_poses(mechanism, positions) else {
+    // Passive joints follow the driven ones, whatever the pose says of them.
+    let Ok(poses) = link_poses(mechanism, &solve_passive(mechanism, positions)) else {
         return vec![];
     };
     let links = parts.iter().zip(poses).enumerate();
