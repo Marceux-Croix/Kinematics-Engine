@@ -114,6 +114,12 @@ impl Fit {
         solved.peek().is_some() && solved.all(|m| self.screws[m].slides())
     }
 
+    /// Whether a joint is in doubt or so near to it that more data should settle it.
+    pub fn needs_another_look(&self, motor: usize) -> bool {
+        const NEAR: f64 = 0.7;
+        self.doubt(motor).is_some() || self.disagreement[motor] > NEAR * DISAGREE
+    }
+
     fn disagrees(&self, motor: usize) -> bool {
         self.disagreement[motor] > DISAGREE
     }
