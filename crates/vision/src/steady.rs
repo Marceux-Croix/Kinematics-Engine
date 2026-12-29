@@ -37,6 +37,9 @@ const IN_PLACE: f64 = 1.0;
 /// When this share of the marks stands where it stood, the camera did not move: that would
 /// shift them all. The other marks are on things that move by themselves, as a curtain does.
 const ENOUGH_IN_PLACE: f64 = 0.25;
+/// A bumped camera shifts the marks once, and once more when somebody puts it back. A mark that
+/// shifts more often from one look to the next is on a thing that moves by itself.
+const MOST_BUMPS: usize = 2;
 /// Widest shift that is searched, in pixels of the smallest picture.
 const WIDEST: i32 = 12;
 
@@ -53,6 +56,14 @@ impl Steady {
             still,
             background,
         }
+    }
+
+    /// Leaves out the marks that keep moving in these pictures, which show the arm at its first
+    /// pose, one after the other.
+    pub fn without_restless<'a>(mut self, rests: impl Iterator<Item = &'a Gray> + Clone) -> Self {
+        self.still = self.calm(&self.still, rests.clone());
+        self.background = self.calm(&self.background, rests);
+        self
     }
 
     pub fn first(&self) -> &Gray {
@@ -84,6 +95,26 @@ impl Steady {
             return Some(shift);
         }
         (shifts.len() >= FEWEST_AGAIN).then(|| shifts[shifts.len() / 2])
+    }
+
+    fn calm<'a>(&self, marks: &[[f32; 2]], rests: impl Iterator<Item = &'a Gray>) -> Vec<[f32; 2]> {
+        let mut last: Vec<[f64; 2]> = marks.iter().map(|spot| outer(*spot)).collect();
+        let places = last.clone();
+        let mut moves = vec![0; marks.len()];
+        for rest in rests {
+            let found = self.find(rest, &places);
+            for ((last, moves), now) in last.iter_mut().zip(&mut moves).zip(found) {
+                let Some(now) = now else { continue };
+                if (now[0] - last[0]).hypot(now[1] - last[1]) > IN_PLACE {
+                    *moves += 1;
+                }
+                *last = now;
+            }
+        }
+        let calm = marks.iter().zip(moves);
+        calm.filter(|(_, moves)| *moves <= MOST_BUMPS)
+            .map(|(mark, _)| *mark)
+            .collect()
     }
 
     /// How far each mark that is found again has shifted, smallest first.
@@ -288,6 +319,19 @@ mod tests {
         // A moved camera shifts all marks.
         let bumped = steady.shift(&wall_with_curtain(640, 6)).unwrap();
         assert!((bumped - 6.0).abs() < 0.5, "{bumped}");
+    }
+
+    #[test]
+    fn marks_that_move_again_and_again_are_left_out_but_not_those_of_a_bumped_camera() {
+        let new = || Steady::new(wall_with_curtain(640, 0), |_, _| false);
+        let left = |shifts: [usize; 5]| {
+            let looks = shifts.map(|shift| wall_with_curtain(640, shift));
+            new().without_restless(looks.iter()).still.len()
+        };
+        let all = new().still.len();
+        assert!(left([4, 1, 5, 2, 6]) < FEWEST.min(all / 4));
+        // Bumped once: the marks still tell it.
+        assert_eq!(left([0, 0, 6, 6, 6]), all);
     }
 
     /// Only the edges of a dark arm change visibly when it moves a little.

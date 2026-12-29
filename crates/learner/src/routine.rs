@@ -362,4 +362,5 @@ fn rest_of(first: &Gray, camera: usize, swings: &Swings) -> Steady {
         let mut views = swings.moving.iter().chain(&swings.at_start);
         views.any(|views| usual.differs(&views[camera], index, vision::VISIBLE_CHANGE))
     })
+    .without_restless(swings.at_start.iter().map(|views| &views[camera]))
 }
