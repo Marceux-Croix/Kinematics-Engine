@@ -83,10 +83,13 @@ mod tests {
 
     /// Drops the points of a camera on the given links.
     fn drop(fit: &mut Fit, camera: usize, links: &[usize]) {
-        for track in 20 * camera..20 * (camera + 1) {
-            if links.contains(&(track % 4)) {
-                fit.points[track] = None;
-            }
+        let of_camera = fit.points[20 * camera..20 * (camera + 1)].iter_mut();
+        // Twenty points for each camera, on four links in turn.
+        for (_, point) in of_camera
+            .enumerate()
+            .filter(|(track, _)| links.contains(&(track % 4)))
+        {
+            *point = None;
         }
     }
 

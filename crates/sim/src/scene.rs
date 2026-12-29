@@ -1,7 +1,13 @@
 //! What is around the arm in the pictures: the table, the wall and things on them. The
 //! wall stands all around the arm, so every camera place sees it.
 
-use crate::{Bar, clutter::desk_clutter, render::hit_capsule};
+use crate::{
+    Bar,
+    cell_noise::cell_value,
+    clutter::desk_clutter,
+    exam_scenes::{brick_wall, checked_cloth, screens, tiles},
+    render::hit_capsule,
+};
 use nalgebra::{Point3, Vector3};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -19,6 +25,12 @@ pub enum Scene {
     ArmColored,
     /// Three people walk along the wall, so every camera place sees one most of the time.
     Walker,
+    /// A brick wall. Kept for the final exam, as the next two.
+    Brick,
+    /// A tiled table in two colors.
+    Tiles,
+    /// A checked cloth on the table and screens on the wall that change their pictures.
+    Screens,
 }
 
 impl Scene {
@@ -30,6 +42,9 @@ impl Scene {
             "shelf" => Self::Shelf,
             "arm-colored" => Self::ArmColored,
             "walker" => Self::Walker,
+            "brick" => Self::Brick,
+            "tiles" => Self::Tiles,
+            "screens" => Self::Screens,
             _ => return None,
         })
     }
@@ -82,7 +97,7 @@ impl Surroundings {
 
     /// Whether the picture without the arm changes with time.
     pub fn moves(&self) -> bool {
-        self.scene == Scene::Walker
+        matches!(self.scene, Scene::Walker | Scene::Screens)
     }
 
     /// What a ray from the eye meets, without the arm. `time` is in seconds.
@@ -126,11 +141,13 @@ impl Surroundings {
                 let bend = 0.5 * (1.3 * x + 0.8 * y).sin() + 0.06 * (9.0 * x + 2.0).sin();
                 let grain =
                     (90.0 * y + 3.0 * bend).sin() * 0.45 + (263.0 * y + 7.0 * bend).sin() * 0.35;
-                let plank = random([(y / 0.45).floor() as i64, 0, 3]);
+                let plank = cell_value([(y / 0.45).floor() as i64, 0, 3]);
                 let light = (0.86 + 0.09 * grain) as f32 * (0.88 + 0.2 * plank as f32);
                 [0.60, 0.43, 0.28].map(|channel| channel * light)
             }
             Scene::ArmColored => self.blotch([x, y], TABLE),
+            Scene::Tiles => tiles([x, y]),
+            Scene::Screens => checked_cloth([x, y]),
             _ => {
                 let away = (x * x + y * y).sqrt().min(3.0) as f32;
                 TABLE.map(|channel| channel * (1.03 - 0.05 * away))
@@ -145,7 +162,7 @@ impl Surroundings {
                 let board = (height / 0.7).rem_euclid(1.0) < 0.06;
                 let shelf = (height / 0.7).floor() as i64;
                 let book = (angle / 0.045).floor() as i64;
-                let top = 0.55 + 0.35 * random([book, shelf, 1]);
+                let top = 0.55 + 0.35 * cell_value([book, shelf, 1]);
                 match (board, (height / 0.7).rem_euclid(1.0) < top) {
                     (true, _) => [0.42, 0.32, 0.22],
                     (_, true) => hue(book * 7 + shelf),
@@ -153,6 +170,8 @@ impl Surroundings {
                 }
             }
             Scene::ArmColored => self.blotch([4.0 * angle, height], WALL),
+            Scene::Brick => brick_wall([angle, height]),
+            Scene::Screens => screens([angle, height], WALL, time),
             Scene::Walker => {
                 // One walk around takes 40 seconds.
                 let person = std::f64::consts::TAU * time / 40.0;
@@ -168,7 +187,8 @@ impl Surroundings {
     /// Soft blotches between the usual color and the color of the arm.
     fn blotch(&self, place: [f64; 2], usual: [f32; 3]) -> [f32; 3] {
         let [x, y] = place.map(|value| value / 0.16);
-        let corner = |dx: i64, dy: i64| random([x.floor() as i64 + dx, y.floor() as i64 + dy, 7]);
+        let corner =
+            |dx: i64, dy: i64| cell_value([x.floor() as i64 + dx, y.floor() as i64 + dy, 7]);
         let (u, v) = (x.rem_euclid(1.0), y.rem_euclid(1.0));
         let low = corner(0, 0) * (1.0 - u) + corner(1, 0) * u;
         let high = corner(0, 1) * (1.0 - u) + corner(1, 1) * u;
@@ -187,16 +207,7 @@ fn hue(number: i64) -> [f32; 3] {
         [0.85, 0.62, 0.18],
         [0.30, 0.28, 0.30],
     ];
-    COLORS[(random([number, 5, 5]) * COLORS.len() as f64) as usize]
-}
-
-/// A repeatable value from 0 to 1 for each cell.
-fn random(cell: [i64; 3]) -> f64 {
-    let mixed = cell.iter().fold(0x9E37_79B9_7F4A_7C15_u64, |state, value| {
-        let state = (state ^ *value as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        state ^ (state >> 29)
-    });
-    (mixed >> 11) as f64 / (1_u64 << 53) as f64
+    COLORS[(cell_value([number, 5, 5]) * COLORS.len() as f64) as usize]
 }
 
 #[cfg(test)]
@@ -215,13 +226,13 @@ mod tests {
     }
 
     #[test]
-    fn only_the_walker_changes_with_time() {
+    fn only_the_walker_and_the_screens_change_with_time() {
         let eye = Point3::new(0.5, 0.0, 0.4);
-        for scene in [Scene::Plain, Scene::Shelf, Scene::Walker] {
+        for scene in [Scene::Brick, Scene::Shelf, Scene::Walker, Scene::Screens] {
             let around = Surroundings::new(scene, 0.4, [0.1; 3]);
             let changed = (0..60).any(|step| {
                 let angle = f64::from(step) * 0.1;
-                let ray = Vector3::new(angle.cos(), angle.sin(), 0.05).normalize();
+                let ray = Vector3::new(angle.cos(), angle.sin(), -0.1).normalize();
                 around.look(&eye, &ray, 0.0).0 != around.look(&eye, &ray, 9.0).0
             });
             assert_eq!(changed, around.moves(), "{scene:?}");
