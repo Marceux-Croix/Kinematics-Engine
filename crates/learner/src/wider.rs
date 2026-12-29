@@ -1,6 +1,7 @@
 //! Poses farther out than usual, for a machine that the usual poses do not explain.
 
-use estimator::{Fit, Observations, most_telling};
+use estimator::{Fit, Observations, Structure, find_structure, most_telling};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The share of the widest turn that is enough for a motor that moves its part well.
 pub(crate) const USUAL: f64 = 0.5;
@@ -12,8 +13,10 @@ const LITTLE: f64 = 0.02;
 const MOST: usize = 3;
 
 /// Motor positions that turn each motor in doubt alone, to each side: half as far as `widest`,
-/// or as far as that when the motor moves its part only a little in the pictures. The one on which the possible answers disagree the most comes first. Without an answer, all
-/// motors are in doubt.
+/// or as far as that when the motor moves its part only a little in the pictures. The one on
+/// which the possible answers disagree the most comes first. Without an answer, all motors are
+/// in doubt. On a machine with branches, parts that go far hide behind each other, so there
+/// only motors that move little go farther.
 pub(crate) fn wide_turns(
     answer: Option<&Fit>,
     seen: &Observations,
@@ -25,10 +28,16 @@ pub(crate) fn wide_turns(
         Some(fit) => fit.motors_in_doubt(),
         None => (0..rest.len()).collect(),
     };
+    let has_branches = answer.map_or_else(
+        || has_branches(&find_structure(seen, noise)),
+        |fit| has_branches(&fit.structure),
+    );
     let mut turns: Vec<Vec<f64>> = motors
         .into_iter()
+        .map(|motor| (motor, share_of(seen, motor)))
+        .filter(|(_, share)| !has_branches || *share > USUAL)
         .take(MOST)
-        .map(|motor| (motor, widest * share_of(seen, motor)))
+        .map(|(motor, share)| (motor, widest * share))
         .flat_map(|(motor, turn)| [(motor, turn), (motor, -turn)])
         .map(|(motor, turn)| {
             let mut pose = rest.to_vec();
@@ -40,6 +49,18 @@ pub(crate) fn wide_turns(
         turns[..=best.index].rotate_right(1);
     }
     turns
+}
+
+/// Whether several chains of two or more joints start at the base, each with motors of its own.
+/// The parts of a linkage share a motor, and a single joint can be misplaced for a while.
+fn has_branches(structure: &Structure) -> bool {
+    let mut chains: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    for (joint, drives) in structure.drives.iter().enumerate() {
+        let base = structure.chain(joint)[0];
+        let motors = drives.iter().map(|(motor, _)| *motor);
+        chains.entry(base).or_default().extend(motors);
+    }
+    chains.values().filter(|motors| motors.len() > 1).count() > 1
 }
 
 /// How much of the widest turn a motor needs.
@@ -85,5 +106,20 @@ mod tests {
         let turn = |shift: f64| wide_turns(None, &seen(shift), 0.4, &[0.0], 2.4);
         assert_eq!(turn(10.0), [[2.4], [-2.4]]);
         assert_eq!(turn(60.0), [[1.2], [-1.2]]);
+    }
+
+    #[test]
+    fn fingers_are_branches_and_a_linkage_or_a_misplaced_joint_is_not() {
+        let machine = |parent: &[Option<usize>], motors: &[usize]| Structure {
+            parent: parent.to_vec(),
+            link_of_track: vec![],
+            drives: motors.iter().map(|&motor| vec![(motor, 1.0)]).collect(),
+            kinds: vec![mechanism::JointKind::Rotating; parent.len()],
+            notes: vec![None; parent.len()],
+        };
+        let two_fingers = [None, Some(0), None, Some(2)];
+        assert!(has_branches(&machine(&two_fingers, &[0, 1, 2, 3])));
+        assert!(!has_branches(&machine(&two_fingers, &[0, 0, 0, 0])));
+        assert!(!has_branches(&machine(&[None, Some(0), None], &[0, 1, 2])));
     }
 }
