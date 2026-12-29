@@ -39,6 +39,7 @@ mod settle_linkage;
 mod solver;
 mod straight;
 mod structure;
+mod telling_pose;
 mod upright;
 
 pub use answer::{FitError, examine, fit, refine};
@@ -51,3 +52,4 @@ pub use relocate::{Sighting, relocate};
 pub use result::to_mechanism;
 pub use screw::Screw;
 pub use structure::{Structure, find_structure};
+pub use telling_pose::{TellingPose, most_telling};
