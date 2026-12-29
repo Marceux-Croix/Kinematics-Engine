@@ -43,6 +43,8 @@ fn the_core_names_no_arm_device_or_system() {
         "sim::",
         "so-101",
         "so101",
+        "tm12",
+        "techman",
         "dynamixel",
         "feetech",
         "sts3215",

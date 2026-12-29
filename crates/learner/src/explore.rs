@@ -54,7 +54,7 @@ impl InformedExplorer {
             rng: StdRng::seed_from_u64(seed),
             pairs: None,
             chosen: 0,
-            rounds: 2,
+            rounds: 4,
             again: VecDeque::new(),
             answer: None,
         }

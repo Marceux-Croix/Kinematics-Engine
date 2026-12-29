@@ -32,7 +32,7 @@ use std::{net::SocketAddr, path::PathBuf};
 #[derive(Parser)]
 struct Options {
     /// Where the motors are: "sim:desktop", "sim:bare", "sim:stickered",
-    /// "sim:gripper", "sim:so101", "sim:cr10+gripper" or "sim:random:<seed>:<joints>", or
+    /// "sim:gripper", "sim:so101", "sim:cr10+gripper", "sim:tm12+gripper" or "sim:random:<seed>:<joints>", or
     /// "plugin:<name>" for a driver plugin, which also needs --allow-program <name>.
     #[arg(long, default_value = "sim:desktop")]
     motors: String,

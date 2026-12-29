@@ -6,6 +6,7 @@ use crate::{
     neighbors::{guess, supported},
     points::pick_points,
     search::shift,
+    workers::workers,
 };
 use std::thread;
 
@@ -106,8 +107,7 @@ impl Tracker for ClassicTracker {
             }
         };
         // No point needs another one here, so each processor takes some.
-        let workers = thread::available_parallelism().map_or(1, usize::from);
-        let share = self.points.len().div_ceil(workers).max(1);
+        let share = self.points.len().div_ceil(workers()).max(1);
         thread::scope(|scope| {
             for part in self.points.chunks_mut(share) {
                 let advance = &advance;

@@ -26,6 +26,7 @@ mod scene;
 mod so101;
 mod solids;
 mod stickers;
+mod tm12;
 mod tracks;
 mod world;
 
@@ -52,6 +53,7 @@ pub use raster::Hit;
 pub use scene::Scene;
 pub use so101::so101;
 pub use stickers::Sticker;
+pub use tm12::tm12;
 pub use tracks::{SurfacePoint, see_points, surface_points};
 pub use world::{SimWorld, Truth};
 
