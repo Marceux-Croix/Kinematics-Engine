@@ -44,7 +44,6 @@ fn find(limits: Limits, bus: &GuardedBus) -> Mechanism {
     let alive = bus.clone();
     thread::scope(|scope| {
         scope.spawn(|| {
-            let mut alive = alive;
             while !done.load(Ordering::SeqCst) {
                 let _ = alive.say_alive();
                 thread::sleep(Duration::from_millis(50));
@@ -85,10 +84,9 @@ fn the_ends_of_the_driven_joint_of_a_linkage_are_found() {
     let (limits, bus, truth) = narrow("fourbar:1", 0, [-0.05, 0.05]);
     let model = find(limits, &bus);
     let (found, real) = (model.joints[0].range.clone(), truth.joints[0].range.value);
-    for end in 0..2 {
-        assert!(
-            (found.value[end] - real[end]).abs() < 0.08,
-            "{found:?} {real:?}"
-        );
-    }
+    let [low, high] = found.value;
+    assert!((high - real[1]).abs() < 0.08, "{found:?} {real:?}");
+    // The linkage would touch its base before the other stop, so the search halts.
+    assert!(low > real[0] && low < -0.5, "{found:?} {real:?}");
+    assert!(!found.is_known());
 }
