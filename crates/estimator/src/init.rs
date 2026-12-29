@@ -16,6 +16,7 @@ use crate::{
     order::improve_order,
     parallel::side_by_side,
     reassign::reassign,
+    separate::with_single_moves,
     solver::{Free, Options, covariance, fair_cost, solve, total_cost},
     structure::responses_to,
 };
@@ -51,13 +52,14 @@ pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit
 /// The answer in the frame of the first camera, starting from what it saw.
 fn fit_from_first(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit, FitError> {
     let fine = fine_options(noise);
-    let direct = solve_all(seen, structure, noise, false);
+    let single = &with_single_moves(seen, noise);
+    let direct = solve_all(seen, single, structure, noise, false);
     let released = direct.as_ref().ok().map(|fit| with_gears(fit, seen, &fine));
     let mut best = match (direct, released) {
         (Ok(direct), Some(None)) => direct,
         // Wrong ratios also spoil the start, so the search runs again with gears.
         (direct, released) => {
-            let again = solve_all(seen, structure, noise, true).ok();
+            let again = solve_all(seen, single, structure, noise, true).ok();
             let pruned = again.as_ref().and_then(|fit| with_gears(fit, seen, &fine));
             let plain = again.as_ref().map(|fit| without_gears(fit, seen, &fine));
             let all = [direct.ok(), released.flatten(), again, pruned, plain];
@@ -78,16 +80,18 @@ fn fit_from_first(seen: &Observations, structure: &Structure, noise: f64) -> Res
     Ok(best)
 }
 
-/// The whole search, with every joint driven directly or every joint geared.
+/// The whole search, with every joint driven directly or every joint geared. `single` has
+/// poses in which each motor moves alone.
 fn solve_all(
     seen: &Observations,
+    single: &Observations,
     structure: &Structure,
     noise: f64,
     geared: bool,
 ) -> Result<Fit, FitError> {
     let cameras: Vec<usize> = (0..seen.picture_sizes.len()).collect();
     let alone = |camera: &usize| -> Result<Fit, FitError> {
-        let fit = fit_camera(seen, structure, noise, *camera, geared)?;
+        let fit = fit_camera([seen, single], structure, noise, *camera, geared)?;
         // A mirrored answer cannot be joined to a right one.
         Ok(match cameras.len() {
             1 => fit,
@@ -109,7 +113,7 @@ fn solve_all(
     }
     place_missing_points(&mut best, seen);
     for _ in 0..3 {
-        improve_order(&mut best, seen, noise);
+        improve_order(&mut best, seen, single, noise);
         best = solve(best, seen, &options(noise, 25, 1.0, Free::Everything));
         if reassign(&mut best, seen, noise) == 0 {
             break;
@@ -117,19 +121,19 @@ fn solve_all(
     }
     give_up_on_unseen_joints(&mut best);
     best = solve(best, seen, &fine_options(noise));
-    Ok(take_back_points(best, seen, noise))
+    Ok(take_back_points(best, seen, single, noise))
 }
 
 /// Gives points that were dropped another chance. While the fit is still rough, a
 /// whole link can look wrong, and its joint is then given up with it.
-fn take_back_points(mut fit: Fit, seen: &Observations, noise: f64) -> Fit {
+fn take_back_points(mut fit: Fit, seen: &Observations, single: &Observations, noise: f64) -> Fit {
     const ROUNDS: usize = 3;
     let fine = fine_options(noise);
     for _ in 0..ROUNDS {
         let mut trial = fit.clone();
         place_missing_points(&mut trial, seen);
-        add_left_out_joints(&mut trial, seen, noise);
-        improve_order(&mut trial, seen, noise);
+        add_left_out_joints(&mut trial, seen, single, noise);
+        improve_order(&mut trial, seen, single, noise);
         trial = solve(trial, seen, &options(noise, 25, 1.0, Free::Everything));
         reassign(&mut trial, seen, noise);
         give_up_on_unseen_joints(&mut trial);
@@ -180,18 +184,19 @@ fn options(noise: f64, iterations: usize, looseness: f64, free: Free) -> Options
 }
 
 fn fit_camera(
-    seen: &Observations,
+    [seen, single]: [&Observations; 2],
     structure: &Structure,
     noise: f64,
     camera: usize,
     geared: bool,
 ) -> Result<Fit, FitError> {
     let alone = only_camera(seen, camera);
+    let single = only_camera(single, camera);
     let final_check = options(noise, 25, 1.0, Free::Everything);
     let from_guess = |guess: f64| -> Result<(f64, Fit), FitError> {
-        let mut start = build_up(&alone, structure, noise, camera, (guess, geared))?;
-        improve_order(&mut start, &alone, noise);
-        add_left_out_joints(&mut start, &alone, noise);
+        let mut start = build_up(&single, structure, noise, camera, (guess, geared))?;
+        improve_order(&mut start, &alone, &single, noise);
+        add_left_out_joints(&mut start, &alone, &single, noise);
         let fit = solve(start, &alone, &final_check);
         Ok((fair_cost(&fit, &alone, &final_check), fit))
     };
@@ -212,9 +217,9 @@ fn fit_camera(
 
 /// Gives each unsolved joint another chance, with the points that really moved
 /// with it. The first guess of the links can leave such a joint with no points.
-fn add_left_out_joints(fit: &mut Fit, seen: &Observations, noise: f64) {
+fn add_left_out_joints(fit: &mut Fit, seen: &Observations, single: &Observations, noise: f64) {
     for motor in 0..fit.solved.len() {
-        let moved: Vec<usize> = responses_to(seen, motor, noise)
+        let moved: Vec<usize> = responses_to(single, motor, noise)
             .iter()
             .enumerate()
             .filter(|(track, moved)| **moved == Some(true) && fit.points[*track].is_some())
@@ -223,16 +228,16 @@ fn add_left_out_joints(fit: &mut Fit, seen: &Observations, noise: f64) {
         if fit.solved[motor] || moved.len() < FEWEST_POINTS {
             continue;
         }
-        let without = improve_order(fit, seen, noise);
+        let without = improve_order(fit, seen, single, noise);
         let mut trial = fit.clone();
         trial.solved[motor] = true;
         for &track in &moved {
             trial.structure.link_of_track[track] = Some(motor);
         }
-        let alone = seen.only_poses(seen.poses_of_motor_alone(motor));
+        let alone = single.only_poses(single.poses_of_motor_alone(motor));
         let search = options(noise, 15, 2.0, Free::Screw(motor));
         trial = best_axis(trial, &alone, motor, &moved, &search);
-        if improve_order(&mut trial, seen, noise) < without {
+        if improve_order(&mut trial, seen, single, noise) < without {
             *fit = trial;
         }
     }
@@ -255,7 +260,7 @@ fn only_camera(seen: &Observations, camera: usize) -> Observations {
     }
 }
 
-/// Adds one joint at a time, base first.
+/// Adds one joint at a time, base first, from poses in which each motor moves alone.
 fn build_up(
     seen: &Observations,
     structure: &Structure,

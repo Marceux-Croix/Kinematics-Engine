@@ -5,7 +5,7 @@
 //! the order of the links. Grouping points by common motion follows Sturm,
 //! Plagemann and Burgard (2008) and the published AutoURDF method.
 
-use crate::{Observations, Track, path::moves_along};
+use crate::{Observations, Track, path::moves_along, separate::with_single_moves};
 use nalgebra::Vector2;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,6 +30,7 @@ impl Structure {
 
 /// `noise` is the usual tracking error in pixels.
 pub fn find_structure(seen: &Observations, noise: f64) -> Structure {
+    let seen = &with_single_moves(seen, noise);
     let motors = seen.motor_count();
     let responses: Vec<Vec<Option<bool>>> = (0..motors)
         .map(|motor| responses_to(seen, motor, noise))

@@ -21,6 +21,7 @@ mod relocate;
 mod residuals;
 mod result;
 mod screw;
+mod separate;
 mod solver;
 mod structure;
 mod upright;

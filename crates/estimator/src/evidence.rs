@@ -20,11 +20,12 @@ struct Pair {
 }
 
 impl Evidence {
-    pub fn new(seen: &Observations, noise: f64) -> Self {
-        let motors = 0..seen.motor_count();
+    /// `single` has poses in which each motor moves alone.
+    pub fn new(single: &Observations, noise: f64) -> Self {
+        let motors = 0..single.motor_count();
         let moved: Vec<_> = motors
             .clone()
-            .map(|m| responses_to(seen, m, noise))
+            .map(|m| responses_to(single, m, noise))
             .collect();
         Self::from_moves(&moved)
     }
