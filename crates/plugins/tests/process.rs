@@ -1,7 +1,7 @@
 //! A plugin that runs as a program and reads pictures from shared memory.
 
 use plugins::*;
-use std::{fs, path::Path, time::Instant};
+use std::{fs, time::Instant};
 use tempfile::TempDir;
 
 /// Puts the example program into a plugin folder.
@@ -9,12 +9,12 @@ fn plugin(habit: &str) -> TempDir {
     let folder = tempfile::tempdir().unwrap();
     let test = std::env::current_exe().unwrap();
     let name = format!("brightest{}", std::env::consts::EXE_SUFFIX);
-    let built = test.parent().and_then(Path::parent).unwrap();
-    fs::copy(
-        built.join("examples").join(&name),
-        folder.path().join(&name),
-    )
-    .unwrap();
+    // Where the test lies below the build folder differs between cargo's versions.
+    let mut built = test
+        .ancestors()
+        .map(|folder| folder.join("examples").join(&name));
+    let program = built.find(|program| program.exists()).unwrap();
+    fs::copy(program, folder.path().join(&name)).unwrap();
     let manifest = format!(
         "name = \"brightest\"\nversion = \"1\"\ntype = \"tracker\"\napi = \"1\"\n\
          run = \"process\"\nfile = \"{name}\"\narguments = [\"{habit}\"]\npermissions = [\"frames\"]\n"
