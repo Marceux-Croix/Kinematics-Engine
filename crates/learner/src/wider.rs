@@ -2,6 +2,9 @@
 
 use estimator::{Fit, Observations, most_telling};
 
+/// Most motors for one round. Each one takes about half a minute.
+const MOST: usize = 3;
+
 /// Motor positions that turn each motor in doubt alone, as far as `widest` to each side. The
 /// one on which the possible answers disagree the most comes first. Without an answer, all
 /// motors are in doubt.
@@ -18,6 +21,7 @@ pub(crate) fn wide_turns(
     };
     let mut turns: Vec<Vec<f64>> = motors
         .into_iter()
+        .take(MOST)
         .flat_map(|motor| [widest, -widest].map(|turn| (motor, turn)))
         .map(|(motor, turn)| {
             let mut pose = rest.to_vec();

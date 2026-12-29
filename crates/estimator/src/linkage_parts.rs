@@ -21,6 +21,8 @@ const THIRD_SHARE: f64 = 0.15;
 /// When this share of the points still moves as one part that no joint explains, the machine
 /// is not known.
 const UNKNOWN_SHARE: f64 = 0.1;
+/// A machine that leaves out more than this share of the points is not known either.
+const MOST_LEFT_OUT: f64 = 1.0 / 3.0;
 
 #[derive(Clone)]
 pub(crate) struct Parts<'a> {
@@ -96,9 +98,13 @@ fn with_followers<'a>(
 }
 
 impl Parts<'_> {
-    /// Whether points that `fit` leaves out still move together.
+    /// Whether `fit` leaves out too many points, or some that still move together.
     pub fn has_more(&self, fit: &Fit, own: &[usize]) -> bool {
         let left_out: Vec<usize> = own.iter().copied().filter(|&t| !fit.uses(t)).collect();
+        // With a wrong crank the axis is wrong too, and the leftovers show no parts.
+        if left_out.len() as f64 > MOST_LEFT_OUT * own.len() as f64 {
+            return true;
+        }
         moving_parts(&self.crank, &self.scene, &left_out)
             .iter()
             .any(|part| is_share(part, UNKNOWN_SHARE, own))
