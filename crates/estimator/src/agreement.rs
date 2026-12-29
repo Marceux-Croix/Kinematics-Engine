@@ -6,6 +6,7 @@
 
 use crate::{
     Fit, Observations,
+    init::FEWEST_POINTS,
     parallel::side_by_side,
     residuals::Motions,
     solver::{Options, solve},
@@ -13,9 +14,15 @@ use crate::{
 use nalgebra::Vector3;
 
 /// For each joint, how far apart (in radians) the parts put its axis, measured
-/// from the answer to all the data.
+/// from the answer to all the data. Infinite for a joint that moves too few points: all
+/// parts then agree, because nothing speaks against any axis.
 pub(crate) fn disagreement(fit: &Fit, seen: &Observations, options: &Options) -> Vec<f64> {
-    let mut largest = vec![0.0_f64; fit.screws.len()];
+    let mut largest: Vec<f64> = (0..fit.screws.len())
+        .map(|joint| match shows_its_axis(fit, joint) {
+            true => 0.0,
+            false => f64::INFINITY,
+        })
+        .collect();
     let solve_part = |part: &Observations| {
         let start = Fit {
             covariance: None,
@@ -35,6 +42,14 @@ pub(crate) fn disagreement(fit: &Fit, seen: &Observations, options: &Options) ->
         }
     }
     largest
+}
+
+fn shows_its_axis(fit: &Fit, joint: usize) -> bool {
+    let moved = (0..fit.points.len()).filter(|&track| {
+        let link = fit.structure.link_of_track[track];
+        fit.uses(track) && link.is_some_and(|link| fit.structure.chain(link).contains(&joint))
+    });
+    fit.is_passive(joint) || moved.count() >= FEWEST_POINTS
 }
 
 /// How far apart two answers put each passive joint, at most, over all poses.
@@ -85,4 +100,35 @@ fn parts(fit: &Fit, seen: &Observations) -> Vec<Observations> {
         part
     });
     by_pose.into_iter().chain(by_place).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Structure, Track,
+        init::{blank_fit, fine_options},
+    };
+    use mechanism::JointKind;
+
+    #[test]
+    fn a_joint_without_points_is_never_agreed_on() {
+        let structure = Structure {
+            parent: vec![None],
+            kinds: vec![JointKind::Rotating],
+            drives: vec![vec![(0, 1.0)]],
+            notes: vec![None],
+            link_of_track: vec![Some(0); 5],
+        };
+        let seen = Observations {
+            picture_sizes: vec![[1280.0, 720.0]],
+            motors: vec![vec![0.0], vec![0.1], vec![-0.1]],
+            tracks: vec![Track::new(0, vec![Some([641.0, 360.0]); 3]); 5],
+        };
+        let none = blank_fit(&seen, &structure, 0.95, false, 0.4);
+        assert_eq!(
+            disagreement(&none, &seen, &fine_options(0.4)),
+            [f64::INFINITY]
+        );
+    }
 }
