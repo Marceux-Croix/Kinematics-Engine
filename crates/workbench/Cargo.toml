@@ -31,3 +31,6 @@ session-log = { workspace = true }
 vision = { workspace = true }
 tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "net", "sync", "signal"] }
 tower-http = { version = "0.7.1", features = ["fs"] }
+
+[dev-dependencies]
+rand = "0.10.5"

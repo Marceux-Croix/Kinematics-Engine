@@ -4,6 +4,9 @@
 mod background;
 mod channels;
 mod commands;
+mod correction;
+#[cfg(test)]
+mod correction_tests;
 #[cfg(test)]
 mod driving_tests;
 #[cfg(test)]
@@ -62,6 +65,8 @@ pub struct Arm {
     changed: bool,
     mover: Mover,
     running: Option<Purpose>,
+    correction: Option<correction::Correction>,
+    slow_network: std::sync::Arc<std::sync::atomic::AtomicBool>,
     planner: Planner,
     preview: Option<Preview>,
     learning: Option<(Learning, f64)>,
@@ -109,6 +114,8 @@ impl Arm {
             changed: false,
             mover: Mover::default(),
             running: None,
+            correction: None,
+            slow_network: Default::default(),
             planner: Planner::start()?,
             preview: None,
             learning: None,
@@ -179,6 +186,7 @@ impl Arm {
         self.planner.forget();
         self.mover.stop();
         self.running = None;
+        self.correction = None;
         self.goals.fill(None);
         self.pulls.fill(None);
         self.preview = Some(Preview::default());
@@ -218,6 +226,7 @@ impl Arm {
         self.read_joints();
         self.follow_planner();
         self.pursue();
+        self.follow_correction();
         if let Some(hand) = self.hand.as_ref().filter(|_| self.mode == Mode::Guiding) {
             hand(&self.pulls);
         }
@@ -269,6 +278,9 @@ impl Arm {
         let sent = self.send(&cycle.goals);
         self.note(sent);
         self.goals = cycle.goals;
+        if let Some(aim) = cycle.reached {
+            self.arrived(aim);
+        }
         if let Some(blocked) = cycle.blocked {
             self.notice = Some(blocked.words().into());
         }

@@ -4,7 +4,9 @@
 use std::{fs, path::Path};
 
 /// Crates that must work with any arm, any device and any operating system.
-const CORE: [&str; 10] = [
+const CORE: [&str; 12] = [
+    "control",
+    "sequence",
     "device",
     "mechanism",
     "estimator",

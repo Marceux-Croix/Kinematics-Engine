@@ -19,8 +19,8 @@ pub use adapters::{PluginExplorer, PluginTracker, SharedSlot, save_with, share};
 pub use driver::DriverBus;
 pub use driver_serve::serve_driver;
 pub use interface::{
-    Answer, Call, Document, Input, InputState, Inventory, Kind, Motor, MotorState, Output, Picture,
-    Place, Setting,
+    API_VERSION, Answer, Call, Document, Input, InputState, Inventory, Kind, Motor, MotorState,
+    Output, Picture, Place, Setting,
 };
 pub use manifest::{Control, Manifest, ManifestError, Permission, Run};
 pub use replay::{Replayed, replay, sample};

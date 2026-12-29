@@ -91,6 +91,11 @@ impl BumpWatch {
         *self.steady.lock().expect("no panic while locked") = steady;
     }
 
+    /// The first picture of each camera, from where it stands now.
+    pub fn first_pictures(&self) -> Arc<Mutex<Vec<Steady>>> {
+        self.steady.clone()
+    }
+
     pub fn watch(&self, on: bool) {
         self.on.store(on, Ordering::SeqCst);
         if !on {

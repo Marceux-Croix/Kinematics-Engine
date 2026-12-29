@@ -1,4 +1,5 @@
-//! The arm with the true model of a simulated machine, for the tests.
+//! The arm with the true model of a simulated machine, or one a little off, for the
+//! tests.
 
 use super::*;
 use crate::{devices, following::Following};
@@ -7,24 +8,31 @@ use std::thread;
 /// Starts the workbench's arm on a simulated machine, as if it had learned it.
 pub fn known(name: &str) -> (Arm, sim::ArmDesign) {
     let design = sim::design_by_name(name).unwrap();
+    let model = design.mechanism.clone();
+    (started(name, model, &[]), design)
+}
+
+/// The same with a given model and simulated cameras, by their names.
+pub fn started(name: &str, model: Mechanism, cameras: &[&str]) -> Arm {
     let motors = format!("sim:{name}");
     let folder = std::env::temp_dir().join("ke-arm-test");
+    let cameras: Vec<String> = cameras.iter().map(|c| c.to_string()).collect();
     let devices = devices::open(devices::Choice {
         motors: &motors,
-        cameras: &[],
+        cameras: &cameras,
         plugins: &folder,
         allowed: &[],
         sim_shape: None,
     })
     .unwrap();
     let knowledge = Knowledge {
-        model: Some(design.mechanism.clone()),
+        model: Some(model),
         learned: true,
         ..Knowledge::default()
     };
-    let arm = Arm::new(Parts {
+    Arm::new(Parts {
         bus: devices.motors,
-        cameras: vec![],
+        cameras: crate::pictures::start(devices.cameras).shared,
         knowledge,
         recorder: Recorder::off(),
         desk: Desk::new(folder.clone()),
@@ -33,14 +41,13 @@ pub fn known(name: &str) -> (Arm, sim::ArmDesign) {
         record_pictures: false,
         hand: None,
     })
-    .unwrap();
-    (arm, design)
+    .unwrap()
 }
 
 /// Runs cycles until the arm rests again.
 pub fn settle(arm: &mut Arm) -> ArmState {
     let mut resting = 0;
-    for _ in 0..600 {
+    for _ in 0..1500 {
         thread::sleep(CYCLE);
         let state = arm.cycle();
         resting = if state.busy { 0 } else { resting + 1 };

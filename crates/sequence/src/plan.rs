@@ -1,8 +1,10 @@
 //! Plans every step of a sequence before the arm moves.
 
-use crate::{Action, Sequence, fingerprint};
+use crate::{Action, Sequence, TipTarget, fingerprint};
 use mechanism::{JointId, Mechanism, MotorAddress, MotorDrives, passive_joints, solve_passive};
-use motion::{ContactChecker, NoPath, Pace, Trajectory, find_path, tip_goal, tip_goals};
+use motion::{
+    ContactChecker, NoPath, Pace, Trajectory, find_path, find_tip, find_tips, tip_goal, tip_goals,
+};
 use nalgebra::Point3;
 use std::time::Duration;
 use thiserror::Error;
@@ -19,6 +21,9 @@ pub struct Stage<'a> {
 pub struct Leg {
     pub step: usize,
     pub action: Move,
+    /// The places that the tips must have when this leg ends, for a step that names
+    /// them. The arm may look there and correct what is left.
+    pub aim: Vec<TipTarget>,
 }
 
 #[derive(Clone, Debug)]
@@ -60,7 +65,16 @@ pub fn plan(sequence: &Sequence, stage: &Stage, start: &[f64]) -> Result<Vec<Leg
         let moves = stage
             .carry_out(action, &mut present, same_model)
             .map_err(|reason| problem(sequence, step, reason))?;
-        legs.extend(moves.into_iter().map(|action| Leg { step, action }));
+        let aim = aim_of(stage.model, action);
+        let made = moves.into_iter().map(|action| Leg {
+            step,
+            action,
+            aim: vec![],
+        });
+        legs.extend(made);
+        if let Some(last) = legs.last_mut() {
+            last.aim = aim;
+        }
     }
     Ok(legs)
 }
@@ -70,6 +84,22 @@ fn problem(sequence: &Sequence, step: usize, reason: String) -> Problem {
         step,
         name: sequence.steps[step].name.clone(),
         reason,
+    }
+}
+
+/// The tips that a step names, with their places.
+fn aim_of(model: &Mechanism, action: &Action) -> Vec<TipTarget> {
+    match action {
+        Action::Tip { place } => {
+            let usual = find_tip(model);
+            let tip = find_tips(model).iter().position(|t| Some(*t) == usual);
+            vec![TipTarget {
+                tip: tip.unwrap_or_default(),
+                place: *place,
+            }]
+        }
+        Action::Tips { targets } => targets.clone(),
+        _ => vec![],
     }
 }
 

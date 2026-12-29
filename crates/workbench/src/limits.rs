@@ -7,7 +7,7 @@ use crate::{
 };
 use device::MotorInfo;
 use learner::{End, Open, ProbePlan, Prober};
-use mechanism::{Learned, Mechanism, MotorAddress, MotorDrive, MotorDrives};
+use mechanism::{JointKind, Learned, Mechanism, MotorAddress, MotorDrive, MotorDrives};
 use motion::{Block, ContactChecker, Surroundings};
 use std::{
     sync::atomic::Ordering,
@@ -36,7 +36,7 @@ pub fn joints(model: &Mechanism, motors: &[f64]) -> Vec<f64> {
 
 /// Why not both ends of a joint are known. The nearest cause that a person can change
 /// comes first.
-fn why_open(ends: &[End; 2]) -> Option<&'static str> {
+fn why_open(ends: &[End; 2], kind: JointKind) -> Option<&'static str> {
     let is = |wanted: Open| {
         let open = |end: &End| matches!(end, End::NotFound(_, why) if *why == wanted);
         ends.iter().any(open)
@@ -45,8 +45,10 @@ fn why_open(ends: &[End; 2]) -> Option<&'static str> {
         Some("something is in the way before the end of its travel")
     } else if is(Open::NoLoad) {
         Some("the motor cannot feel an end, so it keeps to the places that it has visited")
+    } else if is(Open::TurnsFar) && kind == JointKind::Sliding {
+        Some("no end within the size of the machine, so it keeps to that")
     } else if is(Open::TurnsFar) {
-        Some("no end within half a turn of its motor, so it keeps to that")
+        Some("no end within half a turn, so it keeps to that")
     } else {
         None
     }
@@ -98,7 +100,8 @@ impl Limits {
                 let mut range = [poses[0][joint], poses[1][joint]];
                 range.sort_by(f64::total_cmp);
                 let error = END_ERROR / drives.motor_per_unit(joint);
-                self.model.joints[joint].range = match why_open(&ends) {
+                let kind = self.model.joints[joint].kind.value;
+                self.model.joints[joint].range = match why_open(&ends, kind) {
                     None => Learned::estimated(range, error),
                     Some(reason) => Learned::unknown(range, reason),
                 };
@@ -143,7 +146,17 @@ impl Limits {
         let here = joints(&model, &self.start)[joint];
         let mut moved = start.clone();
         moved[index] += 1.0;
-        let per_unit = joints(&model, &joining.real(&moved))[joint] - here;
+        let moved = joints(&model, &joining.real(&moved));
+        let per_unit = moved[joint] - here;
+        let at_start = joints(&model, &self.start);
+        let plan = ProbePlan::default();
+        let moving = drive.joints.iter().map(|&(joint, _)| {
+            (
+                model.joints[joint].kind.value,
+                moved[joint] - at_start[joint],
+            )
+        });
+        let farthest = travel::farthest(&model, moving, plan.farthest);
         let visited = model.joints[joint]
             .range
             .value
@@ -155,7 +168,10 @@ impl Limits {
                 bus: &mut bus,
                 wait: &mut thread::sleep,
                 is_free: &is_free,
-                plan: ProbePlan::default(),
+                plan: ProbePlan {
+                    farthest,
+                    ..ProbePlan::default()
+                },
             };
             match prober.probe_motor(&motors, index, &start, visited) {
                 Ok(ends) => return Ok(Some(ends)),
@@ -180,3 +196,4 @@ impl Limits {
 
 #[cfg(test)]
 mod tests;
+mod travel;

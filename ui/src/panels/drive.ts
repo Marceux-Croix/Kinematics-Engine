@@ -41,20 +41,25 @@ export class DrivePanel implements Panel {
         button("Close", () => send({ type: "gripper", open: false })),
       ),
     );
+    // Closed until asked for: the ball on the picture is the way to move the machine.
+    // The element stays, so it remembers whether the user opened it.
     this.element.append(
-      this.grip,
-      make(
-        "div",
-        { className: "block" },
-        make("h2", {}, "Tip, while held"),
-        tipPad(
-          (direction) =>
-            send({ type: "jog_tip", direction: this.ways[direction], tip: choice.named(this.tipCount) }),
-          letGo,
+      drawer(
+        "Buttons and sliders",
+        this.grip,
+        make(
+          "div",
+          { className: "block" },
+          make("h2", {}, "Tip, while held"),
+          tipPad(
+            (direction) =>
+              send({ type: "jog_tip", direction: this.ways[direction], tip: choice.named(this.tipCount) }),
+            letGo,
+          ),
         ),
+        make("h2", {}, "Joints"),
+        this.joints.element,
       ),
-      make("h2", {}, "Joints"),
-      this.joints.element,
       this.others,
     );
   }

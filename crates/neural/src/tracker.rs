@@ -5,8 +5,11 @@ use crate::{
     model::{Features, Found},
     shrink::{shrink, to_large, to_small},
 };
-use std::sync::{Arc, Mutex};
-use vision::{Gray, Seen, Sharpener, Tracker, center, pick_points};
+use std::{
+    iter,
+    sync::{Arc, Mutex},
+};
+use vision::{Gray, Seen, Sharpener, Tracker, center, pick_plain_points, pick_points};
 
 /// Pictures that the network looks at together. The first one is always among them.
 const TOGETHER: usize = 8;
@@ -30,7 +33,8 @@ pub struct NeuralTracker {
 
 struct Start {
     features: Features,
-    /// The points in the small picture.
+    /// The points in the small picture. The first ones have clear detail and can be made
+    /// sharp. The others lie on plain places, where the nearest edge would mislead.
     points: Vec<[f32; 2]>,
     sharpener: Sharpener,
 }
@@ -61,15 +65,41 @@ impl NeuralTracker {
             .collect())
     }
 
-    fn begin(&self, first: Gray, points: Vec<[f32; 2]>) -> Result<Start, ModelError> {
+    fn begin(
+        &self,
+        first: Gray,
+        clear: Vec<[f32; 2]>,
+        plain: Vec<[f32; 2]>,
+    ) -> Result<Start, ModelError> {
         Ok(Start {
             features: self.model.features(&shrink(&first))?,
-            points: points
+            points: clear
                 .iter()
+                .chain(&plain)
                 .map(|&point| to_small(point, &first))
                 .collect(),
-            sharpener: Sharpener::new(first, points),
+            sharpener: Sharpener::new(first, clear),
         })
+    }
+
+    /// Where the places of the first picture are in a picture that was taken at any
+    /// time later, for example after a long move.
+    pub fn locate(&mut self, first: Gray, places: &[[f64; 2]], now: Gray) -> Vec<Option<Seen>> {
+        let points = places
+            .iter()
+            .map(|place| place.map(|value| (value - 0.5) as f32))
+            .collect();
+        self.since.clear();
+        match self.begin(first, points, vec![]) {
+            Ok(start) => self.start = Some(start),
+            Err(error) => {
+                self.note(&error);
+                return vec![None; places.len()];
+            }
+        }
+        let found = self.go_on(vec![now]).pop().unwrap_or_default();
+        let mut found = found.into_iter();
+        places.iter().map(|_| found.next().flatten()).collect()
     }
 
     fn try_follow(&mut self, pictures: &[Gray]) -> Result<Vec<Vec<Found>>, ModelError> {
@@ -110,7 +140,7 @@ impl NeuralTracker {
             };
             let (rough, sure) = (above(SEEN), above(SURE));
             let sharp = start.sharpener.sharpen(picture, &rough);
-            let best = sharp.into_iter().zip(sure);
+            let best = sharp.into_iter().chain(iter::repeat(None)).zip(sure);
             best.map(|(sharp, sure)| {
                 let sharp = sharp.map(|place| Seen::sharp(center(place)));
                 sharp.or(sure.map(|place| Seen {
@@ -126,10 +156,12 @@ impl NeuralTracker {
 
 impl Tracker for NeuralTracker {
     fn start(&mut self, first: Gray, moving: &[Gray]) -> Vec<[f64; 2]> {
-        let points = pick_points(&first, moving);
-        let places = points.iter().map(|&point| center(point)).collect();
+        let clear = pick_points(&first, moving);
+        let plain = pick_plain_points(&first, moving, &clear);
+        let places = clear.iter().chain(&plain);
+        let places = places.map(|&point| center(point)).collect();
         self.since.clear();
-        match self.begin(first, points) {
+        match self.begin(first, clear, plain) {
             Ok(start) => self.start = Some(start),
             Err(error) => {
                 self.note(&error);

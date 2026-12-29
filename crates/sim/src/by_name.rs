@@ -2,7 +2,8 @@
 
 use crate::{
     ArmDesign, Surface, arm_with_gripper, cr10, desktop_arm, four_bar, gripper::with_gripper,
-    leap_hand, open_four_bar, packet_machine, random_arm, so101, stickers::place_stickers, tm12,
+    leap_hand, open_four_bar, packet_machine, random_arm, screw_machine, so101,
+    stickers::place_stickers, tm12,
 };
 use thiserror::Error;
 
@@ -16,7 +17,8 @@ pub struct UnknownArm(String);
 /// The CR10 and the TM12 can have a gripper, "cr10+gripper" and "tm12+gripper". The SO-101
 /// and the CR10 with a gripper can have stickers, for example "so101+stickers". "fourbar:<seed>" is a closed linkage,
 /// "fourbar-open:<seed>" the open machine that looks like it, and "unit-<seed>" a
-/// machine whose name says nothing about it, and "leap" a hand.
+/// machine whose name says nothing about it, "screw-<seed>" the same with parts that
+/// need several motor turns, and "leap" a hand.
 pub fn design_by_name(name: &str) -> Result<ArmDesign, UnknownArm> {
     let with = |surface| ArmDesign {
         surface,
@@ -39,6 +41,9 @@ pub fn design_by_name(name: &str) -> Result<ArmDesign, UnknownArm> {
     }
     if let Some(seed) = seeded("unit-") {
         return Ok(packet_machine(seed));
+    }
+    if let Some(seed) = seeded("screw-") {
+        return Ok(screw_machine(seed));
     }
     match name {
         "" | "desktop" => Ok(desktop_arm()),

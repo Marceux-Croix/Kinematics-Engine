@@ -1,0 +1,16 @@
+{"program":{"call":"scan"}}
+{"plugin":{"answer":"inventory","value":{"motors":[{"id":"1","model":"recorded","low":-1.0,"high":1.0,"max_speed":2.0,"reports_position":true,"reports_load":true}],"outputs":[{"id":"out","quantity":"heat","unit":"fraction","low":0.0,"high":1.0,"safe":0.0,"rate":10.0,"delay":0.5}],"inputs":[{"id":"in","quantity":"temperature","unit":"celsius","low":-10.0,"high":60.0,"rate":10.0,"delay":0.0}]}}}
+{"program":{"call":"read_motor","motor":"1"}}
+{"plugin":{"answer":"motor","value":{"time":1.5,"position":0.25,"velocity":0.0,"load":0.1,"temperature_celsius":null}}}
+{"program":{"call":"set_goal","motor":"1","position":0.5}}
+{"plugin":{"answer":"done"}}
+{"program":{"call":"set_caps","motor":"1","speed":1.0,"torque":0.5}}
+{"plugin":{"answer":"done"}}
+{"program":{"call":"set_torque","motor":"1","on":false}}
+{"plugin":{"answer":"done"}}
+{"program":{"call":"set_output","output":"out","value":1.0}}
+{"plugin":{"answer":"done"}}
+{"program":{"call":"read_input","input":"in"}}
+{"plugin":{"answer":"input","value":{"time":2.0,"value":25.0}}}
+{"program":{"call":"read_motor","motor":"1"}}
+{"plugin":{"answer":"failed","value":"the motor is gone"}}

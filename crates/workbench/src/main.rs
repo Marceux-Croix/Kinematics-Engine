@@ -5,13 +5,17 @@ mod api;
 mod arm;
 mod bumps;
 mod control;
+mod correcting;
 mod desk;
 mod devices;
 mod drive_bus;
 mod following;
 mod knowledge;
+#[cfg(test)]
+mod learned_like;
 mod learning;
 mod limits;
+mod looking;
 mod overlay;
 mod pictures;
 mod planning;
@@ -19,6 +23,7 @@ mod plugin_desk;
 mod record;
 mod recorded_camera;
 mod server;
+mod tip_look;
 
 use arm::{Arm, Parts};
 use clap::Parser;

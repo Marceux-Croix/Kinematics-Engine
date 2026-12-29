@@ -1,5 +1,6 @@
-/// What a plugin can do. Within a major version, these interfaces only gain
-/// features. They use nothing that only WASI 0.3 has, and no WASI at all: a plugin
+/// What a plugin can do. This is version 1, and it is stable: nothing in this file
+/// changes, and a new interface goes in a new file beside it (docs/PLUGINS.md).
+/// The interfaces use nothing that only WASI 0.3 has, and no WASI at all: a plugin
 /// gets its input as arguments and has no other access.
 package kinematics:plugin@1.0.0;
 

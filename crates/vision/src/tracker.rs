@@ -6,7 +6,7 @@ use crate::{
     neighbors::{guess, supported},
     points::pick_points,
     search::shift,
-    workers::workers,
+    workers::{step_back, workers},
 };
 use std::thread;
 
@@ -111,7 +111,10 @@ impl Tracker for ClassicTracker {
         thread::scope(|scope| {
             for part in self.points.chunks_mut(share) {
                 let advance = &advance;
-                scope.spawn(move || part.iter_mut().for_each(advance));
+                scope.spawn(move || {
+                    step_back();
+                    part.iter_mut().for_each(advance);
+                });
             }
         });
         self.drop_slipped();

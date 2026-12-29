@@ -18,6 +18,8 @@ pub enum Purpose {
     Check,
     /// The way to the pose of the first pictures.
     LookAgain,
+    /// A small move after a look at the tips.
+    Correct,
 }
 
 pub struct Job {
