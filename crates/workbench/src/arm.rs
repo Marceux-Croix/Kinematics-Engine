@@ -4,6 +4,8 @@
 mod background;
 mod channels;
 mod commands;
+#[cfg(test)]
+mod moving_tips_tests;
 mod tips;
 
 use crate::{
