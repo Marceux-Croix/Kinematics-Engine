@@ -8,6 +8,7 @@ mod camera;
 mod channels;
 mod clock;
 mod clutter;
+mod count_servo;
 mod cr10;
 mod faults;
 mod gripper;
@@ -30,6 +31,10 @@ pub use camera::{Bump, SimCamera, webcam, webcam_around};
 pub use channels::{HEATER, SimChannels, THERMOMETER};
 pub use clock::Clock;
 pub use clutter::{Bar, desk_clutter};
+pub use count_servo::{
+    COUNTS_PER_TURN, CountFeedback, CountMotor, CountServoBus, ZERO_COUNT, centirpm, counts,
+    radians, speed_radians,
+};
 pub use cr10::cr10;
 pub use faults::WebcamFaults;
 pub use mesh::{Facet, Mesh};
