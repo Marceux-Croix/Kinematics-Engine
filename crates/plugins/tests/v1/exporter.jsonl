@@ -1,0 +1,4 @@
+{"program":{"call":"save","model":"{}","settings":[{"name":"detail","value":5.0}]}}
+{"plugin":{"answer":"saved","value":{"Ok":{"name":"arm.txt","text":"written by version 1"}}}}
+{"program":{"call":"save","model":"[]","settings":[{"name":"detail","value":5.0}]}}
+{"plugin":{"answer":"saved","value":{"Err":"this is no model"}}}

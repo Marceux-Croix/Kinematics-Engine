@@ -85,10 +85,14 @@ impl Manifest {
     }
 
     pub fn parse(text: &str) -> Result<Self, ManifestError> {
-        let manifest: Self = toml::from_str(text)?;
-        if manifest.api != API_VERSION {
-            return Err(ManifestError::Version(manifest.api));
+        // The version comes first: a plugin for a newer one may have keys that this
+        // program does not know, and the user should hear about the version.
+        let table: toml::Table = toml::from_str(text)?;
+        let api = table.get("api").and_then(toml::Value::as_str);
+        if let Some(api) = api.filter(|api| *api != API_VERSION) {
+            return Err(ManifestError::Version(api.into()));
         }
+        let manifest: Self = toml::from_str(text)?;
         let wrong = |words: &str| Err(ManifestError::Wrong(words.into()));
         let needed = match manifest.kind {
             Kind::Exporter => Permission::Model,

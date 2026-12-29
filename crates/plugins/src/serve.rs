@@ -89,4 +89,22 @@ mod tests {
         assert_eq!(said, b"{\"answer\":\"done\"}\n");
         assert!(read(line, &[9]).is_err());
     }
+
+    /// The Rust helper of today reads every call that version 1 of the program sent.
+    #[test]
+    fn the_recorded_calls_of_version_1_are_still_read() {
+        let records = [
+            include_str!("../tests/v1/exporter.jsonl"),
+            include_str!("../tests/v1/explorer.jsonl"),
+            include_str!("../tests/v1/tracker.jsonl"),
+            include_str!("../tests/v1/driver.jsonl"),
+        ];
+        let memory: Vec<u8> = (1..=16).collect();
+        for line in records.iter().flat_map(|record| record.lines()) {
+            let line: Value = serde_json::from_str(line).unwrap();
+            if let Some(call) = line.get("program") {
+                read(&call.to_string(), &memory).unwrap();
+            }
+        }
+    }
 }

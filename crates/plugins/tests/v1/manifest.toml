@@ -1,0 +1,20 @@
+name = "frozen-1"
+version = "0.1.0"
+type = "tracker"
+api = "1"
+run = "process"
+file = "program"
+arguments = ["--fast"]
+permissions = ["frames", "model", "motors", "devices"]
+
+[controls.sensitivity]
+kind = "slider"
+min = 0.0
+max = 1.0
+default = 0.5
+label = "Sensitivity"
+
+[controls.careful]
+kind = "switch"
+default = true
+label = "Careful"
