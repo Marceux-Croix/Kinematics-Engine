@@ -7,6 +7,7 @@
 use crate::{
     Fit, Observations,
     parallel::side_by_side,
+    residuals::Motions,
     solver::{Options, solve},
 };
 use nalgebra::Vector3;
@@ -29,8 +30,23 @@ pub(crate) fn disagreement(fit: &Fit, seen: &Observations, options: &Options) ->
                 .angle(&alone.screws[motor].direction);
             *largest = largest.max(turn);
         }
+        for (joint, apart) in passive_apart(fit, &alone, seen) {
+            largest[joint] = largest[joint].max(apart);
+        }
     }
     largest
+}
+
+/// How far apart two answers put each passive joint, at most, over all poses.
+fn passive_apart(fit: &Fit, other: &Fit, seen: &Observations) -> Vec<(usize, f64)> {
+    let passive = (0..fit.screws.len()).filter(|&joint| fit.is_passive(joint));
+    let [ours, theirs] = [fit, other].map(|fit| Motions::new(fit, seen).loops);
+    let apart = |joint: usize| {
+        let both = ours.iter().zip(&theirs);
+        let gaps = both.map(|(a, b)| (a.positions[joint] - b.positions[joint]).abs());
+        (joint, gaps.fold(0.0, f64::max))
+    };
+    passive.map(apart).collect()
 }
 
 /// Four overlapping parts: poses on each side of the start, and points on each

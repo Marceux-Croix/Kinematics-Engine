@@ -46,9 +46,14 @@ pub(crate) fn put_back(mut fit: Fit, other: usize) -> Fit {
     for screw in &mut fit.screws {
         *screw = moved(screw, &place);
     }
+    for pin in &mut fit.pins {
+        pin.axis = moved(&pin.axis, &place);
+    }
     for point in fit.points.iter_mut().flatten() {
         *point = place * *point;
     }
+    let others = std::mem::take(&mut fit.others).into_iter();
+    fit.others = others.map(|one| put_back(one, other)).collect();
     fit
 }
 

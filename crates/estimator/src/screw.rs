@@ -34,6 +34,19 @@ impl Screw {
         }
     }
 
+    /// How a carried point moves with each of the numbers of `adjusted`. `far` is the point
+    /// after the joint has moved by `amount`.
+    pub fn by_axis(&self, amount: f64, far: &Point3<f64>) -> [Vector3<f64>; 4] {
+        let motion = self.motion(amount);
+        let near = motion.inverse() * far;
+        let [a, b] = self.sideways();
+        let tilt = |side: Vector3<f64>| {
+            side.cross(&(far - self.through)) - motion.rotation * side.cross(&(near - self.through))
+        };
+        let shift = |side: Vector3<f64>| side - motion.rotation * side;
+        [tilt(a), tilt(b), shift(a), shift(b)]
+    }
+
     pub fn slides(&self) -> bool {
         self.kind == JointKind::Sliding
     }

@@ -2,6 +2,7 @@
 //! answer with the true design. No lens data reaches the estimator.
 #![allow(dead_code)]
 
+pub mod linkage;
 pub mod machine;
 
 use estimator::{Fit, Observations, Track};
@@ -89,7 +90,22 @@ pub fn film(
     poses: Vec<Vec<f64>>,
     motors: Vec<Vec<f64>>,
 ) -> Case {
-    let points = surface_points(&design, 24, seed);
+    film_points(design, seed, cameras, noise, rng, poses, motors, 24)
+}
+
+/// The same with a given number of points on each link.
+#[allow(clippy::too_many_arguments)]
+pub fn film_points(
+    design: ArmDesign,
+    seed: u64,
+    cameras: Vec<CameraModel>,
+    noise: f64,
+    rng: &mut StdRng,
+    poses: Vec<Vec<f64>>,
+    motors: Vec<Vec<f64>>,
+    per_link: usize,
+) -> Case {
+    let points = surface_points(&design, per_link, seed);
     let mut tracks = vec![];
     let mut true_links = vec![];
     for (camera, model) in cameras.iter().enumerate() {

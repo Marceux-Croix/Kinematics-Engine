@@ -73,7 +73,7 @@ fn is_strained(turn: f64, miss: f64) -> bool {
 }
 
 /// Points on the link of a joint that clearly move with its motor.
-fn own_points(
+pub(crate) fn own_points(
     structure: &Structure,
     single: &Observations,
     joint: usize,

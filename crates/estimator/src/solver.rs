@@ -3,7 +3,7 @@
 //! unknowns are solved from a small dense system (the Schur complement).
 
 use crate::{
-    Fit, Observations,
+    Fit, Observations, Screw,
     model::{CAMERA_SIZE, LENS_SIZE, SCREW_SIZE},
     residuals::{Motions, Row, error, row},
 };
@@ -70,6 +70,11 @@ pub(crate) fn focal_excess(fit: &Fit, camera: usize) -> f64 {
 }
 
 const PENALTY_BEHIND: f64 = 1e4;
+/// How strongly loops must close: a pin that is apart by a thousandth of its distance from
+/// the camera costs as much as an error of three pixels.
+const CLOSE_PULL: f64 = 9e6;
+/// How strongly tied axes stay parallel: one degree costs as much as an error of 30 pixels.
+const TIE_PULL: f64 = 3e6;
 
 struct Normal {
     shared: DMatrix<f64>,
@@ -148,7 +153,17 @@ pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f
         .filter(|&motor| fit.has_gear(motor))
         .map(|motor| options.gear_prior * fit.ratios[motor].ln().powi(2))
         .sum();
-    pixels + lenses + views + gears
+    let loops: f64 = motions
+        .loops
+        .iter()
+        .map(|closed| closed.gap.norm_squared())
+        .sum();
+    let ties: f64 = fit
+        .parallel
+        .iter()
+        .map(|pair| across(fit, *pair).norm_squared())
+        .sum();
+    pixels + lenses + views + gears + CLOSE_PULL * loops + TIE_PULL * ties
 }
 
 /// The cost for comparing two answers. A point on the arm that an answer leaves
@@ -161,6 +176,32 @@ pub(crate) fn fair_cost(fit: &Fit, seen: &Observations, options: &Options) -> f6
         .map(|track| seen.tracks[track].pixels.iter().flatten().count())
         .sum();
     total_cost(fit, seen, options) + sightings as f64 * options.loss(3.0 * options.robust)
+}
+
+/// Zero when the axes of two joints are parallel at the reference pose.
+fn across(fit: &Fit, [one, other]: [usize; 2]) -> Vector3<f64> {
+    fit.screws[one]
+        .direction
+        .cross(&fit.screws[other].direction)
+}
+
+/// Adds the pull of the tied axes.
+fn tie(normal: &mut Normal, fit: &Fit) {
+    for &pair in &fit.parallel {
+        let error = across(fit, pair);
+        let [one, other] = pair.map(|joint| fit.screws[joint]);
+        let turned = |screw: &Screw| screw.sideways().map(|side| side.cross(&screw.direction));
+        let [a, b] = turned(&one).map(|change| change.cross(&other.direction));
+        let [c, d] = turned(&other).map(|change| one.direction.cross(&change));
+        let [first, second] = pair.map(|joint| fit.screw_start(joint));
+        let effects = [(first, a), (first + 1, b), (second, c), (second + 1, d)];
+        for (row, effect) in effects {
+            normal.gradient[row] += TIE_PULL * effect.dot(&error);
+            for (column, with) in effects {
+                normal.shared[(row, column)] += TIE_PULL * effect.dot(&with);
+            }
+        }
+    }
 }
 
 fn huber(error: f64, limit: f64) -> f64 {
@@ -203,7 +244,7 @@ fn median_error(fit: &Fit, seen: &Observations) -> f64 {
 
 fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
     let size = fit.shared_size();
-    let motions = Motions::new(fit, seen);
+    let motions = Motions::with_slopes(fit, seen);
     let empty = PointBlock {
         square: Matrix3::zeros(),
         gradient: Vector3::zeros(),
@@ -219,6 +260,18 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
             normal.add(&row, options.weight(row.error.norm()));
         }
     }
+    for closed in motions
+        .loops
+        .iter()
+        .filter(|closed| closed.gap_slopes.ncols() == size)
+    {
+        let slopes = &closed.gap_slopes;
+        normal.shared.gemm_tr(CLOSE_PULL, slopes, slopes, 1.0);
+        normal
+            .gradient
+            .gemv_tr(CLOSE_PULL, slopes, &closed.gap, 1.0);
+    }
+    tie(&mut normal, fit);
     for (camera, lens) in fit.lenses.iter().enumerate() {
         let start = camera * CAMERA_SIZE;
         let excess = focal_excess(fit, camera);
@@ -241,7 +294,7 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
         if fit.has_gear(motor) {
             normal.shared[(index, index)] += options.gear_prior;
             normal.gradient[index] += options.gear_prior * fit.ratios[motor].ln();
-        } else if !fit.screws[motor].slides() {
+        } else if !fit.screws[motor].slides() || fit.is_passive(motor) {
             normal.shared[(index, index)] += HOLD;
         }
     }

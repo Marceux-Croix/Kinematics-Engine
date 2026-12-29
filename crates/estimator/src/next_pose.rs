@@ -93,7 +93,7 @@ fn place_of(fit: &Fit, motor: usize) -> nalgebra::Point3<f64> {
 
 /// The same data with one more pose, in which the fit puts every point where it is
 /// seen. A point is seen there when it was seen in the most similar pose so far.
-fn imagine(fit: &Fit, seen: &Observations, motors: &[f64]) -> Observations {
+pub(crate) fn imagine(fit: &Fit, seen: &Observations, motors: &[f64]) -> Observations {
     let mut seen = seen.clone();
     seen.motors.push(motors.to_vec());
     let motions = Motions::new(fit, &seen);

@@ -68,5 +68,8 @@ fn with_usual_lens(fit: &Fit) -> Fit {
     for screw in &mut near.screws {
         screw.through = place(screw.through);
     }
+    for pin in &mut near.pins {
+        pin.axis.through = place(pin.axis.through);
+    }
     near
 }

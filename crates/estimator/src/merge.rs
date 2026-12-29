@@ -163,6 +163,7 @@ fn without(fit: &Fit, kept: usize, gone: usize) -> Fit {
         covariance: None,
         ..fit.clone()
     };
+    next.parallel.clear();
     next.screws.remove(gone);
     next.ratios.remove(gone);
     next.geared.remove(gone);

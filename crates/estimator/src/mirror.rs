@@ -26,6 +26,7 @@ pub(crate) fn settle_mirrors(
     options: &Options,
 ) -> Fit {
     let mut rivals = vec![None; fit.screws.len()];
+    let mut open = vec![];
     for motor in 0..fit.screws.len() {
         if !fit.solved[motor] {
             continue;
@@ -41,12 +42,17 @@ pub(crate) fn settle_mirrors(
         let lead = (total_cost(&twin, seen, options) - total_cost(&fit, seen, options)) / noise;
         let better = if lead < 0.0 { &twin } else { &fit };
         let other = if lead < 0.0 { &fit } else { &twin };
+        let is_open = lead.abs() < CLEAR_WIN;
+        let before = open.len();
         for joint in beyond(&fit, motor) {
             let turn = better.screws[joint]
                 .direction
                 .angle(&other.screws[joint].direction);
             if turn > SAME_AXIS {
-                rivals[joint] = (lead.abs() < CLEAR_WIN).then_some(turn);
+                rivals[joint] = is_open.then_some(turn);
+                if is_open && open.len() == before {
+                    open.push(without_others(other));
+                }
             }
         }
         if lead < 0.0 {
@@ -54,13 +60,43 @@ pub(crate) fn settle_mirrors(
         }
     }
     fit.rivals = rivals;
+    // What an earlier call found is out of date.
+    fit.others = open;
     fit
 }
 
-/// The joint and every solved joint that it carries.
+fn without_others(fit: &Fit) -> Fit {
+    Fit {
+        others: vec![],
+        ..fit.clone()
+    }
+}
+
+/// The joint and every solved joint that it carries. The parts of a linkage go together,
+/// because their axes are parallel.
 fn beyond(fit: &Fit, motor: usize) -> Vec<usize> {
+    let pins = fit.pins.iter().map(|pin| pin.links);
+    let ties = pins.chain(fit.parallel.iter().map(|pair| pair.map(Some)));
+    let mut heads = vec![motor];
+    for [one, other] in ties {
+        for (here, there) in [(one, other), (other, one)] {
+            let carried = |joint: usize| {
+                let chain = fit.structure.chain(joint);
+                heads.iter().any(|head| chain.contains(head))
+            };
+            if here.is_some_and(carried)
+                && let Some(there) = there
+                && !carried(there)
+            {
+                heads.push(there);
+            }
+        }
+    }
     (0..fit.screws.len())
-        .filter(|&joint| fit.solved[joint] && fit.structure.chain(joint).contains(&motor))
+        .filter(|&joint| {
+            let chain = fit.structure.chain(joint);
+            fit.solved[joint] && heads.iter().any(|head| chain.contains(head))
+        })
         .collect()
 }
 
@@ -89,17 +125,25 @@ pub(crate) fn mirrored(fit: &Fit, motor: usize) -> Option<Fit> {
     for &track in &tracks {
         twin.points[track] = fit.points[track].map(swap);
     }
-    for &joint in &joints {
-        let screw = fit.screws[joint].nearest_to(&middle.into());
+    let flipped = |screw: &Screw| {
+        let screw = screw.nearest_to(&middle.into());
         let along = sight * screw.direction.dot(&sight);
         let turned = along * 2.0 - screw.direction.into_inner();
         // A mirror turns the sense of a rotation around, but not that of a slide.
         let turned = if screw.slides() { -turned } else { turned };
-        twin.screws[joint] = Screw {
+        Screw {
             direction: Unit::new_normalize(turned),
             through: swap(screw.through),
             ..screw
-        };
+        }
+    };
+    for &joint in &joints {
+        twin.screws[joint] = flipped(&fit.screws[joint]);
+    }
+    for pin in &mut twin.pins {
+        if pin.links.iter().flatten().any(|link| joints.contains(link)) {
+            pin.axis = flipped(&pin.axis);
+        }
     }
     Some(twin)
 }

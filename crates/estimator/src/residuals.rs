@@ -1,7 +1,11 @@
 //! The difference between seen and predicted pixels, and how it changes with
 //! each unknown.
 
-use crate::{Fit, Observations, model::CAMERA_SIZE};
+use crate::{
+    Fit, Observations,
+    loops::{Closed, close},
+    model::CAMERA_SIZE,
+};
 use nalgebra::{Isometry3, Matrix2x3, Point2, Point3, Vector2, Vector3};
 
 /// One seen pixel, linearized about the present fit.
@@ -19,16 +23,41 @@ pub(crate) struct Motions {
     /// `[pose][motor]`: motion of everything between the base and the joint.
     before: Vec<Vec<Isometry3<f64>>>,
     chains: Vec<Vec<usize>>,
+    /// One for each pose, when the machine has loops.
+    pub loops: Vec<Closed>,
 }
 
 impl Motions {
     pub fn new(fit: &Fit, seen: &Observations) -> Self {
+        Self::build(fit, seen, false)
+    }
+
+    /// Also tells how the passive joints change with the unknowns.
+    pub fn with_slopes(fit: &Fit, seen: &Observations) -> Self {
+        Self::build(fit, seen, true)
+    }
+
+    fn build(fit: &Fit, seen: &Observations, with_slopes: bool) -> Self {
         let motors = fit.screws.len();
         let chains: Vec<_> = (0..motors).map(|m| fit.structure.chain(m)).collect();
+        let driven = |pose: usize| -> Vec<f64> {
+            let turn = |m: usize| fit.ratios[m] * seen.moved(pose, m);
+            (0..motors).map(turn).collect()
+        };
+        let loops: Vec<Closed> = match fit.pins.is_empty() {
+            true => vec![],
+            false => (0..seen.motors.len())
+                .map(|pose| close(fit, &driven(pose), with_slopes))
+                .collect(),
+        };
         let joints: Vec<Vec<_>> = (0..seen.motors.len())
             .map(|pose| {
-                let turn = |m: usize| fit.screws[m].motion(fit.ratios[m] * seen.moved(pose, m));
-                (0..motors).map(turn).collect()
+                let positions = match loops.get(pose) {
+                    Some(closed) => closed.positions.clone(),
+                    None => driven(pose),
+                };
+                let screws = fit.screws.iter().zip(positions);
+                screws.map(|(screw, at)| screw.motion(at)).collect()
             })
             .collect();
         let before = joints
@@ -46,10 +75,11 @@ impl Motions {
             joints,
             before,
             chains,
+            loops,
         }
     }
 
-    fn link(&self, pose: usize, motor: usize) -> Isometry3<f64> {
+    pub fn link(&self, pose: usize, motor: usize) -> Isometry3<f64> {
         self.before[pose][motor] * self.joints[pose][motor]
     }
 }
@@ -124,27 +154,29 @@ pub(crate) fn row(
     let to_pixel = by_position * place.rotation.to_rotation_matrix().matrix();
     for &joint in &motions.chains[motor] {
         let before = motions.before[pose][joint];
-        let turn = motions.joints[pose][joint];
-        // The point as the joint sees it: `near` before its turn, `far` after.
+        // The point as the joint sees it, after its movement.
         let far = before.inverse() * moved;
-        let near = turn.inverse() * far;
         let screw = &fit.screws[joint];
-        let sideways = screw.sideways();
-        for (index, side) in sideways.iter().enumerate() {
-            let tilt = side.cross(&(far - screw.through))
-                - turn.rotation * side.cross(&(near - screw.through));
-            let shift = side - turn.rotation * side;
-            let start = fit.screw_start(joint) + index;
-            shared.push((start, to_pixel * (before.rotation * tilt)));
-            let start = start + 2;
-            shared.push((start, to_pixel * (before.rotation * shift)));
+        let start = fit.screw_start(joint);
+        let closed = motions.loops.get(pose);
+        let position = closed.map_or_else(
+            || fit.ratios[joint] * seen.moved(pose, joint),
+            |closed| closed.positions[joint],
+        );
+        for (index, by_axis) in screw.by_axis(position, &far).iter().enumerate() {
+            shared.push((start + index, to_pixel * (before.rotation * by_axis)));
         }
-        let turned = fit.ratios[joint] * seen.moved(pose, joint);
-        let sweep = screw.velocity(&far) * turned;
-        shared.push((
-            fit.screw_start(joint) + 4,
-            to_pixel * (before.rotation * sweep),
-        ));
+        let sweep = to_pixel * (before.rotation * screw.velocity(&far));
+        if fit.is_passive(joint) {
+            let slopes = closed.map_or(&[][..], |closed| &closed.slopes[joint]);
+            shared.extend(
+                slopes
+                    .iter()
+                    .map(|(column, slope)| (*column, sweep * *slope)),
+            );
+        } else {
+            shared.push((start + 4, sweep * position));
+        }
     }
     Some(Row {
         track,

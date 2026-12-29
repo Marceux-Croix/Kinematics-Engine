@@ -2,7 +2,7 @@
 //! camera, at the reference pose, in units that the camera cannot tell apart
 //! from any other scale.
 
-use crate::{Screw, Structure, solver::focal_excess};
+use crate::{Pin, Screw, Structure, drives::Share, loops::PIN_SIZE, solver::focal_excess};
 use mechanism::Lens;
 use nalgebra::{DMatrix, Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
 
@@ -21,6 +21,10 @@ pub struct Fit {
     /// Takes a point from the first camera's frame to each camera's frame.
     pub to_camera: Vec<Isometry3<f64>>,
     pub screws: Vec<Screw>,
+    /// Pins that close loops of links.
+    pub pins: Vec<Pin>,
+    /// Pairs of joints whose axes are held parallel.
+    pub parallel: Vec<[usize; 2]>,
     /// Joint movement for each unit of motor movement. Always positive; the axis
     /// direction carries the sense. A sliding joint moves by a length, so its ratio
     /// has the unit of length of the fit.
@@ -42,6 +46,11 @@ pub struct Fit {
     /// Whether a joint had to take on a gear and still misses its points. It then usually
     /// stands for several joints, and pulls the camera with it.
     pub is_strained: bool,
+    /// Whether some points move together in a way that no joint explains.
+    pub has_unknown_part: bool,
+    /// Other machines that explain the pictures nearly as well: a loop in place of gears or
+    /// the other way around, or a mirrored answer.
+    pub others: Vec<Fit>,
     /// Usual distance between seen and predicted pixels.
     pub pixel_error: f64,
     /// Usual error of the point tracker, in pixels.
@@ -64,6 +73,10 @@ const UNEXPLAINED: f64 = 2.0;
 const TURNS_OR_SLIDES: &str =
     "the motion is too small to tell whether this part turns or slides; let it move farther";
 
+/// Why it is not known what moves a joint.
+pub(crate) const LOOP_OR_GEARS: &str =
+    "a closed loop and gears explain this part equally well; let the motor move farther";
+
 /// Why no direction is known when every part slides.
 pub(crate) const ONLY_SLIDES: &str =
     "every part only slides, so the pictures do not show the true directions";
@@ -77,9 +90,11 @@ impl Fit {
             Some("the camera cannot see this part well enough")
         } else if chain.iter().any(|&m| self.unclear_kind[m]) {
             Some(TURNS_OR_SLIDES)
+        } else if chain.iter().any(|&m| self.may_be_driven_otherwise(m)) {
+            Some(LOOP_OR_GEARS)
         } else if self.only_slides() {
             Some(ONLY_SLIDES)
-        } else if self.is_strained {
+        } else if self.is_strained || self.has_unknown_part {
             Some("one part moves in a way that the program does not understand yet")
         } else if self.has_unclear_lens() {
             Some(
@@ -100,9 +115,46 @@ impl Fit {
         }
     }
 
+    /// Whether wider moves would help more than other moves of the usual size. That is so for
+    /// a motor that moves several parts, and where the pictures leave two answers open.
+    pub fn asks_for_wider_moves(&self) -> bool {
+        let drives = &self.structure.drives;
+        let is_shared = |joint: usize| {
+            self.is_passive(joint) || (0..joint).any(|other| drives[other] == drives[joint])
+        };
+        let joints = 0..self.solved.len();
+        let in_doubt = joints.clone().any(|joint| self.doubt(joint).is_some());
+        let is_open = !self.others.is_empty()
+            || self.is_strained
+            || self.has_unknown_part
+            || self.has_unclear_lens()
+            || self.unclear_kind.contains(&true);
+        in_doubt && (is_open || joints.clone().any(is_shared))
+    }
+
+    /// The motors with a joint that is not known. A loop counts for every motor.
+    pub fn motors_in_doubt(&self) -> Vec<usize> {
+        let doubted: Vec<usize> = (0..self.solved.len())
+            .filter(|&joint| self.doubt(joint).is_some())
+            .collect();
+        let has_doubted_loop = doubted.iter().any(|&joint| self.is_passive(joint));
+        let drives = |motor: usize, joint: usize| {
+            let mut own = self.structure.drives[joint].iter();
+            own.any(|(other, _)| *other == motor)
+        };
+        (0..self.structure.notes.len())
+            .filter(|&motor| has_doubted_loop || doubted.iter().any(|&joint| drives(motor, joint)))
+            .collect()
+    }
+
+    fn may_be_driven_otherwise(&self, joint: usize) -> bool {
+        let mut others = self.others.iter();
+        others.any(|other| other.is_passive(joint) != self.is_passive(joint))
+    }
+
     /// Whether the motor turns its joint through a gear.
     pub(crate) fn has_gear(&self, motor: usize) -> bool {
-        self.geared[motor] && !self.screws[motor].slides()
+        self.geared[motor] && !self.screws[motor].slides() && !self.is_passive(motor)
     }
 
     /// A machine that only slides looks the same through many lenses, each with other
@@ -158,11 +210,20 @@ impl Fit {
     }
 
     pub(crate) fn shared_size(&self) -> usize {
-        self.lenses.len() * CAMERA_SIZE + self.screws.len() * SCREW_SIZE
+        self.pin_start(self.pins.len())
     }
 
     pub(crate) fn screw_start(&self, motor: usize) -> usize {
         self.lenses.len() * CAMERA_SIZE + motor * SCREW_SIZE
+    }
+
+    pub(crate) fn pin_start(&self, pin: usize) -> usize {
+        self.lenses.len() * CAMERA_SIZE + self.screws.len() * SCREW_SIZE + pin * PIN_SIZE
+    }
+
+    /// Whether no motor drives the joint, so that only a loop moves it.
+    pub fn is_passive(&self, joint: usize) -> bool {
+        self.structure.drives.get(joint).is_some_and(Vec::is_empty)
     }
 
     /// Whether every joint that carries the track's point is solved.
@@ -192,12 +253,45 @@ impl Fit {
             *screw = screw.adjusted([0, 1, 2, 3].map(|i| shared[start + i]));
             next.ratios[motor] *= shared[start + 4].clamp(-0.3, 0.3).exp();
         }
+        for (index, pin) in next.pins.iter_mut().enumerate() {
+            let start = self.pin_start(index);
+            pin.axis = pin.axis.adjusted([0, 1, 2, 3].map(|i| shared[start + i]));
+        }
         for (point, change) in next.points.iter_mut().zip(points) {
             if let (Some(point), Some(change)) = (point, change) {
                 *point += change;
             }
         }
         next
+    }
+
+    /// Adds a joint that carries no points yet. Without motors it is passive.
+    pub(crate) fn add_joint(
+        &mut self,
+        carrier: Option<usize>,
+        drives: Vec<Share>,
+        screw: Screw,
+        ratio: f64,
+    ) {
+        self.structure.parent.push(carrier);
+        self.structure.kinds.push(screw.kind);
+        self.geared.push(!drives.is_empty() && ratio != 1.0);
+        self.structure.drives.push(drives);
+        self.screws.push(screw);
+        self.ratios.push(ratio);
+        self.solved.push(true);
+        self.unclear_kind.push(false);
+        self.rivals.push(None);
+        self.disagreement.push(f64::INFINITY);
+        self.covariance = None;
+    }
+
+    /// Puts tracks on the link of a joint, at the given places times `size`.
+    pub(crate) fn carry(&mut self, joint: usize, tracks: &[usize], at: &[Point3<f64>], size: f64) {
+        for (&track, place) in tracks.iter().zip(at) {
+            self.structure.link_of_track[track] = Some(joint);
+            self.points[track] = Some(place * size);
+        }
     }
 
     /// Changes the unit of length. Every picture stays the same.
@@ -210,6 +304,9 @@ impl Fit {
             if screw.slides() {
                 *ratio *= factor;
             }
+        }
+        for pin in &mut self.pins {
+            pin.axis.through *= factor;
         }
         for point in self.points.iter_mut().flatten() {
             *point *= factor;
@@ -242,6 +339,8 @@ mod tests {
             lenses: vec![],
             to_camera: vec![],
             screws: vec![turning(); 3],
+            pins: vec![],
+            parallel: vec![],
             ratios: vec![1.0; 3],
             geared: vec![false; 3],
             solved: vec![true; 3],
@@ -250,6 +349,8 @@ mod tests {
             points: vec![],
             disagreement: disagreement.to_vec(),
             is_strained: false,
+            has_unknown_part: false,
+            others: vec![],
             pixel_error: 0.3,
             noise: 0.4,
             covariance: None,

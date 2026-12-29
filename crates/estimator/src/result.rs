@@ -1,13 +1,14 @@
 //! Turns a finished fit into a mechanism with uncertainties.
 
 use crate::{
-    Fit, Observations,
+    Fit, Observations, Pin,
     model::{CAMERA_SIZE, ONLY_SLIDES},
+    residuals::Motions,
     upright::upward,
 };
 use mechanism::{
     ActuationTerm, Actuator, CameraModel, Drive, Joint, JointId, JointKind, Learned, Link, LinkId,
-    Mechanism, MotorAddress,
+    LoopClosure, Mechanism, MotorAddress,
 };
 use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
 
@@ -60,10 +61,11 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
             shape: rough_shape(&points, ends),
             points,
         });
-        mechanism
-            .actuation
-            .joint_offsets
-            .insert(JointId(joint), -fit.ratios[joint] * seen.motors[0][joint]);
+        if !fit.is_passive(joint) {
+            let offset = -fit.ratios[joint] * seen.motors[0][joint];
+            let offsets = &mut mechanism.actuation.joint_offsets;
+            offsets.insert(JointId(joint), offset);
+        }
         mechanism.joints.push(Joint {
             name: format!("joint {}", joint + 1),
             parent: LinkId(parent.map_or(0, |parent| parent + 1)),
@@ -72,7 +74,10 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
             origin: Learned::estimated(origin, shift),
             axis,
             range: Learned::unknown(visited(fit, seen, joint), "the limits are not measured yet"),
-            drive: Drive::Active,
+            drive: match fit.is_passive(joint) {
+                true => Drive::Passive,
+                false => Drive::Active,
+            },
         });
         for (driver, share) in &fit.structure.drives[joint] {
             mechanism.actuation.terms.push(ActuationTerm {
@@ -82,6 +87,11 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
             });
         }
     }
+    mechanism.loops = fit
+        .pins
+        .iter()
+        .map(|pin| closure(pin, frame_of, root))
+        .collect();
     for (address, note) in motors.iter().zip(&fit.structure.notes) {
         mechanism.actuators.push(Actuator {
             address: address.clone(),
@@ -132,10 +142,36 @@ fn kind(fit: &Fit, joint: usize) -> Learned<JointKind> {
     }
 }
 
+/// The pin of a loop in the frames of its two links, with z along its axis.
+fn closure(
+    pin: &Pin,
+    frame_of: impl Fn(usize) -> Isometry3<f64>,
+    root: Isometry3<f64>,
+) -> LoopClosure {
+    let turn = UnitQuaternion::rotation_between(&Vector3::z_axis(), &pin.axis.direction)
+        .unwrap_or_else(|| UnitQuaternion::from_scaled_axis(Vector3::x() * std::f64::consts::PI));
+    let place = Isometry3::from_parts(pin.axis.through.coords.into(), turn);
+    let pose_on = |link: Option<usize>| link.map_or(root, &frame_of).inv_mul(&place);
+    let id = |link: Option<usize>| LinkId(link.map_or(0, |link| link + 1));
+    let [a, b] = pin.links;
+    LoopClosure {
+        link_a: id(a),
+        pose_a: pose_on(a),
+        link_b: id(b),
+        pose_b: pose_on(b),
+        hinged: true,
+    }
+}
+
 /// Lowest and highest joint position in the pictures.
-fn visited(fit: &Fit, seen: &Observations, motor: usize) -> [f64; 2] {
+fn visited(fit: &Fit, seen: &Observations, joint: usize) -> [f64; 2] {
+    let closed = Motions::new(fit, seen).loops;
+    let position = |pose: usize| match closed.get(pose) {
+        Some(closed) => closed.positions[joint],
+        None => fit.ratios[joint] * seen.moved(pose, joint),
+    };
     (0..seen.motors.len())
-        .map(|pose| fit.ratios[motor] * seen.moved(pose, motor))
+        .map(position)
         .fold([0.0, 0.0], |[low, high], at| [low.min(at), high.max(at)])
 }
 

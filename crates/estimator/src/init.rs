@@ -193,14 +193,14 @@ fn only_camera(seen: &Observations, camera: usize) -> Observations {
     }
 }
 
-/// Adds one joint at a time, base first, from poses in which each motor moves alone.
-fn build_up(
+/// An answer in which nothing is known yet but a guess of the lens.
+pub(crate) fn blank_fit(
     seen: &Observations,
     structure: &Structure,
+    focal_guess: f64,
+    geared: bool,
     noise: f64,
-    camera: usize,
-    (focal_guess, geared): (f64, bool),
-) -> Result<Fit, FitError> {
+) -> Fit {
     let lenses = seen.picture_sizes.iter().map(|size| Lens {
         focal: focal_guess * size[0],
         center: [size[0] / 2.0, size[1] / 2.0],
@@ -211,11 +211,13 @@ fn build_up(
         direction: Vector3::z_axis(),
         through: Point3::new(0.0, 0.0, 1.0),
     };
-    let mut fit = Fit {
+    Fit {
         structure: structure.clone(),
         lenses: lenses.collect(),
         to_camera: vec![Isometry3::identity(); seen.picture_sizes.len()],
         screws: structure.kinds.iter().map(nowhere).collect(),
+        pins: vec![],
+        parallel: vec![],
         ratios: vec![1.0; structure.parent.len()],
         geared: vec![geared; structure.parent.len()],
         solved: vec![true; structure.parent.len()],
@@ -224,10 +226,23 @@ fn build_up(
         points: vec![None; seen.tracks.len()],
         disagreement: vec![f64::INFINITY; structure.parent.len()],
         is_strained: false,
+        has_unknown_part: false,
+        others: vec![],
         pixel_error: f64::INFINITY,
         noise,
         covariance: None,
-    };
+    }
+}
+
+/// Adds one joint at a time, base first, from poses in which each motor moves alone.
+fn build_up(
+    seen: &Observations,
+    structure: &Structure,
+    noise: f64,
+    camera: usize,
+    (focal_guess, geared): (f64, bool),
+) -> Result<Fit, FitError> {
+    let mut fit = blank_fit(seen, structure, focal_guess, geared, noise);
     let mut order: Vec<usize> = (0..structure.parent.len()).collect();
     order.sort_by_key(|&motor| (structure.chain(motor).len(), motor));
     // A joint that is not solved yet does not move in the poses used so far, so

@@ -49,7 +49,7 @@ impl Structure {
     pub fn carriers_of_motors(&self) -> Vec<Option<usize>> {
         let carrier = |motor| {
             let above = self.parent[self.joint_of(motor)?]?;
-            Some(self.drives[above][0].0).filter(|other| *other != motor)
+            Some(self.drives[above].first()?.0).filter(|other| *other != motor)
         };
         (0..self.notes.len()).map(carrier).collect()
     }

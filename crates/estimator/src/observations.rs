@@ -55,6 +55,15 @@ impl Observations {
         seen
     }
 
+    /// The same data with one more motor, which never moves.
+    pub(crate) fn with_still_motor(&self) -> Self {
+        let mut seen = self.clone();
+        for pose in &mut seen.motors {
+            pose.push(0.0);
+        }
+        seen
+    }
+
     /// Whether one of them is a copy of the other.
     pub(crate) fn are_copies(&self, motor: usize, other: usize) -> bool {
         self.motors.iter().all(|pose| pose[motor] == pose[other])

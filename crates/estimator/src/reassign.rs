@@ -5,7 +5,7 @@ use crate::{
     residuals::{Motions, error, row},
     solver::track_cost,
 };
-use nalgebra::{Matrix3, Vector3};
+use nalgebra::{Matrix3, Point3, Vector3};
 
 /// A track is dropped when its usual error is this many times the middle one.
 const BAD_TRACK: f64 = 3.0;
@@ -58,6 +58,45 @@ pub(crate) fn reassign(fit: &mut Fit, seen: &Observations, noise: f64) -> usize 
         changed += 1;
     }
     changed
+}
+
+/// Puts each of the tracks on the one of `links` that explains it best, also those that were
+/// dropped before. `start` gives a first place for a point. Points that no link explains are
+/// left out.
+pub(crate) fn place_again(
+    fit: &mut Fit,
+    seen: &Observations,
+    tracks: &[usize],
+    links: &[usize],
+    start: impl Fn(&Fit, usize) -> Option<Point3<f64>>,
+    noise: f64,
+) {
+    let limit = 4.0 * noise;
+    let motions = Motions::new(fit, seen);
+    let mut trial = Fit {
+        covariance: None,
+        ..fit.clone()
+    };
+    for &track in tracks {
+        let mut best: Option<(f64, usize, Point3<f64>)> = None;
+        let first = fit.points[track].or_else(|| start(fit, track));
+        for &link in links {
+            trial.structure.link_of_track[track] = Some(link);
+            trial.points[track] = first;
+            refine_point(&mut trial, seen, &motions, track, noise);
+            let cost = track_cost(&trial, seen, &motions, track, limit);
+            let follows = usual_error(&trial, seen, &motions, track) < BAD_TRACK * noise;
+            if let (true, Some(point)) = (follows, trial.points[track])
+                && best.is_none_or(|(lowest, ..)| cost < lowest)
+            {
+                best = Some((cost, link, point));
+            }
+        }
+        fit.points[track] = best.map(|(.., point)| point);
+        if let Some((_, link, _)) = best {
+            fit.structure.link_of_track[track] = Some(link);
+        }
+    }
 }
 
 /// The middle error of a track. The tracker can take a whole link for something else

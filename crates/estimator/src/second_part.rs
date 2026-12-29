@@ -80,26 +80,15 @@ fn with_joint(
     kind: JointKind,
     points: &[usize],
 ) -> Fit {
-    let mut next = Fit {
-        covariance: None,
-        ..fit.clone()
-    };
+    let mut next = fit.clone();
     let added = fit.screws.len();
-    next.structure.parent.push(carrier);
-    next.structure.kinds.push(kind);
-    let same = next.structure.drives[joint].clone();
-    next.structure.drives.push(same);
-    next.screws.push(Screw {
+    let screw = Screw {
         kind,
         direction: Vector3::z_axis(),
         through: Point3::origin(),
-    });
-    next.ratios.push(1.0);
-    next.geared.push(false);
-    next.solved.push(true);
-    next.unclear_kind.push(false);
-    next.rivals.push(None);
-    next.disagreement.push(f64::INFINITY);
+    };
+    let drives = fit.structure.drives[joint].clone();
+    next.add_joint(carrier, drives, screw, 1.0);
     for &track in points {
         next.structure.link_of_track[track] = Some(added);
         next.points[track] = None;

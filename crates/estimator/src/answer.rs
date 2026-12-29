@@ -4,21 +4,24 @@ use crate::{
     Fit, Observations, Structure,
     agreement::disagreement,
     cameras::{fullest, put_back, with_first},
-    coupled::{FEWEST, is_sure, poor_joints, split, strained_joints},
+    coupled::{FEWEST, is_sure, own_points, poor_joints, split, strained_joints},
     far_view::try_usual_lens,
     gears::{cost_with_gears, with_gears, without_gears},
-    init::{FEWEST_POINTS, fine_options, mean_depth, rough_options, solve_all},
+    init::{FEWEST_POINTS, blank_fit, fine_options, mean_depth, rough_options, solve_all},
     kinds::settle_kinds,
     merge::{join_structure, joined, merge_one},
     mirror::settle_mirrors,
     second_part::may_have_second_part,
     separate::with_single_moves,
+    settle_linkage::{settle_linkage, with_columns},
     solver::{covariance, solve},
     straight::may_slide,
 };
 use mechanism::JointKind;
 use thiserror::Error;
 
+/// Focal length of a usual webcam, as a multiple of the picture width.
+const USUAL_FOCAL: f64 = 0.95;
 /// Most joints that are added for parts that share a motor.
 const MOST_ADDED: usize = 4;
 /// A second joint for one motor must lower the whole error by this share.
@@ -67,6 +70,7 @@ fn with_right_joints(
         noise,
     };
     while state.join_same_axes() {}
+    while state.find_linkage() {}
     let mut given_up = vec![];
     for _ in 0..MOST_ADDED {
         let suspects = state.suspects();
@@ -105,6 +109,58 @@ impl State {
         self.single = with_single_moves(&self.seen, self.noise);
         self.best = Ok(checked(merged.fit, &self.seen, self.noise));
         true
+    }
+
+    /// Looks for a motor that moves three or more parts, as a loop or with gears. Tells
+    /// whether it found one.
+    fn find_linkage(&mut self) -> bool {
+        let (seen, single, noise) = (&self.seen, &self.single, self.noise);
+        let best = self.best.as_ref().ok();
+        let suspects: Vec<usize> = match best {
+            Some(fit) => {
+                let mut poor = poor_joints(fit, &self.structure, seen, single, noise, FEWEST);
+                poor.retain(|(joint, _)| fit.pins.is_empty() && self.is_alone(*joint));
+                let poor = poor.into_iter().map(|(joint, _)| joint);
+                let strained = strained_joints(fit, seen, noise).into_iter();
+                poor.chain(strained.filter(|&joint| self.is_alone(joint)))
+                    .collect()
+            }
+            None => (0..self.structure.drives.len()).collect(),
+        };
+        let found = suspects.into_iter().find_map(|joint| {
+            let own = own_points(&self.structure, single, joint, noise);
+            // The other joints stay as they are when they are known.
+            let known = best.filter(|fit| (0..fit.solved.len()).any(|j| fit.doubt(j).is_none()));
+            let blank = match known {
+                Some(fit) => fit.clone(),
+                None => blank_fit(seen, &self.structure, USUAL_FOCAL, false, noise),
+            };
+            settle_linkage(
+                best,
+                &self.structure,
+                [seen, single],
+                joint,
+                &own,
+                noise,
+                &blank,
+            )
+        });
+        let Some(fit) = found else { return false };
+        let [seen, single] = [seen, single].map(|data| with_columns(data, &fit));
+        self.structure = fit.structure.clone();
+        self.best = Ok(checked(fit, &seen, noise));
+        (self.seen, self.single) = (seen, single);
+        true
+    }
+
+    /// Whether the joint is the only one on its motor.
+    fn is_alone(&self, joint: usize) -> bool {
+        let drives = &self.structure.drives;
+        drives
+            .iter()
+            .filter(|other| **other == drives[joint])
+            .count()
+            == 1
     }
 
     /// Joints whose motor may move a second part.
