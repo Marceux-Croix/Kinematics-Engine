@@ -12,6 +12,9 @@ use vision::{Gray, Sharpener, Tracker, center, pick_points};
 const TOGETHER: usize = 8;
 /// A point counts as seen from this score.
 const SEEN: f32 = 0.5;
+/// From this score a place counts even when it cannot be made sharp, for example because the
+/// part has turned and looks different now.
+const SURE: f32 = 0.9;
 
 pub struct NeuralTracker {
     model: Arc<Model>,
@@ -95,12 +98,18 @@ impl NeuralTracker {
         };
         let sharpen = |(picture, found): (Gray, Vec<Found>)| {
             let size = [picture.width, picture.height];
-            let mut rough = vec![None; start.points.len()];
-            for (rough, found) in rough.iter_mut().zip(found) {
-                *rough = (found.score > SEEN).then(|| to_large(found.place, size));
-            }
+            let above = |least: f32| {
+                let mut places = vec![None; start.points.len()];
+                for (place, found) in places.iter_mut().zip(&found) {
+                    *place = (found.score > least).then(|| to_large(found.place, size));
+                }
+                places
+            };
+            let (rough, sure) = (above(SEEN), above(SURE));
             let sharp = start.sharpener.sharpen(picture, &rough);
-            sharp.into_iter().map(|place| place.map(center)).collect()
+            let best = sharp.into_iter().zip(sure);
+            best.map(|(sharp, sure)| sharp.or(sure).map(center))
+                .collect()
         };
         pictures.into_iter().zip(found).map(sharpen).collect()
     }
