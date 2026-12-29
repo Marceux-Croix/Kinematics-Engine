@@ -302,6 +302,7 @@ impl Arm {
             cameras: cameras.collect(),
             blocks,
             plugins: self.plugins.clone(),
+            following: self.following.clone(),
             record_pictures: self.record_pictures,
         });
         self.learning = Some((learning, 0.0));

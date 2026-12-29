@@ -9,6 +9,7 @@ use crate::{
     control::CYCLE,
     desk::Desk,
     devices::Hand,
+    following::Following,
     knowledge::{Knowledge, clearance, joints_at},
     learning::{self, Learning, News, Setup},
     overlay::skeletons,
@@ -34,6 +35,7 @@ pub struct Parts {
     pub recorder: Recorder,
     pub desk: Desk,
     pub plugins: PluginDesk,
+    pub following: Following,
     /// Whether the pictures of a learning run go to the session record.
     pub record_pictures: bool,
     /// Only a simulated arm has one.
@@ -56,6 +58,7 @@ pub struct Arm {
     bumped: Vec<usize>,
     desk: Desk,
     plugins: PluginDesk,
+    following: Following,
     record_pictures: bool,
     hand: Option<Hand>,
     pulls: Vec<Option<f64>>,
@@ -98,6 +101,7 @@ impl Arm {
             bumped: vec![],
             desk: parts.desk,
             plugins: parts.plugins,
+            following: parts.following,
             record_pictures: parts.record_pictures,
             hand: parts.hand,
             pulls: vec![None; count],

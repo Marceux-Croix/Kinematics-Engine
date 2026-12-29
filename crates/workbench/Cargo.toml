@@ -20,6 +20,7 @@ sim = { workspace = true }
 estimator = { workspace = true }
 learner = { workspace = true }
 motion = { workspace = true }
+neural = { workspace = true }
 control = { workspace = true }
 plugins = { workspace = true }
 protocol = { workspace = true }

@@ -1,0 +1,12 @@
+[package]
+name = "neural"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Loads the library at start, so that one build works with the maker's files on each system.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22"] }
+thiserror = "2.0.27"
+vision = { workspace = true }
