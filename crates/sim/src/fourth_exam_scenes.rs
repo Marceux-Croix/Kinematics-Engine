@@ -9,7 +9,6 @@
 
 mod bookshelf;
 mod kitchen;
-mod paint;
 mod plants;
 
 pub use bookshelf::{bookshelf, parquet};
@@ -19,7 +18,7 @@ pub use plants::{pinboard_with_plants, tablecloth};
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Scene;
+    use crate::{Scene, paint};
 
     type Pattern = fn([f64; 2]) -> paint::Color;
 

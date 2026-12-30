@@ -6,6 +6,9 @@ use crate::{
     cell_noise::cell_value,
     clutter::desk_clutter,
     exam_scenes::{brick_wall, checked_cloth, screens, tiles},
+    fifth_exam_scenes::{
+        grid_mat, lab_shelves, pegboard, scratched_bench, window_with_blinds, woven_runner,
+    },
     film::film,
     fourth_exam_scenes::{
         bookshelf, countertop, parquet, pinboard_with_plants, tablecloth, tiled_kitchen,
@@ -58,6 +61,13 @@ pub enum Scene {
     Kitchen,
     /// A checked cloth, and a pinboard with plants whose leaves sway.
     Plants,
+    /// A scratched workbench, and a pegboard with tools. Used only in the fifth final test, as
+    /// the next two.
+    Workbench,
+    /// A woven runner on a table, and windows with blinds and leaves that move outside.
+    Window,
+    /// A rubber mat with a printed grid, and shelves with bottles, boxes and cables.
+    Lab,
 }
 
 impl Scene {
@@ -83,6 +93,9 @@ impl Scene {
             "bookshelf" => Self::Bookshelf,
             "kitchen" => Self::Kitchen,
             "plants" => Self::Plants,
+            "workbench" => Self::Workbench,
+            "window" => Self::Window,
+            "lab" => Self::Lab,
             _ => return None,
         })
     }
@@ -144,6 +157,7 @@ impl Surroundings {
                 | Scene::Curtain
                 | Scene::Windows
                 | Scene::Plants
+                | Scene::Window
         )
     }
 
@@ -203,6 +217,9 @@ impl Surroundings {
             Scene::Bookshelf => parquet([x, y]),
             Scene::Kitchen => countertop([x, y]),
             Scene::Plants => tablecloth([x, y]),
+            Scene::Workbench => scratched_bench([x, y]),
+            Scene::Window => woven_runner([x, y]),
+            Scene::Lab => grid_mat([x, y]),
             _ => {
                 let away = (x * x + y * y).sqrt().min(3.0) as f32;
                 TABLE.map(|channel| channel * (1.03 - 0.05 * away))
@@ -237,6 +254,9 @@ impl Surroundings {
             Scene::Bookshelf => bookshelf([angle, height]),
             Scene::Kitchen => tiled_kitchen([angle, height]),
             Scene::Plants => pinboard_with_plants([angle, height], time),
+            Scene::Workbench => pegboard([angle, height]),
+            Scene::Window => window_with_blinds([angle, height], time),
+            Scene::Lab => lab_shelves([angle, height]),
             Scene::Walker => {
                 // One walk around takes 40 seconds.
                 let person = std::f64::consts::TAU * time / 40.0;
@@ -306,6 +326,9 @@ mod tests {
             Scene::Bookshelf,
             Scene::Kitchen,
             Scene::Plants,
+            Scene::Workbench,
+            Scene::Window,
+            Scene::Lab,
         ] {
             let around = Surroundings::new(scene, 0.4, [0.1; 3]);
             let changed = (0..60).any(|step| {

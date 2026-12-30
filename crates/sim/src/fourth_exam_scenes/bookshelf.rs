@@ -1,6 +1,6 @@
 //! A wall of bookshelves, and a table of parquet strips in front of it.
 
-use super::paint::{Color, grain, lit, smooth};
+use crate::paint::{Color, grain, lit, smooth};
 use crate::{cell_noise::cell_value, scene::WALL_AWAY};
 
 /// Height from one shelf board to the next.

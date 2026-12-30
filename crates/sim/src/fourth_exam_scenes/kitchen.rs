@@ -1,6 +1,6 @@
 //! A tiled kitchen wall with utensils on a rail, and a speckled countertop.
 
-use super::paint::{Color, grain, lit, smooth};
+use crate::paint::{Color, grain, lit, smooth};
 use crate::{cell_noise::cell_value, scene::WALL_AWAY};
 use std::f64::consts::{PI, TAU};
 
