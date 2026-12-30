@@ -32,6 +32,8 @@ In all six runs it says of the third motor: "the camera sees nothing move with t
   one picture. On an arm it finds 200 to 400.
 - **Sliding parts do not show the lens.** The program also learns the camera lens from the motion, and only turning
   parts show it. Only the roller turns, and it has 10 to 16 spots.
+- **Points drift on the small roller.** When it turns 23 degrees, points on its label drift 0.3 to 0.9 pixels, and points
+  at its edge 1 to 4 pixels. This is enough to make the axis of the roller wrong by several degrees.
 - **Two jaws look like one slow turn.** Spots on one jaw go right and those on the other go left, each at a constant
   speed. One part that turns less than 2 degrees about a line between them explains the pictures of one webcam
   equally well, to 0.14 pixels.
@@ -57,7 +59,7 @@ around.
 
 ## Reproduce
 
-The machine is `sim:unit-<seed>`, built in `crates/sim/src/packet_machine.rs`. The trial program is
+The machine is `sim:unit-<seed>`, built in `crates/sim/src/sliding_machine.rs`. The trial program is
 `machine_trial`:
 
     SEEN=<folder> NEURAL=<folder of the tracker> \

@@ -3,7 +3,7 @@
 
 use mechanism::{ActuationTerm, JointId, Learned, Mechanism, MjcfError, to_mjcf};
 use roxmltree::{Document, Node};
-use sim::{four_bar, leap_hand, packet_machine};
+use sim::{four_bar, leap_hand, sliding_machine};
 
 fn count<'a>(document: &'a Document, parent: &str, name: &str) -> Vec<Node<'a, 'a>> {
     document
@@ -45,7 +45,7 @@ fn a_branched_machine_has_its_branches() {
 
 #[test]
 fn one_motor_on_two_slides_and_a_motor_that_moves_nothing() {
-    let machine = packet_machine(1).mechanism;
+    let machine = sliding_machine(1).mechanism;
     let text = to_mjcf(&machine).unwrap();
     let document = Document::parse(&text).unwrap();
     let slides = count(&document, "body", "joint");

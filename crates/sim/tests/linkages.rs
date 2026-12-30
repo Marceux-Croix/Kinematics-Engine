@@ -87,7 +87,7 @@ fn a_seed_always_gives_the_same_machine() {
         (world.design().mechanism.clone(), corners, picture.rgb)
     };
     assert_eq!(draw(four_bar(3)), draw(four_bar(3)));
-    assert_eq!(draw(packet_machine(3)), draw(packet_machine(3)));
+    assert_eq!(draw(sliding_machine(3)), draw(sliding_machine(3)));
     assert_ne!(draw(four_bar(3)).0, draw(four_bar(4)).0);
 }
 
@@ -152,13 +152,13 @@ fn the_pictures_agree_with_the_truth() {
 }
 
 #[test]
-fn the_parts_of_the_packet_machine_are_where_the_truth_says() {
-    pictures_agree(packet_machine(7), &[("1", 1.8), ("2", 1.0), ("3", -1.0)]);
+fn the_parts_of_the_sliding_machine_are_where_the_truth_says() {
+    pictures_agree(sliding_machine(7), &[("1", 1.8), ("2", 1.0), ("3", -1.0)]);
 }
 
 #[test]
 fn one_motor_moves_both_jaws_and_one_motor_moves_nothing() {
-    let design = packet_machine(7);
+    let design = sliding_machine(7);
     let linkage = linkage(&design);
     let rest = linkage.joints(&[0.0; 3]);
     let jaws = linkage.joints(&[1.0, 0.0, 0.0]);
@@ -177,7 +177,7 @@ fn one_motor_moves_both_jaws_and_one_motor_moves_nothing() {
 #[test]
 fn the_sensors_follow_the_pump_and_the_heater() {
     use device::{InputBus, OutputBus, conformance};
-    let design = packet_machine(7).channels;
+    let design = sliding_machine(7).channels;
     let clock = Clock::manual();
     let mut channels = SimChannels::of(design, clock.clone());
     conformance::check_output_bus(&mut channels, |time| clock.wait(time));

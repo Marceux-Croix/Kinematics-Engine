@@ -2,7 +2,7 @@
 
 use crate::{
     ArmDesign, Surface, arm_with_gripper, cr10, desktop_arm, four_bar, gripper::with_gripper,
-    leap_hand, open_four_bar, packet_machine, random_arm, screw_machine, so101,
+    leap_hand, open_four_bar, random_arm, screw_machine, sliding_machine, so101,
     stickers::place_stickers, tm12,
 };
 use thiserror::Error;
@@ -41,7 +41,7 @@ pub fn design_by_name(name: &str) -> Result<ArmDesign, UnknownArm> {
         return Ok(open_four_bar(seed));
     }
     if let Some(seed) = seeded("unit-") {
-        return Ok(packet_machine(seed));
+        return Ok(sliding_machine(seed));
     }
     if let Some(seed) = seeded("screw-") {
         return Ok(screw_machine(seed));

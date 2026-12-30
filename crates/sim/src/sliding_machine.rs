@@ -1,5 +1,5 @@
-//! A simulated packet machine: two sealing jaws that one motor drives toward each
-//! other, a film roller, a motor that moves nothing that a camera can see, a pump, a
+//! A simulated small machine with sliding parts: two jaws that one motor drives toward each
+//! other, a roller, a motor that moves nothing that a camera can see, a pump, a
 //! heater and two sensors. The program is told none of this.
 
 use crate::{
@@ -25,7 +25,7 @@ const ROLLER_RADIUS: f32 = 0.028;
 
 const FRAME: Color = [0.28, 0.32, 0.36];
 const JAW: Color = [0.80, 0.55, 0.22];
-const FILM: Color = [0.55, 0.70, 0.78];
+const BLUE: Color = [0.55, 0.70, 0.78];
 
 /// The shape of the fixed frame: base plate, rails, posts, bearings and motor housings.
 fn frame(rng: &mut StdRng) -> Vec<Facet> {
@@ -60,7 +60,7 @@ fn frame(rng: &mut StdRng) -> Vec<Facet> {
     facets
 }
 
-/// The shape of one sealing jaw with its sleeve on the rails.
+/// The shape of one jaw with its sleeve on the rails.
 fn jaw(rng: &mut StdRng) -> Vec<Facet> {
     let mut facets = dressed_block([-0.008, -0.045, -0.016], [0.008, 0.045, 0.016], JAW, rng);
     // The arm to the rails, and the sleeve on them.
@@ -77,9 +77,9 @@ fn jaw(rng: &mut StdRng) -> Vec<Facet> {
     facets
 }
 
-/// The shape of the film roller with its label and hub.
+/// The shape of the roller with its label and hub.
 fn roller(rng: &mut StdRng) -> Vec<Facet> {
-    let mut facets = cylinder([0.0; 3], 1, [-0.046, 0.046], ROLLER_RADIUS, FILM);
+    let mut facets = cylinder([0.0; 3], 1, [-0.046, 0.046], ROLLER_RADIUS, BLUE);
     facets.extend(cylinder([0.0; 3], 1, [-0.056, 0.060], 0.005, METAL));
     // A label around part of the roll, and a slotted hub on its end.
     let outside = ROLLER_RADIUS - 0.001;
@@ -155,8 +155,8 @@ struct Gears {
     stops: [[f64; 2]; 3],
 }
 
-/// Returns the packet machine. `seed` changes only where the marks on its surface are.
-pub fn packet_machine(seed: u64) -> ArmDesign {
+/// Returns the machine with sliding parts. `seed` changes only where the marks on its surface are.
+pub fn sliding_machine(seed: u64) -> ArmDesign {
     let gears = Gears {
         pitch: PITCH,
         roller: 1.0,
@@ -176,7 +176,7 @@ pub fn screw_machine(seed: u64) -> ArmDesign {
     built(seed, gears)
 }
 
-/// Builds the packet machine with the given gears and stops.
+/// Builds the machine with sliding parts with the given gears and stops.
 fn built(seed: u64, gears: Gears) -> ArmDesign {
     let mut rng = StdRng::seed_from_u64(seed);
     let base = Isometry3::rotation(Vector3::z() * YAW.to_radians());
