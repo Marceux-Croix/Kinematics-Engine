@@ -1,6 +1,7 @@
 # Scene trial, third final test
 
-This page fixes the rules of the third final test. They were written on 2026-12-30, before any run. The results follow
+This page fixes the rules of the third final test. They were written on 2026-12-30, before any run. The same day, also
+before any run, the larger pictures were added. The results follow
 when the test is complete.
 
 The [second final test](scene-trial-exam-2.md) passed with exactly the number of complete arms required: 8 of 10. That
@@ -18,16 +19,19 @@ up, 2 arm lengths away.
   camera position that it had in an earlier final test.
 - Runs 701 to 720 are at recommended positions, 721 to 730 at random ones. Both are drawn from the same ranges as in the
   [first final test](scene-trial-exam.md).
-- Every position runs twice: with one webcam, and with a second webcam of the same kind turned 60 degrees around the
-  arm, with random faults of its own.
-- The three arms are the TM12, the SO-101 and the CR10. The webcam faults are those of the earlier final tests.
+- Every position runs three times: with one webcam that gives pictures of 1920 x 1080 pixels, with a second webcam of the
+  same kind turned 60 degrees around the arm, and with one webcam that gives 1280 x 720 pixels as in the earlier tests.
+  Each webcam has random faults of its own.
+- The three arms are the TM12, the SO-101 and the CR10. The faults of the 1280 x 720 webcam are those of the earlier
+  final tests. The 1920 x 1080 webcam has the same lens and light on smaller pixels, so its pictures have 1.5 times as
+  much blur in pixels and 1.5 times as much noise in each pixel.
 - The backgrounds are new: a wall with tools behind a cutting mat, windows with leaves that move in the wind behind a
   stone table, and wallpaper that repeats one flower behind a striped cloth. The program learns nothing in front of them
   before the test.
 
 ## Requirements to pass
 
-Each set of webcams is judged on its own. The first four limits are those of the second final test. The last two are
+Each of the three kinds of runs is judged on its own. The first four limits are those of the second final test. The last two are
 the goals for the present version.
 
 | Requirement | Limit |
