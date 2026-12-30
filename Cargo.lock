@@ -202,6 +202,8 @@ dependencies = [
  "motion",
  "nalgebra",
  "rand 0.10.5",
+ "serde",
+ "serde_json",
  "sim",
  "vision",
  "weights",
@@ -1110,6 +1112,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 name = "learner"
 version = "0.1.0"
 dependencies = [
+ "body",
  "device",
  "estimator",
  "mechanism",
@@ -1118,6 +1121,7 @@ dependencies = [
  "neural",
  "rand 0.10.5",
  "safety",
+ "serde",
  "serde_json",
  "sim",
  "thiserror",

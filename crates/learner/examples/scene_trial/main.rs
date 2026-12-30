@@ -23,16 +23,24 @@
 //!
 //! When the variable `SEEN` names a folder, what the camera saw is kept there. A second
 //! run with the same words solves it again without making the pictures.
+//!
+//! When the variable `SHAPES` names a folder, the run also finds the solid shapes of the parts,
+//! compares them with the true ones, and keeps the learned model there for `learned_trial`.
 
 #[path = "../../tests/common/mod.rs"]
 mod common;
+mod shapes;
 mod timed;
+mod true_places;
+#[path = "../../../body/tests/common/mod.rs"]
+mod truth;
 
 use common::{axis_errors, is_known, tip_error, truth_from_below};
 use device::Camera;
 use estimator::{Observations, find_structure, fit};
 use learner::{InformedExplorer, Plan, Tools, usual_error, watch_arm};
 use neural::{Model, NeuralTracker, TrackerFiles};
+use shapes::Shapes;
 use sim::*;
 use std::{
     env, fs,
@@ -41,6 +49,7 @@ use std::{
     time::Instant,
 };
 use timed::{RealTime, Spent, TimedCamera, TimedExplorer};
+use true_places::Run;
 use vision::{ClassicTracker, Tracker};
 
 const USUAL_WIDTH: u32 = 1280;
@@ -66,6 +75,7 @@ fn main() {
     let kept = env::var("SEEN").ok();
     let kept = kept.map(|folder| PathBuf::from(folder).join(words.join("-") + ".json"));
     let result = learn(
+        [arm, &words.join("-")],
         design,
         [direction, height, distance],
         view,
@@ -85,6 +95,7 @@ fn picture_size() -> [u32; 2] {
 /// reach), points on the arm, share followed, pixel error, seconds, problem, and for
 /// each joint its axis error and how far apart the parts of the data put it, in degrees.
 fn learn(
+    [arm, name]: [&str; 2],
     design: ArmDesign,
     place: [f64; 3],
     view: f64,
@@ -107,10 +118,12 @@ fn learn(
     let model = webcam_around(&world, place, view, size);
     let camera = SimCamera::new(world.clone(), model.clone(), size);
     let mut cameras = vec![timed(camera, seed)];
+    let mut true_cameras = vec![model.clone()];
     if let Ok(turned) = env::var("SECOND") {
         let turned: f64 = turned.parse().expect("an angle in degrees");
         let beside = [place[0] + turned, place[1], place[2]];
         let model = webcam_around(&world, beside, view, size);
+        true_cameras.push(model.clone());
         let camera = SimCamera::new(world.clone(), model, size);
         cameras.push(timed(camera, seed + 100));
     }
@@ -132,6 +145,7 @@ fn learn(
     let mut real = env::var("REAL")
         .is_ok()
         .then(|| RealTime::new(drawing.clone()));
+    let mut shapes = Shapes::asked();
     let tools = Tools {
         bus: &mut SimMotorBus::new(world.clone()),
         cameras: &mut cameras,
@@ -145,7 +159,11 @@ fn learn(
         explorer: &mut TimedExplorer(InformedExplorer::new(noise, seed), choosing.clone()),
         progress: &mut |_| {},
         draft: &mut |_| {},
-        rest: &mut |_| {},
+        rest: &mut |news| {
+            if let Some(shapes) = &mut shapes {
+                shapes.hear(news);
+            }
+        },
     };
     let failed = |problem: String| {
         let seconds = begun.elapsed().as_secs();
@@ -195,6 +213,16 @@ fn learn(
     let half = of_known.get(of_known.len() / 2);
     let half = half.map_or(String::new(), |error| format!("{error:.3}"));
     let [tip, worst] = tip_error(&world, &model, &start, &fit, &seen);
+    if let Some(shapes) = shapes {
+        let run = Run {
+            world: &world,
+            cameras: &true_cameras,
+            size,
+            seen: &seen,
+            fit: &fit,
+        };
+        shapes.compare(&run, &start.joints, arm, name);
+    }
     let on_arm: Vec<_> = seen
         .tracks
         .iter()

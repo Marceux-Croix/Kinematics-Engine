@@ -217,7 +217,7 @@ fn distance_to_face(place: &Point3<f64>, [a, b, c]: [&Point3<f64>; 3]) -> f64 {
 }
 
 /// The motion that brings the first places closest to the second ones (W. Kabsch, 1976).
-fn align(from: &[Point3<f64>], to: &[Point3<f64>]) -> Isometry3<f64> {
+pub fn align(from: &[Point3<f64>], to: &[Point3<f64>]) -> Isometry3<f64> {
     let middle = |places: &[Point3<f64>]| {
         places.iter().map(|p| p.coords).sum::<Vector3<f64>>() / places.len() as f64
     };

@@ -76,13 +76,19 @@ impl Positions {
         }
     }
 
-    /// Compares the contact check of a model with the truth.
+    /// Compares the contact check of a model with the truth. The model has the joints of the
+    /// design.
     pub fn score(&self, model: &Mechanism) -> Score {
+        self.score_as(model, <[f64]>::to_vec)
+    }
+
+    /// The same for a model with other joints. `to_model` gives its joint positions at true ones.
+    pub fn score_as(&self, model: &Mechanism, to_model: impl Fn(&[f64]) -> Vec<f64>) -> Score {
         let nothing = Surroundings::default();
         let checker = ContactChecker::new(model, &nothing, clearance(model));
         let mut score = Score::default();
         for (positions, pairs) in &self.all {
-            let is_free = checker.is_free(positions);
+            let is_free = checker.is_free(&to_model(positions));
             if pairs.is_empty() {
                 score.free += 1;
                 score.refused += usize::from(!is_free);
@@ -96,7 +102,7 @@ impl Positions {
 }
 
 /// The free space that the program keeps for this machine.
-fn clearance(model: &Mechanism) -> f64 {
+pub fn clearance(model: &Mechanism) -> f64 {
     let lengths = model.joints.iter().map(|joint| joint.origin.value);
     CLEARANCE * lengths.map(|o| o.translation.vector.norm()).sum::<f64>()
 }
