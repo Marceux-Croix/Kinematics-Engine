@@ -360,10 +360,7 @@ fn step_on(
     let driven: Vec<f64> = (0..holding.len())
         .map(|joint| to_joint(design, joint, state.servos[joint].position))
         .collect();
-    let before: Vec<f64> = (0..holding.len())
-        .map(|joint| (state.servos[joint].push - hands[joint]) / ratio(joint))
-        .collect();
-    let Settled { joints, pushes } = stand.settle(design, &driven, holding, &before);
+    let Settled { joints, pushes } = stand.settle(design, &driven, holding);
     state.joints = joints;
     for (joint, servo) in state.servos.iter_mut().enumerate() {
         servo.push = hands[joint] + pushes[joint] * ratio(joint);
