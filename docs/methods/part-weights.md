@@ -147,6 +147,8 @@ Each row is one fixed number and why it has that value.
 | Back-off before a reading | 0.08 radians | Far enough to turn the friction around |
 | Arc on each side | 0.2 radians | Small enough that the torque hardly changes in the middle |
 | Speeds | 0.2 and 0.6 radians per second | Slow, and far enough apart to see the growth |
+| Least speed of a motor that moves with others | 0.05 radians per second | The safety process takes a motor under about 0.02 for a blocked one |
+| Step of the check along an arc | 0.05 radians | Short enough that no thin box fits between two checks |
 | Least error of a reading | 1% of the usual torque | Friction and play never drop out fully |
 | A sum counts as told | data 5 times stronger than the wide expected size | Keeps out directions that only noise or model errors feel |
 | Weight of one segment is given | standard deviation under 20% | A wider value is not useful |
