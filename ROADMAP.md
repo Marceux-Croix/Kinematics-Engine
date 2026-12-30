@@ -1,7 +1,7 @@
 # Kinematics Engine Development Roadmap
 
-The program learns simulated robot arms from webcam pictures and can move them: at a recommended camera position it
-learned all six joints in 8 of 10 runs. It is not finished: closed rings of bars and a robot hand are only partly
+The program learns simulated robot arms from webcam pictures and can move them: at a recommended camera position, with
+one webcam, it learned all six joints in 15 of 20 runs of the third final test. It is not finished: closed rings of bars and a robot hand are only partly
 learned, sliding parts do not work, and no real machine has been driven.
 
 **Complete** means that every pass condition is met. **PARTIAL** means that much of the work is done,
@@ -116,6 +116,13 @@ arm that looks real. The first results on real robot shapes are in
   - Does not work yet: Windows, because the neural point follower has not run there
     ([Windows check](docs/evidence/p4-windows.md)). Laptop speed, because the median learning time in busy
     surroundings is about 15 minutes, and single runs take up to 26 minutes (limit 15).
+- **M2, 2026-12-30, PARTIAL.**
+  - The [third final test](docs/trials/scene-trial-exam-3.md) used 30 new camera positions and three new backgrounds. One
+    webcam did not pass: all six joints in 15 of 20 runs with 1920 x 1080 pixels and in 13 of 20 with 1280 x 720 pixels
+    (limit 16). Two webcams learned all six joints in the 18 runs that have ended. No joint was wrong. The median tip
+    error with one large webcam was 0.24% of reach.
+  - The causes were corrected. A [fourth final test](docs/trials/scene-trial-exam-4.md) runs. In it, one joint was wrong
+    by 5.9 degrees, with the small webcam at a random position far away.
 - **M3, 2026-12-29, Complete.**
   - Works: all its requirements pass on the real robots' shapes, with what the program learned
     ([using a learned arm](docs/evidence/m3-true-shapes.md), [add-ons and window](docs/evidence/m3-m4-acceptance.md)).

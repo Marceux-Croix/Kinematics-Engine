@@ -54,7 +54,7 @@ Every test so far used simulated machines. No real machine has been learned yet.
 
 | Simulated machine | Does it work? | Test |
 |---|---|---|
-| Robot arms with six joints: the shapes of the SO-101, the Dobot CR10 and the Techman TM12 | **Yes, mostly** | With the webcam in a recommended position, the program learned the whole arm in 8 of 10 runs |
+| Robot arms with six joints: the shapes of the SO-101, the Dobot CR10 and the Techman TM12 | **Yes, mostly** | With one webcam in a recommended position, the program learned the whole arm in 15 of 20 runs. With two webcams it was 18 of 18 |
 | Four-bar linkage: four connected bars, moved by one motor | **Partly** | It learned all bars in 22 of 40 runs, always correctly. In the others it said that it was not sure |
 | Robot hand with 16 motors | **Not reliably** | Four runs found 14, 12, 11 and 0 of the joints |
 | Machine with parts that slide | **No** | Six runs, and the program did not learn a moving part |
@@ -65,10 +65,11 @@ tried.
 ## How good is the result?
 
 After learning, the program predicts where the robot's hand is. For an arm of one meter, this prediction was typically
-**3 millimeters** off. Whenever the program said that it had learned a joint, the direction of the joint was right within
-5 degrees, in all 40 test runs.
+**3 millimeters** off. When the program says that it has learned a joint, the direction of the joint should be right within
+5 degrees. That was so in every run of the second and the third test. In the fourth test, which still runs, one joint was
+wrong by 5.9 degrees: the webcam was small and stood far away.
 
-It does not always learn the whole arm. The place of the webcam matters most:
+It does not always learn the whole arm. The place of the webcam matters most. The chart shows the second test:
 
 <img src="docs/images/chart-exam.svg" alt="Bar chart. Webcam in a recommended position: 8 of 10 runs with one webcam and 8 of 10 with two. In a random position: 5 of 10 and 6 of 10" width="100%">
 
@@ -92,8 +93,8 @@ The robots stood in front of quiet and busy backgrounds:
 
 | Open point | Today | Done when |
 |---|---|---|
-| Find every joint | With the webcam in a recommended position, 2 of 10 runs missed at least one joint. Smooth parts that turn about their own length are the hardest | The program learns the last joint of smooth arms too |
-| Learn faster | An arm takes 8 to 26 minutes on a fast processor and up to 36 on a slower one | Every arm takes at most 15 minutes |
+| Find every joint | With one webcam in a recommended position, 5 of 20 runs missed at least one joint. Smooth parts that turn about their own length are the hardest | The program learns the last joint of smooth arms too |
+| Learn faster | An arm took 8 minutes in a typical run of the third test, but up to 46 minutes in a difficult one | Every arm takes at most 15 minutes |
 | Four-bar linkages | Every answer in the last test was right, but at recommended positions only 7 of 10 runs gave an answer with one webcam, and 5 of 10 with two | At least 8 of 10 runs give an answer, and no answer is wrong |
 | Robot hands | Four runs found 14, 12, 11 and 0 of the joints, and took 69 to 148 minutes | Every run finds at least 12 joints, and each fingertip is right within 5 mm |
 | Parts that slide | Six runs, and no moving part was learned | The program learns sliding parts from webcam pictures |
