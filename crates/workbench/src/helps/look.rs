@@ -9,7 +9,13 @@ use protocol::PluginKind;
 use std::{sync::Arc, sync::mpsc, thread};
 
 /// Starts the look. The machine must stand at the start position of the recording.
-pub fn start(setup: Setup, earlier: Arc<Recording>, motor: String) -> Learning {
+/// `ranges` are the known ends of its motors, in the order of the recording.
+pub fn start(
+    setup: Setup,
+    earlier: Arc<Recording>,
+    motor: String,
+    ranges: Vec<[f64; 2]>,
+) -> Learning {
     learning::run(setup.bus, move |bus, tell| {
         let cameras = learning::watched_cameras(setup.cameras, setup.record_pictures, tell);
         let one_camera = cameras.len() == 1;
@@ -18,7 +24,14 @@ pub fn start(setup: Setup, earlier: Arc<Recording>, motor: String) -> Learning {
         if let Some(remark) = &chosen.remark {
             let _ = tell.send(News::Remark(remark.clone()));
         }
-        let outcome = watch(bus, cameras, &earlier, motor, &|| chosen.make(), tell);
+        let outcome = watch(
+            bus,
+            cameras,
+            &earlier,
+            (motor, ranges),
+            &|| chosen.make(),
+            tell,
+        );
         if let Some(failure) = chosen.failure() {
             anyhow::bail!(failure);
         }
@@ -31,7 +44,7 @@ fn watch(
     mut bus: Cancellable,
     mut cameras: Vec<Box<dyn Camera>>,
     earlier: &Recording,
-    motor: String,
+    (motor, ranges): (String, Vec<[f64; 2]>),
     tracker: &dyn Fn() -> learner::SendTracker,
     tell: &mpsc::Sender<News>,
 ) -> anyhow::Result<News> {
@@ -39,6 +52,7 @@ fn watch(
     let before = Earlier {
         seen: earlier.seen.clone(),
         motors: motors.collect(),
+        ranges,
     };
     let mut albums = earlier.albums.clone();
     let mut explorer = JointExplorer::new(&before, &MotorId(motor), earlier.noise, 1)?;

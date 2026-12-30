@@ -94,6 +94,7 @@ impl Scene {
         Earlier {
             seen: without_far_poses(&watched.unwrap().seen, picked),
             motors: self.motors(),
+            ranges: vec![[f64::NEG_INFINITY, f64::INFINITY]; self.motors().len()],
         }
     }
 
@@ -190,6 +191,7 @@ fn a_machine_with_other_motors_is_an_error() {
             motors: vec![vec![0.0; 2]],
             ..Observations::default()
         },
+        ranges: vec![[f64::NEG_INFINITY, f64::INFINITY]; motors.len()],
         motors,
     };
     let mut explorer = JointExplorer::new(&earlier, &earlier.motors[0], NOISE, 1).unwrap();

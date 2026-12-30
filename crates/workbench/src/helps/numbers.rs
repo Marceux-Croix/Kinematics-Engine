@@ -18,6 +18,27 @@ pub fn motor_of(model: &Mechanism, joint: usize) -> Option<&MotorAddress> {
     own.next().map(|term| &term.motor)
 }
 
+/// The lowest and the highest position of each motor, from the known ends of the joints that a
+/// motor drives alone. Infinite for the others.
+pub fn motor_ranges(model: &Mechanism, motors: &[String]) -> Vec<[f64; 2]> {
+    let mut ranges = vec![[f64::NEG_INFINITY, f64::INFINITY]; motors.len()];
+    let joints = model.joints.iter().enumerate();
+    for (joint, range) in joints.filter_map(|(j, joint)| {
+        let range = &joint.range;
+        range.is_known().then_some((JointId(j), range.value))
+    }) {
+        let ends = range.map(|end| model.actuation.motor_goal(joint, end));
+        let [Some((motor, one)), Some((_, other))] = ends else {
+            continue;
+        };
+        if let Some(at) = motors.iter().position(|name| *name == motor.0) {
+            let [low, high] = ranges[at];
+            ranges[at] = [low.max(one.min(other)), high.min(one.max(other))];
+        }
+    }
+    ranges
+}
+
 /// The number in `new` of the joint with number `joint` in `old`. A joint without a motor
 /// keeps its number only when both models have as many joints.
 pub fn number_in(old: &Mechanism, new: &Mechanism, joint: usize) -> Option<usize> {
@@ -164,6 +185,26 @@ mod tests {
         }
         assert_eq!(number_in(&old, &new, 0), Some(1));
         assert_eq!(number_in(&old, &new, 2), Some(2));
+    }
+
+    #[test]
+    fn known_ends_become_ends_of_the_motors() {
+        let mut arm = sim::random_arm(3, 3).mechanism;
+        for joint in &mut arm.joints {
+            joint.range = mechanism::Learned::estimated([-0.5, 1.0], 0.0);
+        }
+        arm.joints[1].range = mechanism::Learned::unknown([-0.5, 1.0], "not found");
+        arm.actuation.terms[0].ratio = -1.0;
+        arm.actuation.joint_offsets.clear();
+        arm.actuation.joint_offsets.insert(JointId(0), 0.2);
+        let motors = arm.actuation.terms.iter().map(|term| term.motor.0.clone());
+        let ranges = motor_ranges(&arm, &motors.collect::<Vec<_>>());
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        assert!(
+            near(ranges[0][0], -0.8) && near(ranges[0][1], 0.7),
+            "{ranges:?}"
+        );
+        assert_eq!(ranges[1], [f64::NEG_INFINITY, f64::INFINITY]);
     }
 
     #[test]

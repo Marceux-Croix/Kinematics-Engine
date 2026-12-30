@@ -19,6 +19,7 @@ mod routine;
 mod usual_error;
 mod watcher;
 mod wider;
+mod within;
 
 pub use again::{Earlier, watch_again};
 pub use draft::Draft;

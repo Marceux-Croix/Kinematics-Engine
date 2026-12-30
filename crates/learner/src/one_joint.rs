@@ -250,6 +250,7 @@ mod tests {
         let earlier = Earlier {
             seen: Observations::default(),
             motors: (0..3).map(|motor| MotorId(motor.to_string())).collect(),
+            ranges: vec![[f64::NEG_INFINITY, f64::INFINITY]; 3],
         };
         JointExplorer::new(&earlier, &MotorId(motor.to_string()), 0.4, 1).unwrap()
     }
@@ -301,6 +302,7 @@ mod tests {
         let earlier = Earlier {
             seen: Observations::default(),
             motors: vec![MotorId("1".into())],
+            ranges: vec![[f64::NEG_INFINITY, f64::INFINITY]],
         };
         let other = MotorId("7".into());
         let error = JointExplorer::new(&earlier, &other, 0.4, 1).err();

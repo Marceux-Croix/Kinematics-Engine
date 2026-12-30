@@ -3,6 +3,7 @@
 use super::*;
 use crate::helps::{
     Candidate, carry, look,
+    numbers::motor_ranges,
     recording::Recording,
     solve::{Job as Calculation, Solved, solve},
     store::Kept,
@@ -52,8 +53,12 @@ impl Arm {
             following: self.following.clone(),
             record_pictures: self.record_pictures,
         };
+        let ranges = match &self.knowledge.model {
+            Some(model) => motor_ranges(model, &recording.motors),
+            None => return,
+        };
         self.helps.looking = Some(motor.clone());
-        self.learning = Some((look::start(setup, recording, motor), 0.0));
+        self.learning = Some((look::start(setup, recording, motor, ranges), 0.0));
     }
 
     /// The look ended. The machine is calculated from the old and the new pictures.

@@ -9,6 +9,7 @@ use crate::{
     look::{Eyes, LearnError},
     routine::{Guide, Plan, Tools, Watched, motors_with_positions, moves_alone, watch},
     watcher::Watcher,
+    within::Within,
 };
 use device::MotorId;
 use estimator::Observations;
@@ -28,6 +29,9 @@ pub struct Earlier {
     pub seen: Observations,
     /// The motors, in the order of the positions in `seen`.
     pub motors: Vec<MotorId>,
+    /// The lowest and the highest position of each motor, as far as the ends are known. Infinite
+    /// where they are not. No move of the new look goes past them.
+    pub ranges: Vec<[f64; 2]>,
 }
 
 /// Goes back to the reference pose of an earlier run, opens a new view for each camera, and
@@ -37,10 +41,18 @@ pub struct Earlier {
 /// still the frame of every answer. `Watched::views` names the new views. The machine goes
 /// straight to the reference pose, so the way there must be free.
 pub fn watch_again(tools: Tools, plan: &Plan, earlier: Earlier) -> Result<Watched, LearnError> {
-    let Earlier { seen, motors } = earlier;
+    let Earlier {
+        seen,
+        motors,
+        ranges,
+    } = earlier;
     let present = motors_with_positions(tools.bus)?;
     let is_same = present.len() == motors.len() && motors.iter().all(|m| present.contains(m));
-    if motors.is_empty() || !is_same || seen.motor_count() != motors.len() {
+    if motors.is_empty()
+        || !is_same
+        || seen.motor_count() != motors.len()
+        || ranges.len() != motors.len()
+    {
         return Err(LearnError::OtherMotors);
     }
     let count = motors.len();
@@ -52,13 +64,18 @@ pub fn watch_again(tools: Tools, plan: &Plan, earlier: Earlier) -> Result<Watche
         pictures: plan.pictures,
     };
     let start = return_to(&mut eyes, &seen.motors[0], plan.take_up)?;
+    let mut explorer = Within::new(tools.explorer, &ranges, &seen.motors[0], plan.take_up);
+    let start_position = seen.motors[0].clone();
     let mut watcher = Watcher::new(seen, eyes, tools.tracker, plan, start, tools.rest);
     watcher.open_views()?;
     // The new points must show which motor moves them. Without these moves, joints that were known
     // before can get lost. Half the reach also works, but it saves only half a minute.
-    let alone = moves_alone(count, plan.reach);
+    let mut alone = moves_alone(count, plan.reach);
+    for (motor, turn) in &mut alone {
+        *turn = explorer.cut_turn(*motor, start_position[*motor], *turn);
+    }
     let guide = Guide {
-        explorer: tools.explorer,
+        explorer: &mut explorer,
         progress: tools.progress,
         draft: tools.draft,
         mixes: USUAL_MIXES,

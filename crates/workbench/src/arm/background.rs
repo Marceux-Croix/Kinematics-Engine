@@ -115,10 +115,13 @@ impl Arm {
                     self.learning = None;
                 }
                 News::Failed(reason) => {
-                    self.helps.looking = None;
+                    let what = match self.helps.looking.take() {
+                        Some(_) => "The second look",
+                        None => "Learning",
+                    };
                     self.helps.touching = false;
                     self.drafts.clear();
-                    self.notice = Some(format!("Learning ended early: {reason}."));
+                    self.notice = Some(format!("{what} ended early: {reason}."));
                     self.learning = None;
                 }
             }
