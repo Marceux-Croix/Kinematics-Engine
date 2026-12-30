@@ -55,6 +55,8 @@ pub struct Plan {
 
 /// Least lift for a joint to be measured: what a slope of 5 degrees gives.
 const LEAST_LIFT: f64 = 0.087;
+/// The arc of a measurement is checked at poses this far apart, in radians.
+const ARC_STEP: f64 = 0.05;
 /// Random sets of positions that are compared.
 const SETS: usize = 300;
 
@@ -81,7 +83,9 @@ pub fn plan(
                 .map(|r| r[0] + (r[1] - r[0]) * rng.random::<f64>())
                 .collect();
             let motors = kinematics.motors(&wanted);
-            let fits = [-settings.arc, 0.0, settings.arc].iter().all(|step| {
+            let steps = (settings.arc / ARC_STEP).ceil() as i32;
+            let mut arc = (-steps..=steps).map(|i| settings.arc * f64::from(i) / f64::from(steps));
+            let fits = arc.all(|step| {
                 let mut at = motors.clone();
                 at[motor] += step;
                 let q = kinematics.joints(&at);

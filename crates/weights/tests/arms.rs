@@ -32,6 +32,28 @@ impl MotorBus for Watched {
     }
 }
 
+/// The motors behind a layer that cuts each goal to a step of 0.6 radians, as the safety process does.
+struct Cut(Watched);
+
+impl MotorBus for Cut {
+    fn scan(&mut self) -> Result<Vec<MotorInfo>, DeviceError> {
+        self.0.scan()
+    }
+    fn read(&mut self, id: &MotorId) -> Result<MotorState, DeviceError> {
+        self.0.read(id)
+    }
+    fn set_goal(&mut self, id: &MotorId, position: f64) -> Result<(), DeviceError> {
+        let here = self.0.read(id)?.position.expect("simulated");
+        self.0.set_goal(id, position.clamp(here - 0.6, here + 0.6))
+    }
+    fn set_caps(&mut self, id: &MotorId, speed: f64, torque: f64) -> Result<(), DeviceError> {
+        self.0.set_caps(id, speed, torque)
+    }
+    fn set_torque(&mut self, id: &MotorId, on: bool) -> Result<(), DeviceError> {
+        self.0.set_torque(id, on)
+    }
+}
+
 /// Every part of the arm stays above the table that it stands on, with some room.
 fn above_table(design: &ArmDesign, joints: &[f64]) -> bool {
     let poses = link_poses(&design.mechanism, joints).unwrap();
@@ -128,6 +150,11 @@ fn run(case: &Case) -> Result<Outcome, Error> {
         bus: SimMotorBus::with_readings(world.clone(), case.readings),
         limits: LIMITS,
     };
+    run_on(case, &mut bus, &world)
+}
+
+fn run_on(case: &Case, bus: &mut dyn MotorBus, world: &SimWorld) -> Result<Outcome, Error> {
+    let clock = world.clock().clone();
     let gravity = Gravity::new(&case.model)?;
     let ranges = case.model.joints.iter().map(|j| j.range.value);
     let settings = PlanSettings::new(ranges.map(|r| r.map(|v| v.clamp(-3.0, 3.0))).collect());
@@ -141,17 +168,28 @@ fn run(case: &Case) -> Result<Outcome, Error> {
     };
     let mut shown = 0;
     let outcome = measure(
-        &mut bus,
+        bus,
         &mut |time| clock.wait(time),
         &setup,
         &plan,
         &case.way,
-        &allowed,
+        // The straight way, when all its points are allowed.
+        &|from, to| {
+            let at = |i: usize| {
+                let share = i as f64 / 20.0;
+                let points = from.iter().zip(to).map(|(a, b)| a + share * (b - a));
+                points.collect::<Vec<_>>()
+            };
+            (1..=20)
+                .all(|i| allowed(&at(i)))
+                .then(|| vec![from.to_vec(), to.to_vec()])
+        },
         &mut |event| match event {
             Event::Fasten(weight, on) => {
                 world.fasten(on.then_some((weight.link, weight.point, weight.kilograms)))
             }
             Event::Segment(_) => shown += 1,
+            Event::Joint(_) => {}
             Event::Progress { .. } => {}
         },
     )?;
@@ -375,4 +413,17 @@ fn axes_that_are_a_little_off_cost_a_little() {
         let outcome = run(&case).unwrap();
         show(&format!("so101 axes off {degrees} deg"), &case, &outcome);
     }
+}
+
+/// Long ways arrive although each goal is cut short.
+#[test]
+fn goals_cut_to_a_short_step_still_arrive() {
+    let case = holding(so101(), 0.0);
+    let world = SimWorld::new(case.design.clone(), Clock::manual());
+    let mut bus = Cut(Watched {
+        bus: SimMotorBus::with_readings(world.clone(), case.readings),
+        limits: LIMITS,
+    });
+    let outcome = run_on(&case, &mut bus, &world).unwrap();
+    assert!(outcome.samples.len() >= 36, "{}", outcome.samples.len());
 }
