@@ -3,7 +3,7 @@
 from canvas import Canvas
 from machines import arm
 from shapes import camera, cone, joint_dot, skeleton, turn
-from tokens import DIM, INK, PANEL, TEAL, VIOLET, WHITE
+from tokens import INK, PANEL, TEAL, VIOLET, WHITE
 
 WIDTH, HEIGHT = 1280, 640
 STAGE = 640  # the picture starts here and goes to the right edge
@@ -12,7 +12,7 @@ STAGE = 640  # the picture starts here and goes to the right edge
 def build():
     c = Canvas(
         WIDTH, HEIGHT, "Kinematics Engine",
-        "A robot learns its own body from a webcam. Open source, simulation only so far. "
+        "A robot learns its own body from a webcam. "
         "A robot arm with its joints marked, and a webcam that looks at it.",
     )
     c.rect(0, 0, WIDTH, HEIGHT, r=0, fill=WHITE)
@@ -32,10 +32,9 @@ def build():
         turn(c, p, r, a, b, VIOLET, 5, 17)
     camera(c, eye, aim, 1.9)
 
-    c.path("M126 100A34 34 0 1 0 139 120", stroke=TEAL, sw=10)
-    c.circle(135, 100, 10.5, fill=INK)
-    c.text(62, 268, "Kinematics", 92, 700, INK, tracking=-2.4)
-    c.text(62, 362, "Engine", 92, 700, INK, tracking=-2.4)
-    c.lines(66, 438, ["A robot learns its own body", "from a webcam."], size=40, leading=1.3, weight=500, fill="#303542")
-    c.text(66, 566, "Open source. Simulation only so far.", 26, 400, DIM)
+    c.path("M126 148A34 34 0 1 0 139 168", stroke=TEAL, sw=10)
+    c.circle(135, 148, 10.5, fill=INK)
+    c.text(62, 316, "Kinematics", 92, 700, INK, tracking=-2.4)
+    c.text(62, 410, "Engine", 92, 700, INK, tracking=-2.4)
+    c.lines(66, 486, ["A robot learns its own body", "from a webcam."], size=40, leading=1.3, weight=500, fill="#303542")
     c.save("social-card.svg")
