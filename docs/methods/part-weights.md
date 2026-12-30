@@ -75,6 +75,22 @@ weight.
 Solving each segment with the farther values fixed would freeze their errors into the segments near the base. A joint
 least squares solution weighs each reading by its own uncertainty and keeps the links between the values.
 
+## A weight for each part alone, as an estimate
+
+The readings mostly tell moments and sums over neighbors, not the weight of one part. With the
+[solid shape](body-shapes.md) of each part, the program can also estimate the single weights. It adds two guesses to
+the least squares solution, each with a wide error, because both assume even material:
+
+- The center of the weight is near the middle of the shape. Usual error: 0.35 of the spread of the shape (the root of
+  the mean square distance of its material from the middle), in each direction.
+- Parts of the same volume weigh about the same. The common density is one more unknown. Usual error: 60% of the weight.
+
+The result is an estimate, not a measurement, and it is marked so. When its standard deviation is over 50% of the
+value, it is marked as a guess, with the reason.
+
+Both errors come from the published weights and centers of the parts of two real arms (SO-101 and CR10). On other
+machines they can be larger, for example when a motor sits at one end of a long hollow part.
+
 ## Gravity, size and model errors
 
 - The up direction is only roughly known ([size and model file](size-and-model-file.md#up-and-down)). Two small tilts are
@@ -118,6 +134,24 @@ Each row is one simulated arm and one way.
 | TM12, move, servo | 3.8 | 7.9 | 35* | 161* | none |
 | CR10, move, stepper | 2.2 | 4.0 | 35* | 57* | none |
 
+### Weight of each part alone
+
+The shapes were found from simulated pictures. The torques came from the published weights and centers, with an error
+of 1% or 5% of the usual torque. Each value is the estimate divided by the published weight, for four runs in different
+rooms (one or two webcams). Part 1 is the first moving part, and `g` marks a guess.
+
+| Arm | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| SO-101 | 2.4 to 2.6 g | 1.3 to 1.7 | 1.1 | 1.1 to 1.2 | 0.8 | 2.7 to 3.2 |
+| CR10 | 1.6 g | 1.3 to 1.4 | 0.8 to 1.0 | 1.2 to 1.3 g | 0.7 to 0.9 | 2.0 to 2.4 g |
+
+- Most parts are within about 40%. The last part of the SO-101 weighs 12 g, and the estimate says 32 to 38 g.
+- Every published weight is within 1.7 of the stated standard deviations. This check is weak, because the two usual
+  errors come from the same two arms.
+- The first part gets only its volume as evidence, because its joint turns about the vertical.
+
+`cargo run --release -p body --example weight_trial -- so101 bookshelf 2 1280 120 0.5 5 1` repeats one run.
+
 More findings:
 
 - **No segment got a weight of its own.** On chains of turning joints, the weight of one part mixes with its neighbors.
@@ -144,5 +178,5 @@ More findings:
 ## Files
 
 `crates/weights/src`: `gravity.rs` (torque of gravity), `fit.rs` (least squares), `weights.rs` (result), `segments.rs`
-(entry for each segment), `plan.rs` (positions), `moves.rs`, `holding.rs`, `moving.rs`, `runner.rs`. Simulated readings:
-`crates/sim/src/sensors.rs`.
+(entry for each segment), `middle.rs` and `estimated.rs` (weight of each part alone), `plan.rs` (positions),
+`moves.rs`, `holding.rs`, `moving.rs`, `runner.rs`. Simulated readings: `crates/sim/src/sensors.rs`.
