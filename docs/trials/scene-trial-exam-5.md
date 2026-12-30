@@ -17,7 +17,7 @@ A **joint** is a place where two parts of an arm move against each other, and it
 - Every position runs three times: with one webcam of 1920 x 1080 pixels, with two of them 60 degrees apart, and with
   one webcam of 1280 x 720 pixels.
 - The arms and the faults of the webcams are those of the fourth final test.
-- The backgrounds are new: a workshop wall with tools, a window with blinds, and shelves of a laboratory. The program
+- The backgrounds are new: a wooden workbench in front of a wall with tools, a window with blinds, and shelves of a laboratory. The program
   learns nothing in front of them before the test.
 
 ## Requirements to pass

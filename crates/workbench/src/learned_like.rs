@@ -1,6 +1,7 @@
 //! A simulated machine, the model that learning might have made of it, and what its
 //! cameras see.
 
+use crate::devices::{PICTURE, SMALLER_PIXELS};
 use device::Camera;
 use mechanism::{CameraModel, JointId, Learned};
 use mechanism::{Mechanism, link_poses, solve_passive};
@@ -61,13 +62,13 @@ impl Trial {
         }
         let world = SimWorld::new(design, Clock::manual());
         world.let_go();
-        let size = [1280, 720];
+        let size = PICTURE;
         let views: Vec<CameraModel> = [[20.0, 25.0, 2.0], [80.0, 25.0, 2.0]]
             .map(|place| webcam_around(&world, place, 55.0, size))
             .to_vec();
         let cameras = views.iter().enumerate().map(|(seed, view)| {
             let camera = SimCamera::new(world.clone(), view.clone(), size);
-            camera.with_faults(WebcamFaults::poor(seed as u64))
+            camera.with_faults(WebcamFaults::poor(seed as u64).with_smaller_pixels(SMALLER_PIXELS))
         });
         let mut trial = Self {
             cameras: cameras.collect(),

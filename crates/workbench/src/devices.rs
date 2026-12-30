@@ -106,6 +106,11 @@ fn beside_this_program() -> anyhow::Result<std::path::PathBuf> {
 #[cfg(test)]
 mod safety_build;
 
+/// Width and height of the pictures of a simulated camera.
+pub(crate) const PICTURE: [u32; 2] = [1920, 1080];
+/// How many times smaller its pixels are than those of the camera that the faults belong to.
+pub(crate) const SMALLER_PIXELS: f64 = 1.5;
+
 /// Opens one camera from its start option, for example "sim:front-poor".
 fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Box<dyn Camera>> {
     let (backend, detail) = name.split_once(':').unwrap_or((name, ""));
@@ -117,7 +122,7 @@ fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Box<dyn C
                 Some(place) => (place, true),
                 None => (detail, false),
             };
-            let size = [1920, 1080];
+            let size = PICTURE;
             let small = |eye| webcam(place, eye, Point3::new(0.0, 0.0, 0.24), 58.0, size);
             let around = |place| webcam_around(world, place, 55.0, size);
             // An arm with its true shape can have any size.
@@ -135,7 +140,9 @@ fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Box<dyn C
             model.name = place.into();
             let camera = SimCamera::new(world.clone(), model, size);
             Ok(Box::new(if poor {
-                camera.with_faults(WebcamFaults::poor(place.len() as u64).with_smaller_pixels(1.5))
+                camera.with_faults(
+                    WebcamFaults::poor(place.len() as u64).with_smaller_pixels(SMALLER_PIXELS),
+                )
             } else {
                 camera
             }))

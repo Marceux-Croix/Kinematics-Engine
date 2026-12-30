@@ -146,6 +146,20 @@ Each row is one rule that limits a correction.
 | Corrections | at most 3 |
 | Turn of a motor by one correction | at most 9 degrees (0.15 radians); a larger correction is not made |
 
+**How much it helps.** Each row is one simulated machine with a model that is as wrong as a well learned one: every axis is
+off by 0.5 degrees and every joint by 1% of the machine's length. Two cheap webcams of 1920 x 1080 pixels look at 20 targets.
+The numbers are the typical tip error.
+
+| Machine | Without | With, neural network | With, simple tracker |
+|---|---|---|---|
+| SO-101 | 1.88 mm | 1.55 mm | 1.88 mm |
+| CR10 with a gripper | 4.83 mm | 2.75 mm | 2.13 mm |
+| LEAP hand | 1.88 mm | 1.88 mm | 1.88 mm |
+
+The largest errors often stay. At a target where the last part has turned far from the way it stood in the first
+picture of the learning, the program finds too few points and corrects nothing. On the SO-101 with the simple tracker, that
+happened at 7 of 14 targets.
+
 **When it fails.** Without enough points, the machine stays where the model put it. If the corrections do not help: "The
 camera could not make the tip more exact, so the machine stays here."
 
