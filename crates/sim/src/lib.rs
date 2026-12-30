@@ -25,6 +25,7 @@ mod mesh;
 mod motor;
 mod outline_points;
 mod pressing;
+mod rail;
 mod random;
 mod raster;
 mod real_arm;

@@ -1,20 +1,34 @@
 //! The simulated motors behind the motor interface.
 
-use crate::{Coupling, Readings, SimWorld, sensors::Sensors};
+use crate::{ArmDesign, Coupling, Readings, SimWorld, sensors::Sensors};
 use device::{DeviceError, MotorBus, MotorId, MotorInfo, MotorState};
+use mechanism::{JointId, JointKind};
 use std::f64::consts::PI;
 
 /// Where a motor may be told to go: one turn, or more for a motor whose stops lie
-/// farther apart.
+/// farther apart, as those of a slide do.
 fn range(world: &SimWorld, index: usize) -> [f64; 2] {
     let stops = match &world.design().coupling {
         Coupling::Linked(linkage) => linkage.stops.get(index).copied(),
-        Coupling::Serial => None,
+        Coupling::Serial => slide_stops(world.design(), index),
     };
     match stops {
         Some([low, high]) if low < -PI || high > PI => [(low - 1.0).min(-PI), (high + 1.0).max(PI)],
         _ => [-PI, PI],
     }
+}
+
+/// Stops of the motor of a sliding joint, in radians. `None` for a turning joint.
+fn slide_stops(design: &ArmDesign, joint: usize) -> Option<[f64; 2]> {
+    let slide = &design.mechanism.joints[joint];
+    (slide.kind.value == JointKind::Sliding).then(|| {
+        let map = &design.mechanism.actuation;
+        let [a, b] = slide.range.value.map(|end| {
+            let goal = map.motor_goal(JointId(joint), end);
+            goal.expect("each simulated joint has one motor").1
+        });
+        [a.min(b), a.max(b)]
+    })
 }
 
 /// The motors of a simulated world behind the `MotorBus` interface.

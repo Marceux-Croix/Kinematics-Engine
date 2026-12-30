@@ -64,7 +64,7 @@ point of two circles. This is another method than the one in the
 
 **Files:** `crates/sim/src/motor.rs`, `crates/sim/src/arm.rs`, `crates/sim/src/world.rs`, `crates/sim/src/bus.rs`,
 `crates/sim/src/linkage.rs`, `crates/sim/src/clock.rs`, `crates/sim/src/hard_table.rs`,
-`crates/sim/src/pressing.rs`, `crates/sim/src/outline_points.rs`
+`crates/sim/src/pressing.rs`, `crates/sim/src/outline_points.rs`, `crates/sim/src/rail.rs`
 
 ## Machines
 
@@ -73,6 +73,7 @@ These are the machines you can pretend to have. Each row is one name or group of
 | Name | Machine |
 |---|---|
 | `so101`, `cr10`, `tm12` | Arms with the shape of real products |
+| `so101+rail`, `cr10+rail` | The same two arms on a straight rail. The first motor slides the whole arm |
 | `leap` | A hand with 16 motors |
 | `desktop` | A simple arm made of bars |
 | `bare`, `stickered` | The same arm with plain parts, or with stickers |
