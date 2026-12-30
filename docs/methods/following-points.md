@@ -1,0 +1,245 @@
+# Following points
+
+The program watches small spots on the machine, such as a corner of a label, and finds the same spots in every picture.
+That is how it sees what moves. The result is a list with, for each spot (a **point**), its place in each picture, or
+"not seen".
+
+A **pixel** is one dot of the picture. All sizes in pixels refer to the full picture, unless the text says otherwise.
+Brightness goes from 0 to 255.
+
+```mermaid
+flowchart LR
+  A[Stand still] --> B[Average pictures]
+  B --> C[Find the machine]
+  C --> D[Select points]
+  D --> E[Neural network]
+  E --> F[Make places exact]
+  F --> G[Remove picture drift]
+```
+
+## Stand still, then take pictures
+
+The program takes pictures only when nothing moves.
+
+**Problem.** A cheap webcam blurs a machine that moves, and its pictures are noisy.
+
+**In:** the wanted motor positions. **Out:** one gray picture for each camera, and the motor positions.
+
+1. The program first moves every motor to 2.9 degrees (0.05 radians) below its goal, and then up to the goal. Loose
+   gears then always rest on the same side. The short swings that only
+   [find the machine](#find-the-machine-in-the-picture) go straight to their goal.
+2. It reads the motors every 20 milliseconds. The machine is still when no reading changes by more than 0.011 degrees (0.0002 radians),
+   8 times in a row.
+3. It takes 4 pictures with each camera and averages them. All cameras look at the same time.
+4. It turns color into brightness: 0.30 of red, 0.59 of green and 0.11 of blue.
+
+Each row is one way this can fail.
+
+| When it fails | What the program does |
+|---|---|
+| A motor still moves after 500 readings (10 seconds) | Learning ends: "motor ... did not come to rest" |
+| A motor stands 1.7 degrees (0.03 radians) or more from its goal | Something holds it. The program waits half a second and tries again, up to 170 times. This gives a person about two minutes. Then learning ends: "the machine was held for too long" |
+
+**Files:** `crates/learner/src/look.rs`, `crates/vision/src/gray.rs`
+
+## Find the machine in the picture
+
+This step marks the pixels that belong to the machine, by checking what changes when a motor moves.
+
+**Problem.** At the start, the program does not know which part of the picture is the machine.
+
+**In:** the first picture, and two pictures for each motor: turned one way, and turned the other way. **Out:** a yes or
+no for each pixel.
+
+1. **Hide what changes by itself.** The program compares pictures of the same machine position that it took at different
+   times. Where they differ, for example at a screen, it puts back the first picture, with a border of 3 pixels.
+2. **Compare the two swings of each motor.** A pixel belongs to the machine when both pictures differ there from the
+   first picture. A spot on a moving part changes both times, because the part leaves it both times. A spot on the wall
+   usually changes only when a part covers it.
+3. **Ignore small shifts.** A pixel differs only when it is more than 14 steps brighter than the brightest of itself and
+   its 8 neighbors in the first picture, or more than 14 steps darker than the darkest. Focus changes shift the picture
+   a little, and this rule ignores a shift of one pixel.
+4. **Give each pixel an owner.** The owner is the motor that changes the fewest pixels, among all motors that change
+   this pixel. On an arm this is the joint (a place where two parts move against each other) nearest to the spot. A
+   motor that changes fewer than 40 pixels gets none.
+
+**When it fails.** A part that moves less than a pixel, or that has the color of the wall, is not found. It then gets no
+points, and its joint is not learned ([checks](checks.md)).
+
+**Files:** `crates/learner/src/by_itself.rs`, `crates/vision/src/change.rs`, `crates/vision/src/on_machine.rs`,
+`crates/vision/src/owners.rs`
+
+## Select points
+
+This step picks spots that are easy to find again.
+
+**Problem.** Some spots are easy to find again and some are not. A straight edge looks the same all along its length. A
+corner does not.
+
+**In:** the first picture and the pixels of the machine. **Out:** a list of points.
+
+**Clear points.** The program looks at a window of 9 × 9 pixels around each pixel and adds up how the brightness
+changes, sideways ($d_x$) and up and down ($d_y$). The strength of the spot is the change in its *weaker* direction. The formula gives this strength, so that the program
+can rank spots:
+
+$$
+s = \tfrac12\left(a + c - \sqrt{(a - c)^2 + 4b^2}\right),\qquad a=\sum d_x^2,\; b=\sum d_x d_y,\; c=\sum d_y^2
+$$
+
+- $a$, $c$: the sums of the squared changes sideways and up and down.
+- $b$: the sum of the products of the two changes.
+- $s$: the strength. It is large only when the brightness changes in both directions, as at a corner. It is near zero on
+  a plain surface and on a straight edge.
+
+In words: a spot is strong only if the picture changes both sideways and up and down around it.
+
+This is the test of Shi and Tomasi (1994). The program takes the strongest spots first.
+
+**Plain points.** Small and smooth parts have few corners. For the neural network, the program adds spots there without
+clear detail.
+
+Each row is one setting of this step and why it has that value.
+
+| Constant | Value | Reason |
+|---|---|---|
+| Most clear points | 260 for each camera | Limits the time |
+| Distance between clear points | 7 pixels | Points close together tell the same thing |
+| Weakest clear point | 1% of the strongest | Weaker spots are mostly noise |
+| Points wanted on each part, clear and plain together | 45, or 320 divided by the number of parts when that is less | A small part needs its own points |
+| Distance between plain points | 11 pixels, or 6 on a part with too little room | Fills small parts |
+| Plain points in total | When each part has its share, more are added up to a total of 140 | Limits the time |
+
+**Files:** `crates/vision/src/corners.rs`, `crates/vision/src/points.rs`
+
+## Find the points with a neural network
+
+A **neural network** is a program that has learned from examples. This one finds each point again in new pictures,
+even after the part has turned far.
+
+**Problem.** When a part turns far, the area around a point looks different. A comparison of small patches then fails.
+
+**In:** the first picture, the points in it, and the pictures of one move. **Out:** for each point and picture, a rough
+place and a score from 0 to 1.
+
+The program uses the network LocoTrack ([decision 0010](../decisions/0010-locotrack-follows-the-points.md)). It runs on
+the processor and needs no graphics card.
+
+1. The program shrinks each picture to 512 × 384 pixels.
+2. The first model file (`features.onnx`) turns each small picture into a compressed description.
+3. The second model file (`head.onnx`) looks at the first picture and all pictures of the move together. It gives the
+   place of each point in each picture.
+4. The network also gives two probabilities: that the point is hidden ($p_h$), and that the place is far off ($p_f$).
+   The score is $(1-p_h)(1-p_f)$.
+
+Each row is one range of the score and what the program does with such a point.
+
+| Score | Meaning |
+|---|---|
+| Above 0.5 | The next step tries to [make the place exact](#make-the-places-exact). If it succeeds, the point is seen |
+| Above 0.9 | The place counts even when the next step fails, with a **blur** of 2.5. This means that the calculation treats it as 2.5 times less exact |
+| 0.5 or less | Not seen |
+
+The network looks at 64 points at a time to limit the memory. It uses all processor cores but one, so that the control
+of the motors stays on time.
+
+**When it fails.** If the network stops with an error, no more points are seen, and learning ends with "the tracker
+failed" and the reason. If its files are missing, the program uses the simple tracker and says so.
+
+**Files:** `crates/neural/src/tracker.rs`, `crates/neural/src/model.rs`, `crates/neural/src/shrink.rs`
+
+## Make the places exact
+
+The network's places are rough. This step sharpens each one to less than a pixel.
+
+**Problem.** One pixel of the small picture covers 2.5 pixels of a picture that is 1280 pixels wide. The calculation
+needs places that are exact to less than one pixel.
+
+**In:** the first picture, the new picture and a rough place. **Out:** an exact place, or nothing.
+
+The program takes the patch of 15 × 15 pixels around the point in the first picture and looks for it in the new one. It
+changes the position and shape of the patch until both look alike. This is the method of Lucas and Kanade (1981). The formula says what "look alike" means: the program finds the place,
+shape, contrast and brightness that make the two patches differ least.
+
+$$
+\min_{p,\,A,\,g,\,h}\ \sum_{o} w(o)\,\big(g\,I_1(p_1+o) + h - I_2(p + A\,o)\big)^2,\qquad w(o)=e^{-|o|^2/40}
+$$
+
+- $o$: a step from the middle of the patch to one of its pixels.
+- $I_1$, $I_2$: the brightness in the first and in the new picture.
+- $p_1$: the place of the point in the first picture. $p$: its place in the new picture, which is wanted.
+- $A$: a 2 × 2 table that stretches and turns the patch, because the part may have turned.
+- $g$, $h$: a change of contrast and brightness, because the light on the part changes.
+- $w$: the weight. Pixels near the middle count more.
+
+The program starts in a smaller copy of the picture, and then goes on in the full one. The table $A$ changes only in the
+full picture. It stops after 20 steps, or when a step moves the place by less than 0.003 pixels.
+
+A place is dropped in these cases:
+
+- The two patches are not alike enough. The likeness goes up to 1 and must be more than 0.80. It ignores brightness and
+  contrast.
+- The exact place is 5 pixels or more from the rough one.
+- The point no longer moves with its neighbors. Of its nearest 7 neighbors within 60 pixels, at least 2 must keep their
+  distance to it, to within 25% plus 1.5 pixels. A point with fewer than 4 such neighbors is not judged this way.
+
+Plain points skip this step, because the nearest edge would pull them to a wrong place. A plain point counts only with a
+score above 0.9, and it has the blur of 2.5.
+
+**Files:** `crates/vision/src/flow.rs`, `crates/vision/src/sharpen.rs`, `crates/vision/src/neighbors.rs`
+
+## The simple tracker
+
+If the network's files are missing, the program follows points with an older method.
+
+**Problem.** The program must also work when the files of the neural network are missing.
+
+**In and out:** the same as above, but only clear points, and every place has the usual blur of 1.
+
+For each new picture, the program does this:
+
+1. It follows each point from the last picture to the new one, with the method of Lucas and Kanade in 4 picture sizes.
+   The first guess is that the point goes on as it did in the last step. The second guess is that it stands still.
+2. If both fail, it searches a wide area: up to 52 pixels to each side, in a picture of a quarter of the size. The best
+   place must have a likeness of more than 0.7.
+3. It follows the point back. The way back must end within 0.7 pixels of the start.
+4. It compares the point with the *first* picture. The likeness must be more than 0.80, and this step may move the place
+   by less than 3 pixels. Small errors therefore do not add up from picture to picture.
+5. It drops points that no longer move with their neighbors.
+6. It looks for lost points, up to 3 times. At least 4 neighbors must agree on a common shift, turn and size to within
+   2.5 pixels. They then show where the lost point should be. Without such neighbors, the program looks where the point
+   was last, and asks for a likeness of more than 0.93.
+
+**Files:** `crates/vision/src/tracker.rs`, `crates/vision/src/search.rs`, `crates/vision/src/neighbors.rs`
+
+## Remove the drift of the picture
+
+The whole picture can shift a little by itself. This step takes that out, using spots in the background.
+
+**Problem.** Automatic focus makes the whole picture a little larger or smaller, and a desk trembles. Points then seem
+to move although the machine stands still.
+
+**In:** the places of corners behind the machine, in the first picture and now. **Out:** one change of size, turn and
+shift for the whole picture. The program then takes this change out of every point.
+
+1. It finds the background corners again ([a moved camera](moved-camera.md) explains how).
+2. The first guess is the median shift (half of the shifts are smaller).
+3. It leaves out corners that miss the guess by more than 3 times the median miss plus 0.02 pixels, and calculates
+   again, up to 6 times. Things that moved by themselves drop out.
+
+**When it fails.** With fewer than 10 corners, the program changes nothing.
+
+**Files:** `crates/vision/src/drift.rs`, `crates/learner/src/lane.rs`
+
+## Choice of the tracker
+
+The program uses the first tracker in this list that it can use. Each row is one tracker.
+
+| Order | Tracker | When |
+|---|---|---|
+| 1 | A tracker plugin (an add-on) | You selected one, and there is one camera |
+| 2 | The neural network | Its files are there |
+| 3 | The simple tracker | Otherwise |
+
+**File:** `crates/workbench/src/following.rs`
+
+Next: [which motor moves which part](finding-the-structure.md).

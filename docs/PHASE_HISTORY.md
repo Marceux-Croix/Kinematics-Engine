@@ -1,0 +1,99 @@
+# Kinematics Engine Phase History
+
+This is what was built at each stage, newest first. The program now learns simulated robot arms from webcam pictures
+and moves them; closed rings of bars and a robot hand are only partly learned, sliding parts do not work, and no real
+machine has been driven.
+
+A joint is a place where two parts of a machine move against each other. Its axis is the line that it
+turns about. The median error is the typical one: half of the errors are smaller. Reach is the length
+of the arm when stretched out.
+
+---
+
+## M2 to M6 on the real robots' shapes (2026-12-29)
+
+- **Result:** the first final test was not passed. From recommended camera positions, 3 of 10 runs
+  learned all six joints, and no run gave a wrong answer. The second final test passed with one
+  webcam and with two ([second final test](trials/scene-trial-exam-2.md)); the program was not changed during the
+  test (tag `exam-2-freeze`). Finding joint limits, driving, sequences (lists of movement steps) and
+  guiding by hand pass on two learned arms ([using a learned arm](evidence/m3-true-shapes.md)). The state of each
+  milestone is in the [roadmap](../ROADMAP.md).
+- **Built:** a neural network that follows points, on the main processor
+  ([why](decisions/0010-locotrack-follows-the-points.md)); each part of
+  the machine followed as one solid piece; code that looks for sliding joints, gears, motors shared between
+  parts and closed loops (parts joined in a ring) in the data; outputs and inputs behind the safety
+  process; add-ons (plugins) with a stable interface; several tips calculated together; a draft of the
+  learned machine that takes shape while it learns; simulations with the real shapes of three arms
+  and a hand, simulated four-bar rings and a small simulated machine with sliding parts.
+- **Faults found and fixed:** a swaying curtain looked like a moved camera; shimmering print and
+  marks in the background were followed as if they moved; two jaws driven by one motor looked like
+  one slow turn, and the program reported them as learned; a hidden part was judged by points of its
+  neighbor; one point far away made a part 18 m long.
+- **What did not help:** six ideas for learning the last joints of smooth arms, listed in the record
+  of the second final test.
+- **Open:** the neural point follower on Windows; learning in busy surroundings within 15 minutes; the
+  sliding parts and the roller of the small simulated machine; the four-bar rings that the program does not learn.
+
+## M3.1 Motion control on the simulated arm (2026-12-28)
+
+- **Result:** while you hold a control for the tip of the arm, the tip stays within 0.3 mm of its straight line.
+  After you let go, a joint moves 2.9 degrees more and stops. A replay stays within 0.84 mm of
+  the path that was shown by hand. A five-step sequence was built, checked, run, paused, continued
+  and saved.
+- **Built:** motion sequences, on-screen control of the arm, a mode of the safety process for
+  guiding the arm by hand, the Sequence screen, the command-line program `arm` and the web commands.
+- **Open:** the check of motion sequences with a person who is new to the program.
+
+## M3 Limits, control and full app on the simulated arm (2026-12-28)
+
+- **Result:** 10 of 12 joint ends were proven, within 2 degrees of the true stop and never past it.
+  The table stops the search for the other two. 500 random moves gave no
+  collision; 83 of them went around something. 500 of 500 random targets for the tip were reached
+  with no collision. Replacing an add-on took 4 ms. Add-ons that ran forever, crashed or took too many
+  resources were stopped in under 2 s.
+- **Built:** the search for how far each joint can go, the move planner, collision checks, add-ons
+  that can be replaced while running and replayed, and the Connect, Learn, Drive and Model screens.
+- **Faults found and fixed:** the simulated table was not solid; the simulated hand and the cameras
+  could block each other; a held tip motion drifted when the arm was nearly stretched out; the add-on
+  time limit ran late on a busy computer.
+- **Open:** the check of a simple first run with a person who is new to the program.
+
+## M2 Accurate learning on the simulated arm (2026-12-28)
+
+- **Result:** see the record in the [roadmap](../ROADMAP.md#closeout-records). On fifteen bare arms (no stickers or
+  marks), the program reported no joint as learned.
+- **Built:** gear ratios, a choice of the motor positions expected to teach the most,
+  a second camera, detection of a bumped camera, removal of the slow drift of the camera focus, a
+  sticker sheet, and a wide search for points that jump far.
+- **What made the difference:** half of the points on the outer parts of the arm were lost in the
+  first step of each swing, and a wide search now follows most of them. The calculation also dropped a
+  whole part after one picture in which the point follower had taken it for something else. It now
+  judges each point by its median error. Before that change, the program did not learn joint 6 with 4
+  of 16 webcams. The median axis error fell from 0.39 to 0.22 degrees.
+- **What did not help:** choosing the next position by how much it is expected to teach gives no better
+  accuracy than random positions, for the same number of positions.
+- **Faults found and fixed:** holding the gear ratios fixed hid weak spots in the data, so the
+  program seemed surer than it was; the focus drift looked like gears; the program could still report
+  joints of a bare arm as learned. Now it trusts no joint when most joints disagree between parts of
+  the data, or when the answer misses the pictures by far more than the error of the point follower.
+- **Open:** speed on a laptop, all desktop systems and the neural network point follower.
+
+## M1 First demo on the simulated arm (2026-12-28)
+
+- **Result:** the arm learns itself from simulated webcam pictures, the learned skeleton (lines drawn for the parts)
+  lies on the arm in the pictures, and a click moves the tip.
+- **Built:** the Rust code packages `mechanism`, `device`, `sim`, `estimator`, `vision`, `learner`,
+  `motion`, `safety`, `session-log` and `workbench`, and the browser window in `ui`.
+- **Faults found and fixed:** in the first guess of the joint order, two joints could each be taken to
+  carry the other, which caused an endless loop; a joint that spins its own part got the wrong order
+  (fixed with mixed motor positions); mirrored answers looked certain (each mirrored pair is now calculated and
+  compared); a bare arm gave false certainty (parts of the data are now calculated alone and must
+  agree); a safety stop lost the whole learning run (learning now waits and continues).
+- **Limits:** one arm design was tested from pictures. The program assumes that each motor turns its
+  joint one to one, and it does not handle play in gears. Both were left for accurate learning.
+
+## M0 Feasibility in simulation (2026-12-28)
+
+- **Result:** the method works well enough to go on ([decision 0002](decisions/0002-m0-go.md)). From exact point
+  positions on 40 random arms that the program had not seen, the median axis error was 0.07 degrees. From a cheap
+  webcam (simulated, with noise, blur and unstable focus) on the desktop arm, it was 0.31 degrees.

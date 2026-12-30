@@ -1,0 +1,172 @@
+<p align="center">
+  <img src="docs/images/banner.svg" alt="Kinematics Engine: plug in a machine, point a webcam at it, and it learns how its own body works" width="100%">
+</p>
+
+<p align="center">
+  <a href="docs/guide/get-started.md"><b>Get started</b></a> ·
+  <a href="docs/guide/how-it-works.md"><b>How it works</b></a> ·
+  <a href="docs/guide/results.md"><b>Test results</b></a> ·
+  <a href="docs/README.md"><b>All documentation</b></a>
+</p>
+
+Before a computer can move a robot's hand to a cup, it must know the robot's body: how long each part is, where the
+joints are, and which motor turns which joint. Today a person has to measure or write all of this.
+
+**The goal: the robot finds it out by itself.** You connect the robot, point an ordinary webcam at it and press a button. The
+robot makes small moves and the program watches. Then it has a 3D model of the robot, and you can move the robot by dragging
+its hand on the screen.
+
+**Today this works in a simulation.** The simulation uses the shapes of robots that you can buy, and pictures as poor as those of
+a cheap webcam. The program does not know the shape of the simulated robot. It has to find it from the pictures.
+
+This project is a work in progress. Real robots and real webcams cannot be connected yet, and learning does not succeed in every
+run. See [what still has to be done](#what-still-has-to-be-done).
+
+<p align="center">
+  <img src="docs/images/film/learn-arm.gif" alt="Camera picture of a robot arm. Blue lines appear on it, one part after the other" width="100%">
+</p>
+<p align="center"><i>A simulated robot arm learns its own body. Each blue line is a part that the program has understood.</i></p>
+
+You do not measure anything. You do not have to say where the webcam stands or what kind of machine it is. The program needs
+no special graphics card and no internet connection.
+
+## How it works
+
+<img src="docs/images/how-it-works.svg" alt="Four steps: the program moves one motor, follows points on the robot, calculates the shape, and checks its answer" width="100%">
+
+Measuring with a camera normally starts with a careful setup of the camera. This program needs none, because it knows how
+far it turned each motor. Think of a cup on a turntable. You can walk around the cup, or you can stand still and turn
+the table. You see the same pictures. The program uses this: the turning robot shows it both the shape of the robot
+and the place of the camera.
+
+<img src="docs/images/arm-teaches-camera.svg" alt="On the left a camera moves around a part. On the right the part turns in front of a still camera. The three pictures below are the same in both cases" width="100%">
+
+The program also checks its own answer. When it cannot see a joint well enough, it says so and tells you what helps, for
+example a sticker on a smooth part.
+
+[How it works, in simple words](docs/guide/how-it-works.md) · [Every step in detail](docs/methods/README.md)
+
+## What has been tested
+
+<img src="docs/images/any-machine.svg" alt="Drawings of a robot arm, a four-bar linkage and a robot hand" width="100%">
+
+Every test so far used simulated machines. No real machine has been learned yet.
+
+| Simulated machine | Does it work? | Test |
+|---|---|---|
+| Robot arms with six joints: the shapes of the SO-101, the Dobot CR10 and the Techman TM12 | **Yes, mostly** | With the webcam in a recommended position, the program learned the whole arm in 8 of 10 runs |
+| Four-bar linkage: four connected bars, moved by one motor | **Partly** | It learned all bars in 22 of 40 runs, always correctly. In the others it said that it was not sure |
+| Robot hand with 16 motors | **Not reliably** | Four runs found 14, 12, 11 and 0 of the joints |
+| Machine with parts that slide | **No** | Six runs, and the program did not learn a moving part |
+
+The program has no list of machine types, so other machines are possible in principle. Only the ones in this table have been
+tried.
+
+## How good is the result?
+
+After learning, the program predicts where the robot's hand is. For an arm of one meter, this prediction was typically
+**3 millimeters** off. Whenever the program said that it had learned a joint, the direction of the joint was right within
+5 degrees, in all 40 test runs.
+
+It does not always learn the whole arm. The place of the webcam matters most:
+
+<img src="docs/images/chart-exam.svg" alt="Bar chart. Webcam in a recommended position: 8 of 10 runs with one webcam and 8 of 10 with two. In a random position: 5 of 10 and 6 of 10" width="100%">
+
+The robots stood in front of quiet and busy backgrounds:
+
+<img src="docs/images/scenes.jpg" alt="Nine pictures of robot arms: on a full desk, and in front of a curtain, bricks, a person who walks by, tiles, posters, screens, books and a carpet" width="100%">
+
+[All test results, with the failures](docs/guide/results.md)
+
+## What still has to be done
+
+**Before it can work with a real robot**
+
+| Open point | Today | Done when |
+|---|---|---|
+| Real webcams | The program can open only simulated webcams | It takes pictures from an ordinary USB webcam on macOS, Windows and Linux |
+| Real motors | There is a connection for motor drivers, but no driver for a motor that you can buy | A driver moves the motors of a first real arm, and reads their positions |
+| Test with a real robot | Not started | A real arm passes the same tests as the simulated arms |
+
+**Before it is reliable in the simulation**
+
+| Open point | Today | Done when |
+|---|---|---|
+| Find every joint | With the webcam in a recommended position, 2 of 10 runs missed at least one joint. Smooth parts that turn about their own length are the hardest | The program learns the last joint of smooth arms too |
+| Learn faster | Most arms take 8 to 20 minutes, and one run took 26 | Every arm takes at most 15 minutes |
+| Four-bar linkages | Every answer in the last test was right, but at recommended positions only 7 of 10 runs gave an answer with one webcam, and 5 of 10 with two | At least 8 of 10 runs give an answer, and no answer is wrong |
+| Robot hands | Four runs found 14, 12, 11 and 0 of the joints, and took 69 to 148 minutes | Every run finds at least 12 joints, and each fingertip is right within 5 mm |
+| Parts that slide | Six runs, and no moving part was learned | The program learns sliding parts from webcam pictures |
+| Windows | It runs, but the neural network that follows points was not tested there | All tests pass on Windows |
+
+**Not started**
+
+| Planned | What it means |
+|---|---|
+| Hands moved by cords | Fingers that cables pull, as in a human hand |
+| Find objects | The webcams find objects on the table, and the robot picks them up |
+| Learn by watching | A person does a task, and the robot does the same |
+
+While this work goes on, commands, files and screens can change. [All known problems](docs/guide/results.md#known-problems) ·
+[Plan with all tests](ROADMAP.md)
+
+## What you can do with the learned robot
+
+**Drive it.** In the simulation, drag its hand on the screen, or click a place in the camera picture. A transparent copy shows the move
+before the robot makes it.
+
+<img src="docs/images/film/window-drive.jpg" alt="The program window: a 3D model of the robot arm, two camera pictures, and a red Stop button" width="100%">
+
+**Teach it a routine.** Save positions one by one, or take the robot by the hand and show the motion. Then let it repeat them.
+
+<img src="docs/images/film/run-sequence.gif" alt="The robot arm moves through four saved positions while the list of steps shows which one is active" width="100%">
+
+**Take the model with you.** Save it as a URDF or MuJoCo file. Most other robot software reads one of these formats.
+
+## Try it
+
+You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) and a browser. You do not need a robot, because the program
+brings a simulated one.
+
+```bash
+(cd ui && npm ci && npm run build)
+./scripts/get-runtime.sh
+cargo build --release --workspace
+cargo run --release -p workbench
+```
+
+On Windows, use `scripts\get-runtime.ps1` in the second line. Then open <http://localhost:8740>, press **The area is clear**, and
+press **Learn this machine**. The space bar stops the robot at any time.
+
+[Step by step, with pictures](docs/guide/get-started.md) · [Other machines and cameras to try](docs/guide/machines-and-cameras.md)
+
+## Safety
+
+Only one small part of the program can reach the motors. Everything else must ask it, and it refuses or cuts each
+request that goes too far.
+
+<img src="docs/images/safety.svg" alt="The window, typed commands, the learning and plugins send requests to the safety process. It limits speed and force, and stops the motors on high load, heat or a lost connection" width="100%">
+
+This is not certified safety equipment. With a real robot you need a power switch within reach, and nobody may stand
+where the robot moves. [More about safety](docs/guide/safety.md)
+
+## Plan
+
+<img src="docs/images/roadmap.svg" alt="Twelve steps from the first test to a real robot. The first two and the steps for driving are done, four are partly done, and the others have not started" width="100%">
+
+[The steps and their tests](ROADMAP.md) · [Why this project exists](BIG_IDEA.md)
+
+## For developers
+
+The program is written in Rust, and its window in TypeScript. It runs on macOS, Linux and Windows. On Windows, two parts
+[have not been tested](docs/evidence/p4-windows.md): the neural network that follows points, and the tool that builds
+add-ons.
+
+[How the program is built](ARCHITECTURE.md) · [Write an add-on](docs/PLUGINS.md) · [The complete design](docs/DESIGN.md)
+
+## License
+
+[MIT](LICENSE). You may use, change and share the program, also in your own products.
+
+The shapes of the simulated robots, the neural network and the fonts come from other makers under their own open licenses. Each
+license is in the same folder: [robots](crates/sim/assets), [neural network](models/locotrack), [fonts](ui/public/fonts).

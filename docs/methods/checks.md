@@ -1,0 +1,160 @@
+# Checks on each joint
+
+The program tests its own result and marks every joint it is not sure of, so that you do not trust a wrong answer. The
+[calculation](calculation.md) always gives a machine, also from bad pictures. A **joint** is a place where two parts
+move against each other, like an elbow.
+
+- **Learned** means that the joint passed all checks.
+- **Not learned** means that a check failed. The program says "The program is not sure of joint N:" and gives the reason
+  of the first check that failed.
+
+A joint is never surer than the joints that carry it, which are the joints between it and the base. An error at the
+shoulder also moves the elbow. Most checks therefore look at all these joints together.
+
+A joint can pass and still be a few degrees off. The [tests](measuring-errors.md) measure how often that happens.
+
+## The checks in order
+
+The program runs these checks in order. A joint gets the message of the first one that fails.
+
+**In:** the calculated machine, its uncertainty, and the other possible answers. **Out:** for each joint, nothing or one
+reason.
+
+Each row is one check: the question, its limit, which joints it marks and the message you see. "Whole machine" means
+that the check marks every joint.
+
+| No. | Check | Limit | Applies to | Message |
+|---|---|---|---|---|
+| 1 | Were there enough points to calculate the joint? | 4 points | the joint and the joints that carry it | "the camera cannot see this part well enough" |
+| 2 | Is it clear whether the joint turns or slides? | [Slides](slides.md) gives the limits | the joint and the joints that carry it | "the motion is too small to tell whether this part turns or slides; let it move farther" |
+| 3 | Did a motor that moves a chain of bars turn far enough? | 40 degrees (0.7 radians) | whole machine | "the motor turned too little to show how its parts are connected; let it move farther" |
+| 4 | Is it clear whether a closed loop or gears move the part? | [Loops and gears](loops-and-gears.md) gives the limits | the joint and the joints that carry it | "a closed loop and gears explain this part equally well; let the motor move farther" |
+| 5 | Does at least one joint turn? | 1 joint | whole machine | "every part only slides, so the pictures do not show the true directions" |
+| 6 | Is every moving part explained? | see [below](#parts-that-the-program-does-not-understand) | whole machine | "one part moves in a way that the program does not understand yet" |
+| 7 | Is the view angle of the first camera certain? | standard deviation of the focal length 15% | whole machine | "the pictures do not show the lens well enough; let more joints move, or move farther" |
+| 8 | Is the view angle possible for a webcam? | focal length 0.5 to 1.6 picture widths (90 to 35 degrees), with about 10% to spare | whole machine | "the camera is too far away to tell near from far; move it closer" |
+| 9 | Do the points and the parts of the data agree? | see [below](#do-parts-of-the-data-agree) | joint or whole machine | "the surface is too plain to follow; add a sticker or a few pen marks" |
+| 10 | Is there no mirrored machine that fits as well? | see [below](#is-there-a-second-answer) | the joint | "two answers fit equally well; move the camera to the side" |
+
+Why the view angle has two checks: the pictures show the product of view angle and distance much better than each of
+them alone. An error in the view angle tilts every axis. On a machine where one motor moves several parts, the axes are
+parallel and show the lens poorly. Check 7 there also asks for a focal length of 0.6 to 1.3 picture widths (80 to 42
+degrees).
+
+**File:** `crates/estimator/src/model.rs` (`doubt`)
+
+## Do parts of the data agree?
+
+If the answer changes much when the program uses only half of the data, it is not sure.
+
+**Problem.** The calculated uncertainty assumes random errors. On a plain surface, many points slip in the same
+direction. The result is then wrong, but looks certain.
+
+**In:** the finished machine and all points. **Out:** for each joint, its **disagreement**: the largest change of its
+axis, in radians.
+
+1. The program makes four smaller sets of data:
+   - only positions in which the motor with the largest turn turned forward;
+   - only positions in which it turned backward;
+   - only points on the right half of each part;
+   - only points on the left half of each part.
+2. It calculates the machine again from each set.
+3. It compares each axis with the axis from all data. The largest angle is the disagreement.
+
+For a joint without a motor, differences of its position count too. For parts that gears turn, differences of the places
+of their axes count too. If a joint moves fewer than 4 points, its disagreement counts as infinite. A joint without a
+motor is not counted this way. The disagreement is also infinite when two cameras contradict each other about one arm of
+a branched machine.
+
+**A flat ring.** A closed ring of parts can move in one flat plane, with all axes parallel. A camera in front of the
+plane hardly shows how the plane is tilted, but it shows well how the parts move against each other. The program
+therefore looks at the tilt that all axes share on its own:
+
+- The sets of data may differ in this tilt by up to 6 degrees (0.105 radians). The program gives the difference as the
+  uncertainty of the directions.
+- The program calculates the machine once more with a usual lens that is held still. This answer counts as one more set
+  of data. When it agrees, the lens does not matter, and check 7 is left out. This holds for one camera only. Two
+  cameras show the lens well, so an unusual lens then means an error.
+- Two cameras contradict each other when more than half of all points of one camera are dropped.
+
+Check 9 (do the points and the parts of the data agree) fails in these cases. Each row is one case and which joints it
+marks.
+
+| Case | Limit | Marks |
+|---|---|---|
+| The median distance between seen and calculated points is too large | 2 times the noise (0.8 pixels) | whole machine |
+| More than half of the joints disagree | 3 degrees (0.0524 radians) each | whole machine |
+| A joint on the base disagrees, and it moves more than a quarter of all points | 3 degrees | whole machine |
+| The joint, or one that carries it, disagrees | 3 degrees | the joint |
+
+**Why 3 degrees.** In 89 test runs in simulation, 507 joints were below this limit, and none was off by more than 4
+degrees. The first joint that was off by more than 5 degrees had a disagreement of 4.2 degrees.
+
+A disagreement above 2.1 degrees (70% of the limit) already makes the program look at the joint again
+([next move](next-move.md)).
+
+**Files:** `crates/estimator/src/agreement.rs`, `crates/estimator/src/flat_ring.rs`, `crates/estimator/src/split_view.rs`
+
+## Is there a second answer?
+
+Sometimes two different machines explain the pictures equally well.
+
+**Problem.** From far away, a machine and its mirror image in depth look almost the same.
+
+**In:** the best machine and the mirrored ones from the [calculation](calculation.md#look-for-a-better-answer). **Out:**
+a second answer for a joint, if there is one.
+
+A second answer counts when both are true:
+
+- Its error is larger by less than 12 squared standard deviations of the point error. Chance alone gives a larger
+  difference only about once in 2000 cases.
+- Its axis differs by more than 3 degrees (0.05 radians). Otherwise it does not matter which answer is right.
+
+A camera that looks from the side, or a second camera, separates the two answers.
+
+**File:** `crates/estimator/src/mirror.rs`
+
+## Parts that the program does not understand
+
+Some motions fit none of the kinds of joint that the program knows.
+
+**Problem.** The program knows turns, slides, gears and closed loops of bars. A machine can have something else, for
+example a cam.
+
+Check 6 (is every moving part explained) fails when one of these is true:
+
+- A motor that moves several parts leaves more than a third of its points unexplained, or a tenth of them or more
+  moves together in its own way.
+- A part of such a machine turns differently from the calculation. The difference must be more than 1.5 degrees, and
+  more than 4 times what the errors of its points can explain. A part that no camera shows well enough also counts.
+- A joint with a free gear ratio turns very little (less than 7 degrees, or 0.12 radians), and its points miss by more than
+  1.4 times the noise, or two groups of them go in opposite directions. This is a sign that no simple gear moves it.
+
+**Files:** `crates/estimator/src/linkage_check.rs`, `crates/estimator/src/linkage_parts.rs`,
+`crates/estimator/src/own_motion.rs`, `crates/estimator/src/coupled.rs`
+
+## Other messages
+
+These messages come from other steps. Each row is one message and its cause.
+
+| Message | Cause |
+|---|---|
+| "this motor did not move, so nothing is known about it" | See [motors to joints](finding-the-structure.md#motors-to-joints) |
+| "the camera sees nothing move with this motor" | As above |
+| "the camera sees too little move with this motor" | As above |
+| "this motor always moved together with another one, so the part of each is not known" | As above |
+| "some points that this motor moves do not follow its joint" | A part of the points does not fit the joint |
+| "this camera sees too little of the machine" | The camera has fewer than 8 usable points |
+| "the limits are not measured yet" | The [ends of the joints](joint-ends.md) are still to be found |
+
+## What to do
+
+You can often help. Each row is one kind of reason and what helps.
+
+| Reason | What helps |
+|---|---|
+| Too plain, or the part is not seen well | Stickers or pen marks on the part, more light, or a second camera |
+| Two answers, or the lens is not clear | Move the camera closer or to the side, or add a second camera |
+| The motion is too small | Make room around the machine, so that it can turn farther |
+
+Next: [the next move](next-move.md).

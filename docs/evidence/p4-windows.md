@@ -1,0 +1,48 @@
+# Windows check (2026-12-29)
+
+The program was built on Linux for Windows and tested on a Windows Server 2025 computer. Learning worked, but
+two tests failed in the first check, and the second check could not test the neural network that follows spots
+because a Microsoft library was missing.
+
+## First check
+
+Each row is one thing that was tried.
+
+| What was tested | Result |
+| --- | --- |
+| All tests except the long learning tests | All pass |
+| The program starts and shows its window; the safety process ends when the program is forced to close | Yes |
+| Learning the simulated SO-101 arm from one simulated cheap webcam at a recommended camera position (test run 13) | All 6 joints learned, none wrong, tip position off by 0.22% of the arm's length, 494 s |
+| Six learning tests that start from pictures (`from_pictures`) | All pass |
+| The test of spot following (`tracker`) | Fails: 37 of 344 followed spots are wrong; the limit is 1 of 12 |
+| Learning after the camera is bumped (`bumped_camera`) | Fails |
+
+The spot following test also fails on Linux, with the same count for each motor. The fault is in the program's code,
+not in Windows.
+
+## Second check (the program as of the evening of 2026-12-29)
+
+| What was tested | Result |
+| --- | --- |
+| Tests that need neither the Rust compiler nor the neural network | All pass. They include the bumped camera, learning from pictures, add-ons, motor drivers and the program with its window |
+| One command builds an add-on (`new_plugin`) | Not checked: it needs the Rust compiler |
+| The program starts and shows its window; the safety process ends when the program is forced to close | Yes |
+| Learning with the simple spot follower, SO-101, one cheap webcam, a recommended camera position, test run 13 | All 6 joints learned, none wrong, tip position off by 0.28% of the arm's length |
+| The neural network spot follower: the video clip tests, one spot following test, and learning with it | **Not checked.** Its library (ONNX Runtime) needs the Microsoft Visual C++ Redistributable, version 14.40 or later, and this computer did not have it |
+
+The script `scripts/get-runtime.ps1` now warns when that library is missing or too old. The program then uses its
+simple spot follower and shows a message.
+
+The window tests in the second check ask the build tool where the safety process is, so a stand-in gave its location.
+
+## Conditions
+
+- The test computer: 8 processors (AMD EPYC), no graphics card. No Rust, no compiler and no camera installed.
+- The programs were built on Linux (`x86_64-pc-windows-gnu`) and copied to it with the test data.
+- In the second check, the last build step on Ubuntu 24.04 (the linker) made programs that ended at once, until it
+  was told to load them at a fixed address. A build on Windows itself does not use that linker.
+
+## Reproduce
+
+Build on Linux for `x86_64-pc-windows-gnu`, copy the programs and test data to a Windows computer, and run them. For
+the second check, add the linker option `-Wl,--disable-dynamicbase`.

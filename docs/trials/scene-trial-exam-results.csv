@@ -1,0 +1,20 @@
+arm,scene,direction,height,distance,view,seed,known,misled,middle_axis_error_deg,middle_tip_error,largest_tip_error,points,share_followed,pixel_error,seconds,problem,axis_errors_deg,parts_apart_deg
+tm12+gripper,brick,35,25,2.2,60,401,5,0,0.133,0.0040,0.0069,266,0.878,0.27,847,the surface is too plain to follow; add a sticker or a few pen marks,0.11 0.12 0.13 0.61 0.37 0.43,0.20 0.24 0.30 1.35 1.67 3.05
+tm12+gripper,tiles,15,35,1.8,50,402,6,0,0.233,0.0020,0.0033,388,0.867,0.23,370,,0.03 0.09 0.04 0.23 0.37 0.82,0.09 0.04 0.13 0.78 1.50 1.39
+tm12+gripper,screens,35,20,2,55,403,0,0,,0.9374,1.2640,271,0.535,0.33,1636,the surface is too plain to follow; add a sticker or a few pen marks,9.61 2.36 54.52 57.14 56.71 98.90,12.39 4.52 inf inf inf 80.66
+tm12+gripper,brick,30,20,2,60,404,6,0,0.334,0.0022,0.0043,264,0.892,0.29,316,,0.07 0.14 0.10 0.33 1.20 0.61,0.10 0.15 0.35 0.55 1.63 2.00
+so101,tiles,35,35,2,65,405,5,0,0.394,0.0206,0.0337,216,0.715,0.54,937,the surface is too plain to follow; add a sticker or a few pen marks,1.15 0.46 0.32 0.39 0.32 3.30,0.70 0.65 1.17 0.85 0.94 3.61
+so101,screens,25,30,2,50,406,0,0,,4.7463,10.2430,276,0.503,0.38,1972,the surface is too plain to follow; add a sticker or a few pen marks,12.22 66.95 62.95 24.30 14.12 66.58,69.26 4.18 43.78 15.99 8.47 inf
+so101,brick,35,20,1.9,65,407,5,0,0.568,0.0050,0.0083,208,0.693,0.44,746,the surface is too plain to follow; add a sticker or a few pen marks,0.57 0.17 0.30 0.70 0.76 2.39,0.57 0.27 1.07 1.34 1.00 4.16
+cr10+gripper,tiles,25,35,1.7,65,408,6,0,0.943,0.0054,0.0115,330,0.842,0.42,1617,,0.94 0.55 0.11 0.75 1.71 2.56,0.37 1.03 0.27 0.60 2.32 2.14
+cr10+gripper,screens,10,25,2,60,409,0,0,,62.6581,124.7913,243,0.504,0.31,1586,the surface is too plain to follow; add a sticker or a few pen marks,63.99 16.31 106.44 35.65 135.96 99.00,32.71 inf 9.62 15.37 158.09 148.43
+cr10+gripper,brick,10,35,2.2,65,410,4,0,0.750,0.0022,0.0056,207,0.829,0.31,993,the surface is too plain to follow; add a sticker or a few pen marks,1.70 0.75 0.68 0.73 2.77 2.00,0.68 0.67 0.94 0.64 3.05 5.54
+tm12+gripper,tiles,230,15,1.9,50,411,6,0,0.538,0.0036,0.0065,312,0.786,0.36,307,,0.11 0.27 0.34 0.54 0.57 0.72,0.22 0.31 0.42 0.68 1.22 1.95
+tm12+gripper,screens,205,10,2.6,55,412,0,0,,7.7447,13.9030,267,0.427,0.39,1299,the surface is too plain to follow; add a sticker or a few pen marks,16.17 121.98 113.04 71.01 42.92 101.92,9.80 30.27 140.47 inf inf 140.16
+tm12+gripper,brick,125,20,2.3,45,413,6,0,0.400,0.0031,0.0040,280,0.768,0.34,278,,0.17 0.20 0.30 0.40 0.53 0.62,0.36 0.39 0.33 0.29 1.40 2.11
+tm12+gripper,tiles,40,15,2.2,75,414,0,0,,0.2577,0.3607,219,0.915,0.66,1582,the camera is too far away to tell near from far; move it closer,159.09 97.56 95.97 105.61 106.47 105.16,1.95 3.01 4.15 4.25 2.95 6.15
+so101,screens,330,45,1.5,55,415,0,0,,0.0169,0.1326,260,0.532,0.74,1140,the surface is too plain to follow; add a sticker or a few pen marks,1.24 1.32 1.14 0.38 0.51 1.08,1.32 19.06 2.92 0.71 0.98 4.50
+so101,brick,260,15,2.3,75,416,0,0,,10790.6259,23071.6264,131,0.698,0.56,959,the surface is too plain to follow; add a sticker or a few pen marks,123.06 20.06 15.56 16.38 156.49 47.17,74.32 0.46 0.28 0.87 6.79 19.85
+so101,tiles,230,15,1.7,65,417,6,0,1.200,0.0258,0.0369,229,0.933,0.62,761,,1.82 1.20 0.31 0.50 1.03 1.60,1.95 0.66 0.78 0.45 2.08 2.67
+cr10+gripper,screens,310,30,2,45,418,0,0,,0.4791,1.2230,267,0.606,0.29,1946,the surface is too plain to follow; add a sticker or a few pen marks,45.80 76.21 6.71 28.26 5.96 104.89,77.22 57.07 inf inf inf inf
+cr10+gripper,tiles,150,10,2.5,75,420,0,0,,0.0665,0.1743,145,0.825,0.95,1007,the surface is too plain to follow; add a sticker or a few pen marks,11.63 2.06 2.82 4.63 2.61 3.29,8.16 3.35 3.85 3.19 5.03 4.26

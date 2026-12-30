@@ -1,0 +1,25 @@
+arm,scene,direction,height,distance,view,seed,known,misled,middle_axis_error_deg,middle_tip_error,largest_tip_error,points,share_followed,pixel_error,seconds,problem,axis_errors_deg,parts_apart_deg
+cr10+gripper+stickers,plain,110,25,3,55,1,4,0,1.356,0.0177,0.0314,133,0.721,0.42,271,the surface is too plain to follow; add a sticker or a few pen marks,0.64 0.37 1.36 1.58 1.62 59.77,0.56 0.69 0.69 1.22 3.68 8.12
+cr10+gripper+stickers,plain,110,50,1.3,55,1,6,0,0.199,0.0025,0.0039,447,0.320,0.38,521,,0.05 0.15 0.20 0.22 0.14 0.83,0.11 0.22 0.24 0.31 0.97 1.17
+cr10+gripper+stickers,plain,20,25,2,55,1,6,0,0.498,0.0012,0.0024,213,0.742,0.41,444,,0.16 0.04 0.19 0.51 0.50 0.56,0.24 0.21 0.35 0.38 1.49 1.90
+cr10+gripper+stickers,plain,20,5,1.3,55,1,6,0,0.281,0.0011,0.0032,232,0.760,0.41,477,,0.15 0.13 0.07 0.28 0.41 0.85,0.10 0.25 0.16 0.28 0.97 1.20
+cr10+gripper+stickers,plain,200,5,3,55,1,4,0,0.474,0.0026,0.0060,158,0.720,0.38,402,the surface is too plain to follow; add a sticker or a few pen marks,0.21 0.34 0.47 1.45 2.32 1.97,0.25 0.07 0.22 1.12 2.16 2.60
+cr10+gripper+stickers,plain,200,50,2,55,1,5,0,0.073,0.0018,0.0035,190,0.561,0.25,458,the surface is too plain to follow; add a sticker or a few pen marks,0.07 0.04 0.05 0.15 0.17 0.66,0.18 0.16 0.25 0.16 0.20 2.09
+cr10+gripper+stickers,plain,290,5,1.3,55,1,6,0,0.472,0.0169,0.0361,239,0.644,0.46,507,,0.20 0.65 0.79 0.42 0.46 0.47,1.08 1.60 1.86 0.71 0.93 1.08
+cr10+gripper+stickers,plain,290,50,3,55,1,5,0,0.233,0.0025,0.0055,153,0.712,0.37,359,the surface is too plain to follow; add a sticker or a few pen marks,0.03 0.23 0.12 0.32 1.06 1.10,0.34 0.69 1.02 0.99 1.37 2.17
+cr10+gripper,plain,110,25,3,55,1,0,0,,0.0878,0.1663,130,0.647,0.67,400,the surface is too plain to follow; add a sticker or a few pen marks,2.08 2.11 2.52 3.03 1.97 3.75,1.36 3.48 2.81 2.61 4.60 4.56
+cr10+gripper,plain,110,50,1.3,55,1,0,0,,0.0059,0.0105,204,0.492,0.86,480,the surface is too plain to follow; add a sticker or a few pen marks,0.64 0.51 0.54 0.38 0.71 0.24,3.07 0.97 1.02 0.72 1.61 1.75
+cr10+gripper,plain,20,25,2,55,1,6,0,0.785,0.0085,0.0144,199,0.643,0.66,386,,0.16 0.29 0.65 1.14 0.79 1.18,0.38 0.60 0.54 1.18 1.44 1.85
+cr10+gripper,plain,20,5,1.3,55,1,6,0,0.470,0.0072,0.0167,246,0.540,0.73,422,,0.15 0.15 0.34 0.61 0.47 1.09,0.65 0.62 0.48 1.34 0.67 1.04
+cr10+gripper,plain,200,5,3,55,1,4,0,1.305,0.0118,0.0257,476,0.217,0.55,645,the surface is too plain to follow; add a sticker or a few pen marks,0.26 0.94 1.31 2.19 1.63 2.20,1.01 0.98 0.93 1.82 5.00 6.42
+cr10+gripper,plain,200,50,2,55,1,0,0,,0.0108,0.0246,228,0.381,0.76,429,the surface is too plain to follow; add a sticker or a few pen marks,1.68 0.91 0.44 2.32 1.37 123.20,3.96 1.59 6.16 3.05 7.35 72.58
+cr10+gripper,plain,290,5,1.3,55,1,2,0,1.586,0.0347,0.0795,250,0.479,0.67,534,the surface is too plain to follow; add a sticker or a few pen marks,0.72 1.59 1.11 1.69 0.84 1.52,1.51 1.04 2.32 5.15 1.69 8.32
+cr10+gripper,plain,290,50,3,55,1,3,0,0.285,0.0061,0.0175,171,0.665,0.61,379,the surface is too plain to follow; add a sticker or a few pen marks,0.28 0.39 0.26 0.96 2.26 1.30,0.54 0.86 1.05 2.07 0.96 2.69
+so101+stickers,plain,110,25,3,55,1,5,0,0.374,0.0147,0.0222,238,0.870,0.44,539,the surface is too plain to follow; add a sticker or a few pen marks,0.37 0.18 0.12 0.66 2.35 57.97,0.27 0.13 0.32 0.39 1.67 61.77
+so101+stickers,plain,110,50,1.3,55,1,5,0,0.199,0.0191,0.0292,242,0.721,0.46,687,the surface is too plain to follow; add a sticker or a few pen marks,0.03 0.21 0.22 0.15 0.20 66.39,0.11 0.37 0.26 0.14 1.83 93.68
+so101+stickers,plain,20,25,2,55,1,6,0,0.286,0.0020,0.0037,238,0.685,0.39,524,,0.20 0.03 0.27 0.29 0.36 0.32,0.23 0.12 0.15 0.31 0.52 1.95
+so101+stickers,plain,20,5,1.3,55,1,5,0,0.147,0.1252,0.2015,243,0.710,0.42,526,the camera cannot see this part well enough,0.11 0.04 0.15 0.17 1.00 95.74,0.32 0.24 0.35 0.49 1.96 0.00
+so101+stickers,plain,200,5,3,55,1,5,0,0.616,0.0288,0.0393,222,0.770,0.57,465,the surface is too plain to follow; add a sticker or a few pen marks,1.38 0.61 0.62 0.38 0.70 4.39,1.15 0.53 0.56 1.98 1.15 2.82
+so101+stickers,plain,200,50,2,55,1,5,0,0.113,0.0149,0.0236,241,0.728,0.49,596,the surface is too plain to follow; add a sticker or a few pen marks,0.19 0.06 0.11 0.08 1.24 136.38,0.27 0.12 0.14 0.55 1.57 50.20
+so101+stickers,plain,290,5,1.3,55,1,5,0,0.233,0.0109,0.0184,254,0.742,0.44,590,the surface is too plain to follow; add a sticker or a few pen marks,0.19 0.23 0.29 0.16 1.61 58.84,0.44 0.45 0.44 0.70 1.61 25.30
+so101+stickers,plain,290,50,3,55,1,4,0,0.327,0.0049,0.0090,229,0.772,0.48,511,the surface is too plain to follow; add a sticker or a few pen marks,0.25 0.38 0.33 0.21 0.78 0.43,0.44 0.15 0.39 0.50 2.40 2.94

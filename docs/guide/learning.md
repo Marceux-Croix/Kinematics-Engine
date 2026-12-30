@@ -1,0 +1,60 @@
+# Learning
+
+The robot finds out its own shape: it moves, and the webcams watch. Today this works with simulated robots and webcams.
+
+## What happens
+
+1. **The robot moves one motor at a time**, a little to each side. After each move it stands still while the webcams take
+   pictures. A cheap webcam gives sharp pictures only of things that stand still.
+2. **The program calculates the joints.** It finds where each joint is and in which direction it turns, and where each webcam
+   stands. If a joint is not certain, the robot makes more moves.
+3. **The robot finds the end of each joint's movement.** It turns the joint slowly and with little force until something stops
+   it.
+
+You can watch the 3D model grow. You can drive the robot when learning is complete.
+
+| An arm | A robot hand |
+|---|---|
+| ![The 3D model of an arm while it is learned](../images/film/learn-arm-3d.gif) | ![A robot hand while it is learned](../images/film/learn-hand.gif) |
+
+**Left:** the program first knows only two parts, in transparent orange, because it is not sure of them. Then it finds all parts of
+the arm. **Right:** the blue lines are the finger parts that the program has found so far. Some are still wrong while the
+learning goes on.
+
+## Where to put the webcam
+
+One webcam is enough for an arm. A second webcam makes the result a little more exact. Use two for a robot hand, because the
+fingers hide each other.
+
+- Put the webcam **at most two robot lengths away**, a little higher than the robot.
+- The picture must show the **whole robot**, also when it stretches out.
+- Keep the webcam still. If somebody moves it while the robot learns, the program notices this and repeats the single moves
+  from the new position. If somebody moves it after learning, press **Look again**. The robot goes back to its first
+  position, and the program calculates where the webcam now stands.
+- People, screens and curtains behind the robot may move.
+
+![A good place for the webcam: at most two robot lengths away, and higher than the robot so that it looks down](../images/webcam-place.svg)
+
+In the tests, this is where the program learned the most joints. The [report](../trials/scene-trial-findings.md) shows every
+camera position that was tried.
+
+## Messages
+
+When the program is not sure of a joint, it gives the reason.
+
+| Message | What helps |
+|---|---|
+| The surface is too plain to follow; add a sticker or a few pen marks | Put a small sticker on the part, or print the sticker sheet from the program. This message is most frequent for the last joint of a smooth white arm |
+| The motion is too small to tell whether this part turns or slides | Give the part more space to move |
+| The camera is too far away to tell near from far | Move the webcam closer |
+| Two answers fit equally well; move the camera to the side | Move the webcam to the side, then press **Learn again** |
+| The pictures do not show the lens well enough | Let more joints move, or add a second webcam |
+| The camera sees nothing move with this motor | The motor moves something inside the machine. You do not need to do anything |
+| One part moves in a way that the program does not understand yet | The program cannot learn this part |
+| A camera moves again and again; fix it in place | Attach the webcam firmly |
+
+## How long it takes
+
+An arm in front of a plain background needs about 8 minutes on a computer with 4 processor cores. In front of a busy background
+it needs about 15 minutes, and sometimes up to 26. A robot hand needs more than an hour. See the
+[measured times](results.md#time-to-learn).

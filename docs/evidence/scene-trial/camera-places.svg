@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 1060" font-family="Helvetica, Arial, sans-serif" font-size="16"><rect width="960" height="1060" fill="white"/>
+<text x="30" y="36" font-size="22">Joints learned at each camera position, seen from above</text>
+<circle cx="480" cy="510" r="150" fill="none" stroke="#bbb"/><text x="486" y="355" fill="#666">1 arm length</text>
+<circle cx="480" cy="510" r="300" fill="none" stroke="#bbb"/><text x="486" y="205" fill="#666">2 arm lengths</text>
+<circle cx="480" cy="510" r="450" fill="none" stroke="#bbb"/><text x="486" y="55" fill="#666">3 arm lengths</text>
+<circle cx="480" cy="510" r="7" fill="#222"/><text x="492" y="516">arm</text>
+<circle cx="762" cy="407" r="22" fill="#2166ac" stroke="#333"><title>direction 20, height 25, distance 2: 5.8 of 6 joints known, 40 runs</title></circle>
+<circle cx="326" cy="87" r="12" fill="#4393c3" stroke="#333"><title>direction 110, height 25, distance 3: 5.0 of 6 joints known, 4 runs</title></circle>
+<circle cx="377" cy="228" r="12" fill="#2166ac" stroke="#333"><title>direction 110, height 5, distance 2: 5.5 of 6 joints known, 4 runs</title></circle>
+<circle cx="413" cy="327" r="12" fill="#2166ac" stroke="#333"><title>direction 110, height 50, distance 1.3: 5.5 of 6 joints known, 4 runs</title></circle>
+<circle cx="663" cy="443" r="12" fill="#2166ac" stroke="#333"><title>direction 20, height 5, distance 1.3: 5.5 of 6 joints known, 4 runs</title></circle>
+<circle cx="903" cy="356" r="12" fill="#4393c3" stroke="#333"><title>direction 20, height 50, distance 3: 5.0 of 6 joints known, 4 runs</title></circle>
+<circle cx="297" cy="577" r="12" fill="#4393c3" stroke="#333"><title>direction 200, height 25, distance 1.3: 5.0 of 6 joints known, 4 runs</title></circle>
+<circle cx="57" cy="664" r="12" fill="#92c5de" stroke="#333"><title>direction 200, height 5, distance 3: 4.2 of 6 joints known, 4 runs</title></circle>
+<circle cx="198" cy="613" r="12" fill="#4393c3" stroke="#333"><title>direction 200, height 50, distance 2: 5.2 of 6 joints known, 4 runs</title></circle>
+<circle cx="583" cy="792" r="12" fill="#2166ac" stroke="#333"><title>direction 290, height 25, distance 2: 5.5 of 6 joints known, 4 runs</title></circle>
+<circle cx="547" cy="693" r="12" fill="#2166ac" stroke="#333"><title>direction 290, height 5, distance 1.3: 5.5 of 6 joints known, 4 runs</title></circle>
+<circle cx="634" cy="933" r="12" fill="#92c5de" stroke="#333"><title>direction 290, height 50, distance 3: 4.5 of 6 joints known, 4 runs</title></circle>
+<circle cx="239" cy="712" r="9" fill="#2166ac" stroke="#333"><title>direction 220, height 50, distance 2.1: 5.5 of 6 joints known, 2 runs</title></circle>
+<circle cx="296" cy="356" r="6" fill="#4393c3" stroke="#333"><title>direction 140, height 30, distance 1.6: 5.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="565" cy="191" r="6" fill="#92c5de" stroke="#333"><title>direction 75, height 5, distance 2.2: 4.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="870" cy="285" r="6" fill="#4393c3" stroke="#333"><title>direction 30, height 10, distance 3: 5.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="632" cy="836" r="6" fill="#4393c3" stroke="#333"><title>direction 295, height 15, distance 2.4: 5.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="135" cy="510" r="6" fill="#b2182b" stroke="#333"><title>direction 180, height 45, distance 2.3: 0.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="721" cy="308" r="6" fill="#4393c3" stroke="#333"><title>direction 40, height 45, distance 2.1: 5.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="121" cy="479" r="6" fill="#92c5de" stroke="#333"><title>direction 175, height 10, distance 2.4: 4.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="746" cy="557" r="6" fill="#2166ac" stroke="#333"><title>direction 350, height 50, distance 1.8: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="414" cy="756" r="6" fill="#4393c3" stroke="#333"><title>direction 255, height 20, distance 1.7: 5.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="114" cy="377" r="6" fill="#4393c3" stroke="#333"><title>direction 160, height 15, distance 2.6: 5.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="542" cy="278" r="6" fill="#4393c3" stroke="#333"><title>direction 75, height 5, distance 1.6: 5.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="557" cy="721" r="6" fill="#2166ac" stroke="#333"><title>direction 290, height 45, distance 1.5: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="516" cy="303" r="6" fill="#2166ac" stroke="#333"><title>direction 80, height 45, distance 1.4: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="156" cy="392" r="6" fill="#92c5de" stroke="#333"><title>direction 160, height 40, distance 2.3: 4.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="669" cy="240" r="6" fill="#b2182b" stroke="#333"><title>direction 55, height 20, distance 2.2: 0.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="352" cy="158" r="6" fill="#f4a582" stroke="#333"><title>direction 110, height 10, distance 2.5: 2.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="716" cy="468" r="6" fill="#2166ac" stroke="#333"><title>direction 10, height 40, distance 1.6: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="274" cy="215" r="6" fill="#4393c3" stroke="#333"><title>direction 125, height 5, distance 2.4: 5.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="557" cy="721" r="6" fill="#4393c3" stroke="#333"><title>direction 290, height 25, distance 1.5: 5.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="779" cy="536" r="6" fill="#2166ac" stroke="#333"><title>direction 355, height 35, distance 2: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="436" cy="761" r="6" fill="#2166ac" stroke="#333"><title>direction 260, height 20, distance 1.7: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="664" cy="904" r="6" fill="#b2182b" stroke="#333"><title>direction 295, height 40, distance 2.9: 0.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="204" cy="279" r="6" fill="#92c5de" stroke="#333"><title>direction 140, height 45, distance 2.4: 4.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="670" cy="421" r="6" fill="#d9d9d9" stroke="#333"><title>direction 25, height 50, distance 1.4: 3.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="290" cy="599" r="6" fill="#92c5de" stroke="#333"><title>direction 205, height 45, distance 1.4: 4.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="207" cy="668" r="6" fill="#b2182b" stroke="#333"><title>direction 210, height 35, distance 2.1: 0.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="309" cy="143" r="6" fill="#92c5de" stroke="#333"><title>direction 115, height 10, distance 2.7: 4.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="775" cy="562" r="6" fill="#4393c3" stroke="#333"><title>direction 350, height 25, distance 2: 5.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="234" cy="576" r="6" fill="#92c5de" stroke="#333"><title>direction 195, height 15, distance 1.7: 4.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="790" cy="623" r="6" fill="#2166ac" stroke="#333"><title>direction 340, height 5, distance 2.2: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="480" cy="855" r="6" fill="#92c5de" stroke="#333"><title>direction 270, height 10, distance 2.3: 4.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="711" cy="234" r="6" fill="#d9d9d9" stroke="#333"><title>direction 50, height 10, distance 2.4: 3.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="124" cy="260" r="6" fill="#b2182b" stroke="#333"><title>direction 145, height 5, distance 2.9: 0.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="690" cy="510" r="6" fill="#92c5de" stroke="#333"><title>direction 0, height 40, distance 1.4: 4.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="422" cy="727" r="6" fill="#2166ac" stroke="#333"><title>direction 255, height 50, distance 1.5: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="806" cy="358" r="6" fill="#2166ac" stroke="#333"><title>direction 25, height 15, distance 2.4: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="500" cy="286" r="6" fill="#b2182b" stroke="#333"><title>direction 85, height 15, distance 1.5: 0.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="540" cy="850" r="6" fill="#2166ac" stroke="#333"><title>direction 280, height 40, distance 2.3: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="750" cy="321" r="6" fill="#4393c3" stroke="#333"><title>direction 35, height 25, distance 2.2: 5.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="741" cy="440" r="6" fill="#2166ac" stroke="#333"><title>direction 15, height 35, distance 1.8: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="726" cy="338" r="6" fill="#b2182b" stroke="#333"><title>direction 35, height 20, distance 2: 0.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="740" cy="360" r="6" fill="#2166ac" stroke="#333"><title>direction 30, height 20, distance 2: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="726" cy="338" r="6" fill="#4393c3" stroke="#333"><title>direction 35, height 35, distance 2: 5.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="752" cy="383" r="6" fill="#b2182b" stroke="#333"><title>direction 25, height 30, distance 2: 0.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="713" cy="347" r="6" fill="#4393c3" stroke="#333"><title>direction 35, height 20, distance 1.9: 5.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="711" cy="402" r="6" fill="#2166ac" stroke="#333"><title>direction 25, height 35, distance 1.7: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="775" cy="458" r="6" fill="#b2182b" stroke="#333"><title>direction 10, height 25, distance 2: 0.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="805" cy="453" r="6" fill="#92c5de" stroke="#333"><title>direction 10, height 35, distance 2.2: 4.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="297" cy="728" r="6" fill="#2166ac" stroke="#333"><title>direction 230, height 15, distance 1.9: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="127" cy="675" r="6" fill="#b2182b" stroke="#333"><title>direction 205, height 10, distance 2.6: 0.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="282" cy="227" r="6" fill="#2166ac" stroke="#333"><title>direction 125, height 20, distance 2.3: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="733" cy="298" r="6" fill="#b2182b" stroke="#333"><title>direction 40, height 15, distance 2.2: 0.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="675" cy="623" r="6" fill="#b2182b" stroke="#333"><title>direction 330, height 45, distance 1.5: 0.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="420" cy="850" r="6" fill="#b2182b" stroke="#333"><title>direction 260, height 15, distance 2.3: 0.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="316" cy="705" r="6" fill="#2166ac" stroke="#333"><title>direction 230, height 15, distance 1.7: 6.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="673" cy="740" r="6" fill="#b2182b" stroke="#333"><title>direction 310, height 30, distance 2: 0.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="155" cy="322" r="6" fill="#b2182b" stroke="#333"><title>direction 150, height 10, distance 2.5: 0.0 of 6 joints known, 1 runs</title></circle>
+<circle cx="50" cy="1015" r="10" fill="#b2182b" stroke="#333"/><text x="66" y="1021">0</text>
+<circle cx="125" cy="1015" r="10" fill="#d6604d" stroke="#333"/><text x="141" y="1021">1</text>
+<circle cx="200" cy="1015" r="10" fill="#f4a582" stroke="#333"/><text x="216" y="1021">2</text>
+<circle cx="275" cy="1015" r="10" fill="#d9d9d9" stroke="#333"/><text x="291" y="1021">3</text>
+<circle cx="350" cy="1015" r="10" fill="#92c5de" stroke="#333"/><text x="366" y="1021">4</text>
+<circle cx="425" cy="1015" r="10" fill="#4393c3" stroke="#333"/><text x="441" y="1021">5</text>
+<circle cx="500" cy="1015" r="10" fill="#2166ac" stroke="#333"/><text x="516" y="1021">6</text>
+<text x="590" y="1021">joints learned, of 6</text></svg>

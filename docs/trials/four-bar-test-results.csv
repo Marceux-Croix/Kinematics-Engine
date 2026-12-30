@@ -1,0 +1,51 @@
+webcams,machine,direction,height,distance,view,seed,bars_right,bars_not_known,bars_wrong,rings_found,true_rings,answer,passive_error_deg,problem,bar_errors_deg_and_place,seconds_moving,seconds
+1,fourbar:50,40,25,1.8,70,700,3,0,0,1,1,yes,0.77,,1+ 2.31 0.0068 | 2+ 1.57 0.0052 | 3+ 1.11 0.0063,136,784
+1,fourbar:51,80,25,1.6,50,701,3,0,0,1,1,yes,0.35,,1+ 0.74 0.0009 | 2+ 0.35 0.0016 | 3+ 0.40 0.0014,109,816
+1,fourbar:52,60,35,2.0,70,702,0,3,0,1,1,no,1.66,one part moves in a way that the program does not understand yet,1? 0.59 0.0137 | 2? 1.57 0.0069 | 3? 0.59 0.0183,137,743
+1,fourbar:53,50,30,2.2,70,703,3,0,0,1,1,yes,0.77,,1+ 2.07 0.0055 | 2+ 0.92 0.0050 | 3+ 0.89 0.0046,130,657
+1,fourbar:54,55,35,2.2,55,704,0,3,0,1,1,no,1.56,the surface is too plain to follow; add a sticker or a few pen marks,1? 0.69 0.0107 | 2? 1.51 0.0032 | 3? 1.18 0.0084,137,814
+1,fourbar:55,65,25,1.6,45,705,3,0,0,1,1,yes,0.12,,1+ 0.43 0.0007 | 2+ 0.20 0.0011 | 3+ 0.14 0.0004,116,1533
+1,fourbar:56,25,30,2.2,55,706,3,0,0,1,1,yes,0.17,,1+ 1.92 0.0055 | 2+ 0.33 0.0057 | 3+ 0.81 0.0065,137,1088
+1,fourbar:57,70,20,2.0,45,707,0,3,0,1,1,no,0.45,the surface is too plain to follow; add a sticker or a few pen marks,1? 1.24 0.0144 | 2? 0.51 0.0079 | 3? 0.49 0.0248,131,834
+1,fourbar:58,65,20,1.8,45,708,3,0,0,1,1,yes,0.31,,1+ 1.55 0.0184 | 2+ 0.28 0.0047 | 3+ 0.82 0.0088,79,592
+1,fourbar:59,20,25,2.2,50,709,3,0,0,1,1,yes,0.11,,1+ 0.56 0.0025 | 2+ 0.13 0.0034 | 3+ 0.28 0.0052,137,915
+1,fourbar:60,300,35,2.0,45,710,3,0,0,1,1,yes,0.21,,1+ 0.34 0.0033 | 2+ 0.27 0.0039 | 3+ 0.24 0.0036,98,459
+1,fourbar:61,85,20,2.2,65,711,0,1,0,0,1,no,,the surface is too plain to follow; add a sticker or a few pen marks,3? 127.59 0.3324,166,231
+1,fourbar:62,110,40,2.2,70,712,0,1,0,0,1,no,,one part moves in a way that the program does not understand yet,3? 44.46 0.3621,166,233
+1,fourbar:63,185,30,1.8,70,713,0,3,0,1,1,no,1.55,the surface is too plain to follow; add a sticker or a few pen marks,1? 0.31 0.0121 | 2? 1.43 0.0046 | 3? 0.22 0.0119,136,476
+1,fourbar:64,115,15,2.2,45,714,2,1,0,1,1,no,1.95,the surface is too plain to follow; add a sticker or a few pen marks,1+ 0.18 0.0062 | 2? 1.82 0.0154 | 3+ 0.39 0.0089,137,349
+1,fourbar:65,190,35,1.6,70,715,2,1,0,1,1,no,0.44,the surface is too plain to follow; add a sticker or a few pen marks,1+ 0.29 0.0275 | 2? 0.16 0.0410 | 3+ 0.43 0.0343,137,525
+1,fourbar:66,205,30,2.4,60,716,3,0,0,1,1,yes,0.38,,1+ 1.36 0.0152 | 2+ 0.36 0.0043 | 3+ 0.71 0.0061,85,456
+1,fourbar:67,305,35,2.0,55,717,2,1,0,1,1,no,1.45,the surface is too plain to follow; add a sticker or a few pen marks,1+ 0.25 0.0020 | 2+ 0.09 0.0035 | 3? 1.45 0.0035,137,487
+1,fourbar:68,195,30,2.2,65,718,0,3,0,1,1,no,0.19,one part moves in a way that the program does not understand yet,1? 1.59 0.0061 | 2? 0.44 0.0048 | 3? 0.66 0.0043,138,432
+1,fourbar:69,210,40,2.4,50,719,3,0,0,1,1,yes,0.52,,1+ 0.42 0.0020 | 2+ 0.08 0.0009 | 3+ 0.51 0.0035,100,431
+1,fourbar-open:50,40,25,1.8,70,700,0,3,0,0,0,no,,the surface is too plain to follow; add a sticker or a few pen marks,1? 1.11 0.0118 | 2? 0.45 0.0050 | 3? 0.50 0.0134,135,346
+1,fourbar-open:51,80,25,1.6,50,701,0,3,0,0,0,no,,the surface is too plain to follow; add a sticker or a few pen marks,1? 1.62 0.0076 | 3? 0.41 0.0082 | 2? 0.31 0.0039,137,471
+1,fourbar-open:52,60,35,2.0,70,702,0,3,0,0,0,no,,one part moves in a way that the program does not understand yet,1? 5.17 0.0245 | 2? 0.77 0.0133 | 3? 2.08 0.0182,137,305
+1,fourbar-open:53,50,30,2.2,70,703,0,3,0,0,0,no,,a closed loop and gears explain this part equally well; let the motor move farther,2? 68.59 0.0611 | 2? 1.27 0.0476 | 3? 11.57 0.0418,137,369
+1,fourbar-open:54,55,35,2.2,55,704,0,3,0,0,0,no,,one part moves in a way that the program does not understand yet,1? 0.99 0.0470 | 2? 0.35 0.0126 | 3? 0.42 0.0521,137,400
+1,fourbar-open:55,65,25,1.6,45,705,3,0,0,0,0,yes,,,1+ 0.54 0.0131 | 3+ 0.13 0.0175 | 2+ 0.15 0.0034,99,290
+1,fourbar-open:56,25,30,2.2,55,706,0,4,0,0,0,no,,the surface is too plain to follow; add a sticker or a few pen marks,1? 1.03 0.1864 | 2? 0.09 0.0132 | 3? 1.02 0.0555 | 2? 0.87 0.0161,138,583
+1,fourbar-open:57,70,20,2.0,45,707,0,3,0,0,0,no,,the surface is too plain to follow; add a sticker or a few pen marks,1? 1.98 0.0178 | 3? 0.80 0.0154 | 2? 0.24 0.0050,138,381
+1,fourbar-open:58,65,20,1.8,45,708,0,3,0,0,0,no,,the surface is too plain to follow; add a sticker or a few pen marks,1? 0.89 0.0058 | 2? 0.06 0.0037 | 3? 0.52 0.0073,137,435
+1,fourbar-open:59,20,25,2.2,50,709,0,3,0,0,0,no,,one part moves in a way that the program does not understand yet,1? 0.27 0.0231 | 2? 0.07 0.0042 | 3? 0.27 0.0108,134,557
+2,fourbar:50,40,25,1.8,70,700,0,3,0,1,1,no,21.20,one part moves in a way that the program does not understand yet,1? 36.81 0.6204 | 2? 24.86 0.2250 | 3? 17.17 0.1498,136,697
+2,fourbar:51,80,25,1.6,50,701,3,0,0,1,1,yes,0.35,,1+ 0.74 0.0009 | 2+ 0.35 0.0016 | 3+ 0.40 0.0014,109,1187
+2,fourbar:52,60,35,2.0,70,702,0,3,0,1,1,no,1.66,one part moves in a way that the program does not understand yet,1? 0.59 0.0137 | 2? 1.57 0.0069 | 3? 0.59 0.0183,137,478
+2,fourbar:53,50,30,2.2,70,703,3,0,0,1,1,yes,0.78,,1+ 0.85 0.0046 | 2+ 0.34 0.0032 | 3+ 0.82 0.0051,99,867
+2,fourbar:54,55,35,2.2,55,704,0,3,0,1,1,no,1.56,the surface is too plain to follow; add a sticker or a few pen marks,1? 0.69 0.0107 | 2? 1.51 0.0032 | 3? 1.18 0.0084,137,601
+2,fourbar:55,65,25,1.6,45,705,3,0,0,1,1,yes,0.39,,1+ 0.08 0.0027 | 2+ 0.36 0.0014 | 3+ 0.06 0.0012,96,528
+2,fourbar:56,25,30,2.2,55,706,3,0,0,1,1,yes,0.18,,1+ 2.10 0.0062 | 2+ 0.33 0.0061 | 3+ 0.90 0.0066,101,714
+2,fourbar:57,70,20,2.0,45,707,0,3,0,1,1,no,0.69,the pictures do not show the lens well enough; let more joints move; or move farther,1? 1.26 0.0190 | 2? 0.72 0.0121 | 3? 0.49 0.0227,138,607
+2,fourbar:58,65,20,1.8,45,708,0,3,0,1,1,no,0.22,the pictures do not show the lens well enough; let more joints move; or move farther,1? 0.94 0.0155 | 2? 0.23 0.0184 | 3? 0.52 0.0396,137,690
+2,fourbar:59,20,25,2.2,50,709,3,0,0,1,1,yes,0.23,,1+ 0.15 0.0006 | 2+ 0.04 0.0014 | 3+ 0.22 0.0014,100,898
+2,fourbar:60,300,35,2.0,45,710,3,0,0,1,1,yes,0.41,,1+ 0.41 0.0057 | 2+ 0.24 0.0046 | 3+ 0.41 0.0020,99,772
+2,fourbar:61,85,20,2.2,65,711,0,1,0,0,1,no,,the surface is too plain to follow; add a sticker or a few pen marks,3? 81.19 0.3776,146,315
+2,fourbar:62,110,40,2.2,70,712,0,3,0,1,1,no,0.51,one part moves in a way that the program does not understand yet,1? 0.78 0.0040 | 2? 0.60 0.0027 | 3? 0.34 0.0093,166,422
+2,fourbar:63,185,30,1.8,70,713,3,0,0,1,1,yes,0.21,,1+ 0.37 0.0031 | 2+ 0.26 0.0013 | 3+ 0.27 0.0028,137,885
+2,fourbar:64,115,15,2.2,45,714,0,3,0,1,1,no,1.53,one part moves in a way that the program does not understand yet,1? 0.16 0.0146 | 2? 1.43 0.0078 | 3? 0.47 0.0064,137,687
+2,fourbar:65,190,35,1.6,70,715,3,0,0,1,1,yes,0.30,,1+ 0.33 0.0010 | 2+ 0.14 0.0010 | 3+ 0.31 0.0009,137,1083
+2,fourbar:66,205,30,2.4,60,716,3,0,0,1,1,yes,0.37,,1+ 1.37 0.0054 | 2+ 0.37 0.0033 | 3+ 0.75 0.0046,101,842
+2,fourbar:67,305,35,2.0,55,717,3,0,0,1,1,yes,0.38,,1+ 0.22 0.0060 | 2+ 0.16 0.0043 | 3+ 0.38 0.0023,100,1090
+2,fourbar:68,195,30,2.2,65,718,3,0,0,1,1,yes,0.14,,1+ 1.00 0.0054 | 2+ 0.29 0.0028 | 3+ 0.41 0.0020,137,801
+2,fourbar:69,210,40,2.4,50,719,3,0,0,1,1,yes,0.23,,1+ 0.62 0.0038 | 2+ 0.20 0.0020 | 3+ 0.32 0.0049,138,1274
