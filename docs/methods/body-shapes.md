@@ -199,20 +199,21 @@ The columns are as above. "Parts" is the number of parts that got a shape and co
 | TM12, bookshelf, 2 | 6 | 99.8% inside, 13.2, 22.9 | 100.0% inside, 15.5, 26.9 | 33.2% inside, 3.9, 11.9 |
 | CR10, carpet, 1 | 4 | 82.4% inside, 12.2, 21.2 | 92.3% inside, 14.5, 24.6 | 36.8% inside, 5.2, 13.2 |
 | CR10, bookshelf, 1 | 4 | 98.5% inside, 17.8, 35.0 | 100.0% inside, 20.4, 38.0 | 48.3% inside, 6.1, 15.1 |
+| CR10, carpet, 2 | 5 | 98.1% inside, 12.3, 20.5 | 100.0% inside, 15.0, 25.1 | 31.3% inside, 4.6, 12.6 |
 
-**The shapes are clearly worse than with the true webcam.** Only two of the eight runs reach the goal of 98% for the
+**The shapes are clearly worse than with the true webcam.** Only three of the nine runs reach the goal of 98% for the
 surface. The largest errors are of two kinds:
 
-- **The first part is far too large.** This happened in six of the seven runs in which it got a shape. Its median
-  distance is then 24% to 49% of the arm's length. Fewer than 8 of its 9 to 45 learned points lie on the true part, so
+- **The first part is far too large.** This happened in seven of the eight runs in which it got a shape. Its median
+  distance is then 24% to 49% of the arm's length. Fewer than 8 of its 9 to 68 learned points lie on the true part, so
   the block starts in the wrong place. Where the other points come from is not known yet.
-- **Material is missing.** For 8 of the 35 other parts, less than 98% of the true surface is inside, and for the worst
+- **Material is missing.** For 9 of the 39 other parts, less than 98% of the true surface is inside, and for the worst
   one only 62%. Four of them are parts 3 and 4 of the SO-101, which had only 5 to 12 points. Two parts of the TM12 lost
   11% and 15% although they had 31 and 114 points. The reason is not known yet.
 
-Without the first part, the median distance is 2% to 8% for 32 of the 35 other parts. The last joint of the CR10 was
-not found in either run, and the one before it stayed in doubt, so the parts behind them got no shape. The tip of the
-CR10 was wrong by up to 2.3% of its reach, and that of the other arms by at most 0.4%.
+Without the first part, the median distance is 2% to 8% for 35 of the 39 other parts. The last joint of the CR10 was
+not found in any run, and in two runs the one before it stayed in doubt, so the parts behind them got no shape. The tip
+of the CR10 was wrong by up to 2.3% of its reach, and that of the other arms by at most 0.4%.
 
 `SHAPES=<folder>` before the command of the scene trial builds the shapes and keeps the learned model in that folder.
 
@@ -234,11 +235,11 @@ new capsules and this rule missed 75 of 86 contacts of the TM12, and the bars mi
 2. The solid shapes. In addition to the rule for two parts, each two capsules have a limit of their own: they may
    overlap by at most 8% of the machine's size, or a little more than they did while one joint turned alone.
 
-**Measurement.** It was made in simulation only. The true contact comes from the meshes of the arms. "Random" are random
-positions in the joint ranges. "Close" are pairs of positions just before and just after a true contact. **Missed**
-means that the check says free, but two parts touch. **Refused** means that the check says no, but nothing touches. Each
-cell gives the count with bars only, then the count with solid shapes. The 8% were chosen with the first three rows. The
-other rows are new runs.
+**Measurement.** It was made in simulation only. The true contact comes from the meshes of the arms. "Random" are
+random positions in the joint ranges. "Close" are pairs of positions just before and just after a true contact.
+**Missed** means that the check says free, but two parts touch. **Refused** means that the check says no, but nothing
+touches. Each cell gives the count with bars only, then the count with solid shapes. The 8% were chosen with the first
+three rows. The other rows are new runs.
 
 | Arm, webcams, tilt | Random: missed | Random: refused | Close: missed | Close: refused |
 |---|---|---|---|---|
@@ -253,47 +254,47 @@ other rows are new runs.
 | CR10, 2, 1 degrees | 33 → 30 of 100 | 110 → 112 of 500 | 33 → 32 of 100 | 68 → 69 of 100 |
 
 The solid shapes never missed more contacts than the bars. The gain is large for the SO-101 and small for the two large
-arms. **The check still misses many true contacts**, up to 44% at random positions, so the
-[safety process](safety-process.md) must stay on.
+arms. **The check still misses many true contacts**, up to 44% at random positions, so the [safety
+process](safety-process.md) must stay on.
 
 A stricter limit finds more contacts but leaves little room to move. In the first three rows, without any overlap, the
 check misses 0 to 2 contacts for each arm at random positions, and refuses 41% to 91% of the free positions.
 
 ### After a complete learning run
 
-**With learned models, this rule refuses too much, and the planner finds almost no way.** The models are the eight of
+**With learned models, this rule refuses too much, and the planner finds almost no way.** The models are the nine of
 the [table above](#measured-after-a-complete-learning-run). The test first turns each joint alone, as the program does
 to find its limits. Then it takes 600 random positions for each of two seeds, and asks the planner for a way between 60
 pairs of random positions that are truly free. The positions lie in the true joint ranges, at most 3 radians from the
 start.
 
-"Choice" are the three models with one webcam and the carpet. They were used to compare the rules, with other seeds. The
-other five models are "new". All models ran with the same two new seeds. One new model (SO-101, bookshelf, 1 webcam) is
-not fully independent for rule C: the idea came after a look at it with another seed.
+"Choice" are the three models with one webcam and the carpet. They were used to compare the rules, with other seeds.
+The other six models are "new". All models ran with the same two new seeds. One new model (SO-101, bookshelf, 1 webcam)
+is not fully independent for rule C: the idea came after a look at it with another seed.
 
 | Rule | Models | Random: missed | Random: refused | Close: missed | Close: refused | Ways found |
 |---|---|---|---|---|---|---|
 | Bars only | Choice | 116 of 507 | 584 of 3093 | 209 of 507 | 274 of 507 | 130 of 360 |
-| Bars only | New | 198 of 890 | 1328 of 5110 | 359 of 890 | 517 of 890 | 156 of 600 |
+| Bars only | New | 229 of 1014 | 1542 of 6186 | 405 of 1014 | 596 of 1014 | 186 of 720 |
 | **Bars and shapes, 8% (in use)** | Choice | 55 of 507 | 2043 of 3093 | 88 of 507 | 417 of 507 | 6 of 360 |
-| **Bars and shapes, 8% (in use)** | New | 43 of 890 | 3671 of 5110 | 84 of 890 | 805 of 890 | 3 of 600 |
+| **Bars and shapes, 8% (in use)** | New | 60 of 1014 | 4268 of 6186 | 106 of 1014 | 909 of 1014 | 3 of 720 |
 | A: limits from visited positions, shapes | Choice | 4 of 507 | 2143 of 3093 | 28 of 507 | 461 of 507 | 5 of 360 |
-| A: limits from visited positions, shapes | New | 23 of 890 | 4115 of 5110 | 40 of 890 | 843 of 890 | 2 of 600 |
+| A: limits from visited positions, shapes | New | 23 of 1014 | 4849 of 6186 | 40 of 1014 | 967 of 1014 | 2 of 720 |
 | B: limits from visited positions, bars only | Choice | 55 of 507 | 1377 of 3093 | 115 of 507 | 376 of 507 | 40 of 360 |
-| B: limits from visited positions, bars only | New | 56 of 890 | 3334 of 5110 | 113 of 890 | 764 of 890 | 32 of 600 |
+| B: limits from visited positions, bars only | New | 56 of 1014 | 4026 of 6186 | 113 of 1014 | 888 of 1014 | 39 of 720 |
 | C: no limit for each two capsules | Choice | 96 of 507 | 699 of 3093 | 191 of 507 | 301 of 507 | 128 of 360 |
-| C: no limit for each two capsules | New | 138 of 890 | 1542 of 5110 | 304 of 890 | 571 of 890 | 140 of 600 |
+| C: no limit for each two capsules | New | 168 of 1014 | 1764 of 6186 | 349 of 1014 | 651 of 1014 | 170 of 720 |
 
 Rules A, B and C were tried and are not in use:
 
 - **A and B.** The machine rested at 200 to 570 positions while it learned, and no parts touched there. So two capsules
-  may overlap as deep as they did at these positions, and 2% of the machine's size more. This misses fewer contacts, but
-  it also refuses more. While the machine learns, most joints turn by only about 26 degrees to each side, so the visited
-  positions say nothing about most others.
+  may overlap as deep as they did at these positions, and 2% of the machine's size more. This misses fewer contacts,
+  but it also refuses more. While the machine learns, most joints turn by only about 26 degrees to each side, so the
+  visited positions say nothing about most others.
 - **C.** Two parts may overlap as deep as they did while one joint turned alone, everywhere. The shapes also do not end
-  the search for the joint limits early, because that search is slow and stops at the first resistance. This misses 30%
-  fewer contacts than the bars at new random positions, and the planner finds nearly as many ways. But it misses three
-  times as many as the rule in use. Visited positions added to rule C changed almost nothing.
+  the search for the joint limits early, because that search is slow and stops at the first resistance. This misses 27%
+  fewer contacts than the bars at new random positions, and the planner finds nearly as many ways. But it misses nearly
+  three times as many as the rule in use. Visited positions added to rule C changed almost nothing.
 
 For the two large arms, the bars alone already refuse many free positions, and the planner found a way for only 3% to
 18% of the pairs. No way that the planner found went through a true contact.
