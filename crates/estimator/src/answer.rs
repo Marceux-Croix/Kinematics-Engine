@@ -28,6 +28,7 @@ use crate::{
     merge::{join_structure, joined, merge_one, move_alike},
     mirror::settle_mirrors,
     parallel::side_by_side,
+    picture_size::too_small,
     second_part::may_have_second_part,
     separate::with_single_moves,
     settle_linkage::{settle_linkage, with_columns},
@@ -323,6 +324,7 @@ fn solve_structure(
 fn checked(mut fit: Fit, seen: &Observations, noise: f64) -> Fit {
     let fine = fine_options(noise);
     (fit.disagreement, fit.shared_tilt) = disagreement(&fit, seen, &fine);
+    fit.too_small = too_small(&fit, seen);
     let depth = mean_depth(&fit);
     fit.rescale(1.0 / depth);
     fit.covariance = Some(covariance(&fit, seen, &fine));
@@ -371,5 +373,6 @@ pub fn examine(fit: &Fit, seen: &Observations, noise: f64) -> Fit {
     let mut fit = refine(fit, seen, noise);
     let seen = &fit.structure.as_joints(seen);
     (fit.disagreement, fit.shared_tilt) = disagreement(&fit, seen, &fine_options(noise));
+    fit.too_small = too_small(&fit, seen);
     fit
 }

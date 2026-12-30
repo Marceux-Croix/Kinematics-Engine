@@ -220,6 +220,7 @@ fn without(fit: &Fit, kept: usize, gone: usize) -> Fit {
     next.geared.remove(gone);
     next.solved.remove(gone);
     next.unclear_kind.remove(gone);
+    next.too_small.remove(gone);
     next.rivals.remove(gone);
     next.disagreement.remove(gone);
     // The other possible answers must use the same joint numbers as this one.

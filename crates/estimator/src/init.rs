@@ -289,6 +289,7 @@ pub(crate) fn blank_fit(
         rivals: vec![None; structure.parent.len()],
         points: vec![None; seen.tracks.len()],
         disagreement: vec![f64::INFINITY; structure.parent.len()],
+        too_small: vec![false; structure.parent.len()],
         is_strained: false,
         has_unknown_part: false,
         has_short_turn: false,

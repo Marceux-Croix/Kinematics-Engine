@@ -35,6 +35,7 @@ that the check marks every joint.
 | 8 | Is the view angle possible for a webcam? | focal length 0.5 to 1.6 picture widths (90 to 35 degrees), with about 10% to spare | whole machine | "the camera is too far away to tell near from far; move it closer" |
 | 9 | Do the points and the parts of the data agree? | see [below](#do-parts-of-the-data-agree) | joint or whole machine | "the surface is too plain to follow; add a sticker or a few pen marks" |
 | 10 | Is there no mirrored machine that fits as well? | see [below](#is-there-a-second-answer) | the joint | "two answers fit equally well; move the camera to the side" |
+| 11 | Is the part large enough in the picture? | see [below](#is-the-part-large-enough-in-the-picture) | the joint and the joints that carry it | "this part is too small in the picture; move the camera closer or use larger pictures" |
 
 Why the view angle has two checks: the pictures show the product of view angle and distance much better than each of
 them alone. An error in the view angle tilts every axis. On a machine where one motor moves several parts, the axes are
@@ -97,6 +98,31 @@ A disagreement above 2.1 degrees (70% of the limit) already makes the program lo
 ([next move](next-move.md)).
 
 **Files:** `crates/estimator/src/agreement.rs`, `crates/estimator/src/flat_ring.rs`, `crates/estimator/src/split_view.rs`
+
+## Is the part large enough in the picture?
+
+A small error of a point turns the axis of a small part much more than that of a large one.
+
+**Problem.** On a plain part, all points can slip together by about a pixel. All parts of the data then give the same
+wrong axis, so the check above sees nothing.
+
+**In:** the finished machine and the cameras. **Out:** for each joint, whether its part is too small.
+
+1. For each point that the joint carries, the program calculates its distance $r$ from the axis, in pixels of the
+   camera.
+2. It takes the median of these distances. With two cameras, the one that shows the part larger counts.
+3. A slip of one pixel turns the axis by about $1/r$ radians. If this is more than the 3 degrees of the check above, the
+   part is too small. The limit is therefore 19 pixels.
+
+More moves do not make a part larger in the picture, so the program does not look at the joint again for this reason
+alone. The check leaves out joints that slide, and joints whose axes a closed loop or gears hold.
+
+**Why this check exists.** In one run of the [fourth final test](../trials/scene-trial-exam-4.md), a joint counted as
+learned but was off by 5.94 degrees. The arm was far away in a picture 1280 pixels wide, and the points of the part were
+17.5 pixels from the axis. In 60 other recordings, 347 joints counted as learned. The smallest distance among them was 23.8 pixels,
+and the largest error 2.69 degrees.
+
+**File:** `crates/estimator/src/picture_size.rs`
 
 ## Is there a second answer?
 

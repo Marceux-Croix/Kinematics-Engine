@@ -70,6 +70,7 @@ mod parallel;
 mod part_motion;
 mod patch_shapes;
 mod path;
+mod picture_size;
 mod pins;
 mod place_errors;
 mod reassign;

@@ -68,6 +68,9 @@ pub struct Fit {
     /// How far apart (radians) different parts of the data put the axis of each joint. Infinite
     /// when it was not checked or cannot be checked. See `agreement`.
     pub disagreement: Vec<f64>,
+    /// Whether the points of each joint lie so near its axis in the picture that a slip of all of
+    /// them by a pixel would tilt the axis too much. See `picture_size`.
+    pub too_small: Vec<bool>,
     /// Whether one joint seems to stand for several joints that were not found: it got a very
     /// slow gear and still misses its points. Such a joint also makes the camera wrong.
     pub is_strained: bool,
@@ -96,7 +99,7 @@ pub struct Fit {
 /// one joint, for a joint that counts as known. In 89 runs with real arm shapes, 507 joints
 /// were below this limit and none was wrong by more than 4 degrees. The first joint that was
 /// wrong by more than 5 degrees had a difference of 4.2 degrees.
-const DISAGREE: f64 = 0.0524;
+pub(crate) const DISAGREE: f64 = 0.0524;
 
 /// The largest tilt (radians, 6 degrees) that parts of the data may put between the planes of a
 /// flat ring. It turns the whole machine, so it hardly changes how the parts move against each
@@ -118,6 +121,10 @@ const TURNS_OR_SLIDES: &str =
 pub(crate) const LOOP_OR_GEARS: &str =
     "a closed loop and gears explain this part equally well; let the motor move farther";
 
+/// The reason for a joint whose points lie too near its axis in the picture.
+const TOO_SMALL: &str =
+    "this part is too small in the picture; move the camera closer or use larger pictures";
+
 /// The reason for a linkage after a small turn. On a short arc, a part that turns slower looks
 /// the same as a part that is tilted more.
 const SHORT_TURN: &str =
@@ -132,6 +139,14 @@ impl Fit {
     /// be. `motor` is the number of the joint. Most reasons also count when they hold for a
     /// joint that carries this one, because its error then moves this joint too.
     pub fn doubt(&self, motor: usize) -> Option<&'static str> {
+        let is_too_small = |&joint: &usize| self.too_small[joint];
+        let chain = self.structure.chain(motor);
+        self.doubt_from_motion(motor)
+            .or_else(|| chain.iter().any(is_too_small).then_some(TOO_SMALL))
+    }
+
+    /// Returns the reason for doubt that more moves could settle, if there is one.
+    fn doubt_from_motion(&self, motor: usize) -> Option<&'static str> {
         let chain = self.structure.chain(motor);
         if chain.iter().any(|&m| !self.solved[m]) {
             Some("the camera cannot see this part well enough")
@@ -250,11 +265,12 @@ impl Fit {
     }
 
     /// Returns whether a joint is in doubt, or so near to the limit that more data should
-    /// settle it.
+    /// settle it. More moves do not make a part larger in the picture, so that reason does not
+    /// count.
     pub fn needs_another_look(&self, motor: usize) -> bool {
         /// A joint is near the limit from this share of `DISAGREE` on.
         const NEAR: f64 = 0.7;
-        self.doubt(motor).is_some()
+        self.doubt_from_motion(motor).is_some()
             || self.disagreement[motor] > NEAR * DISAGREE
             || self.shared_tilt.is_some_and(|tilt| tilt > NEAR * MOST_TILT)
     }
@@ -425,6 +441,7 @@ impl Fit {
         self.unclear_kind.push(false);
         self.rivals.push(None);
         self.disagreement.push(f64::INFINITY);
+        self.too_small.push(false);
         self.covariance = None;
     }
 
@@ -505,6 +522,7 @@ mod tests {
             rivals: vec![None; 3],
             points: vec![],
             disagreement: disagreement.to_vec(),
+            too_small: vec![false; 3],
             is_strained: false,
             has_unknown_part: false,
             has_short_turn: false,
@@ -529,6 +547,16 @@ mod tests {
         fit.unclear_kind[0] = true;
         assert_eq!(fit.doubt(1), Some(TURNS_OR_SLIDES));
         assert!(fit.doubt(2).is_none());
+    }
+
+    #[test]
+    fn more_moves_do_not_help_a_part_that_is_too_small() {
+        let mut fit = fit([0.02; 3]);
+        fit.structure.parent = vec![None, Some(0), None];
+        fit.too_small[0] = true;
+        assert_eq!(fit.doubt(1), Some(TOO_SMALL));
+        assert!(fit.doubt(2).is_none());
+        assert!(!fit.needs_another_look(0));
     }
 
     #[test]
