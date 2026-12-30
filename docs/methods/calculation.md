@@ -248,12 +248,21 @@ then mark the joint as not learned.
 3. On a branched machine it can give each arm its own size in this step, because one camera shows little about the size
    of one arm compared with the next.
 4. It calculates once more with all cameras together.
+5. If a joint is still in [doubt](checks.md), the program also takes the machine that each camera shows alone. When one of
+   them has more known joints, that machine counts, and the points of the other cameras are left out.
+
+**Why step 5.** A camera that sees the machine badly can learn wrong axes alone. Step 2 then lays the two answers on each other in a
+wrong way, and the result can be worse than with one camera.
+In two runs of the [fourth final test](../trials/scene-trial-exam-4.md), one camera learned the whole arm, and two cameras learned
+nothing. With step 5, the recording of one of these runs gives all six joints, after 200 positions.
+
+To save time, step 5 leaves out a camera that would need sliding joints or gears to explain its pictures.
 
 **When it fails.** A camera that sees too little of the machine cannot help, but the others still can. A camera with
 fewer than 8 usable points gets the note "this camera sees too little of the machine".
 
 **Files:** `crates/estimator/src/cameras.rs`, `crates/estimator/src/align.rs`, `crates/estimator/src/join_branches.rs`,
-`crates/estimator/src/lend_branch.rs`
+`crates/estimator/src/lend_branch.rs`, `crates/estimator/src/one_view.rs`
 
 ## How large is the error of the result?
 

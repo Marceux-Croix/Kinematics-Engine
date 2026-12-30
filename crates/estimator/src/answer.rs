@@ -27,6 +27,7 @@ use crate::{
     kinds::settle_kinds,
     merge::{join_structure, joined, merge_one, move_alike},
     mirror::settle_mirrors,
+    one_view::with_best_view,
     parallel::side_by_side,
     picture_size::too_small,
     second_part::may_have_second_part,
@@ -34,6 +35,7 @@ use crate::{
     settle_linkage::{settle_linkage, with_columns},
     solver::{Options, covariance, solve},
     straight::may_slide,
+    structure::find_structure,
 };
 use mechanism::JointKind;
 use thiserror::Error;
@@ -60,8 +62,21 @@ pub enum FitError {
 
 /// Calculates the machine and the cameras from the observations. `structure` comes from
 /// `find_structure`, and `noise` is the usual tracking error in pixels. The answer is in the
-/// frame of the first camera. The camera with the most sightings leads the calculation.
+/// frame of the first camera. The camera with the most sightings leads the calculation. When
+/// several cameras leave a joint in doubt, the answer of one of them alone can take its place.
 pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit, FitError> {
+    let alone = |seen: &Observations, camera: usize| {
+        let structure = find_structure(seen, noise);
+        let moves = &structure.as_joints(seen);
+        let single = with_single_moves(moves, noise);
+        let fit = solve_plainly(moves, &single, &structure, noise)?;
+        Some(with_leader(fit, &with_first(seen, camera), camera, noise))
+    };
+    with_best_view(fit_together(seen, structure, noise), seen, alone)
+}
+
+/// Calculates the machine from all cameras together.
+fn fit_together(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit, FitError> {
     if structure.drives.is_empty() {
         return Err(FitError::NothingMoved);
     }
@@ -71,13 +86,22 @@ pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit
         return with_right_joints(moves, structure, noise);
     }
     let led = with_right_joints(&with_first(moves, leader), structure, noise)?;
+    Ok(with_leader(led, seen, leader, noise))
+}
+
+/// Gives the cameras of an answer their own numbers again, after `leader` led the calculation as
+/// camera 0. `seen` has the own numbers.
+fn with_leader(led: Fit, seen: &Observations, leader: usize, noise: f64) -> Fit {
+    if leader == 0 {
+        return led;
+    }
     let mut fit = put_back(led, leader);
     // The unit of length is always the distance from the first camera.
     let depth = mean_depth(&fit);
     fit.rescale(1.0 / depth);
     let moves = fit.structure.as_joints(seen);
     fit.covariance = Some(covariance(&fit, &moves, &fine_options(noise)));
-    Ok(fit)
+    fit
 }
 
 /// Solves the machine with one joint for each drive. Then joins joints that are one, and adds
@@ -291,10 +315,10 @@ fn solve_structure(
     structure: &Structure,
     noise: f64,
 ) -> Result<Fit, FitError> {
-    let (rough, fine) = (rough_options(noise), fine_options(noise));
+    let fine = fine_options(noise);
     let may_slide = may_slide(single, structure, noise);
     let turning = search(seen, single, structure, noise);
-    let mut best = if may_slide.contains(&true) {
+    let best = if may_slide.contains(&true) {
         let kind = |slides: &bool| match slides {
             true => JointKind::Sliding,
             false => JointKind::Rotating,
@@ -313,10 +337,34 @@ fn solve_structure(
     } else {
         turning?
     };
-    best = try_usual_lens(best, seen, &rough, &fine);
-    best = settle_mirrors(best, seen, &rough, &fine);
-    best = settle_kinds(best, seen, &may_slide, &rough, &fine);
-    Ok(checked(best, seen, noise))
+    Ok(settled(best, seen, &may_slide, noise))
+}
+
+/// The same for a machine in which every motor turns one joint directly. Returns `None` when
+/// something may slide, or when gears explain the data better. This saves most of the time.
+fn solve_plainly(
+    seen: &Observations,
+    single: &Observations,
+    structure: &Structure,
+    noise: f64,
+) -> Option<Fit> {
+    let may_slide = may_slide(single, structure, noise);
+    if may_slide.contains(&true) {
+        return None;
+    }
+    let fit = solve_all(seen, single, structure, noise, false).ok()?;
+    let is_plain = with_gears(&fit, seen, &fine_options(noise)).is_none();
+    is_plain.then(|| settled(fit, seen, &may_slide, noise))
+}
+
+/// Compares an answer with a usual lens, with its mirror images and with other kinds of joints.
+/// Returns the best of them, checked.
+fn settled(best: Fit, seen: &Observations, may_slide: &[bool], noise: f64) -> Fit {
+    let (rough, fine) = (rough_options(noise), fine_options(noise));
+    let best = try_usual_lens(best, seen, &rough, &fine);
+    let best = settle_mirrors(best, seen, &rough, &fine);
+    let best = settle_kinds(best, seen, may_slide, &rough, &fine);
+    checked(best, seen, noise)
 }
 
 /// Returns the answer in its usual size (the mean distance of the points from the camera is 1),

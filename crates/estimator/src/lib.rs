@@ -71,6 +71,7 @@ mod mirror;
 mod model;
 mod next_pose;
 mod observations;
+mod one_view;
 mod order;
 mod outside_evidence;
 mod own_motion;

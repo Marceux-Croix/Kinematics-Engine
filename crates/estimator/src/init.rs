@@ -248,7 +248,7 @@ fn add_left_out_joints(fit: &mut Fit, seen: &Observations, single: &Observations
 
 /// Returns the same data with the points of all other cameras hidden. The numbers of the tracks
 /// stay the same.
-fn only_camera(seen: &Observations, camera: usize) -> Observations {
+pub(crate) fn only_camera(seen: &Observations, camera: usize) -> Observations {
     let hide = |track: &Track| {
         if track.camera == camera {
             track.clone()
