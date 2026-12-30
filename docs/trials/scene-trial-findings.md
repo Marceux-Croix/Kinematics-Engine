@@ -173,6 +173,22 @@ positions with a plain background, one run each.
 
 Left: the CR10 with a gripper. Right: the same arm with stickers.
 
+**Second sticker test (2026-12-30).** Stickers made the answers more exact, but not one more arm complete. The test used
+the ten recommended camera positions of the [second final test](scene-trial-exam-2.md) with a later version of the
+program and one webcam, one run each. Each arm had three stickers on each part, at random places.
+
+| What was measured | Without stickers | With stickers |
+|---|---|---|
+| Runs with all six joints learned | 7 of 10 | 7 of 10 |
+| Joints reported as learned, out of 60 | 56 | 57 |
+| Reported as learned but wrong by more than 5 degrees | 0 | 0 |
+| Mean axis error of joint 6 | 1.3 degrees | 0.9 degrees |
+| Median tip error | 0.24% | 0.17% |
+
+The same three positions stayed incomplete. There the error of joint 6 with stickers was only 0.5 to 1.4 degrees, but
+the parts of the data still disagreed by more than 3 degrees, so the program did not call the joint learned. The last
+part is small in the picture, and few of its stickers faced the webcam.
+
 ## Camera position, second try (2026-12-28)
 
 **Not passed: still no camera position worked. No wrong joint was reported as learned in all 96 runs.** This was the
@@ -321,6 +337,7 @@ Every run is one line in one of these files:
 |---|---|---|
 | `scene-trial-results.csv` | Camera position, first try | `94f61f1` |
 | `sticker-test-results.csv` | Stickers and a gripper | not recorded |
+| `sticker-test-2-results.csv` | Second sticker test. The times do not compare, because the server did other work | `e895d23` |
 | `scene-trial-2-results.csv` | Camera position, second try | `0357a74` |
 | `scene-trial-3-results.csv` | Camera position, third try | `5146309` |
 | `scene-trial-step-2-results.csv`, `scene-trial-step-2-second-results.csv`, `scene-trial-step-2-third-results.csv` | Background runs | not recorded |

@@ -45,6 +45,15 @@ impl WebcamFaults {
         }
     }
 
+    /// The same lens and the same light on pixels that are `share` times as many across. The lens
+    /// blurs as much of the scene as before, so its blur covers more pixels, and each smaller
+    /// pixel gets less light, so it has more noise.
+    pub fn with_smaller_pixels(mut self, share: f64) -> Self {
+        self.blur = self.blur.map(|radius| radius * share);
+        self.noise *= share as f32;
+        self
+    }
+
     /// Changes a clean picture into a faulty one, in place. Sometimes puts the previous
     /// picture there instead.
     pub fn spoil(&mut self, frame: &mut Frame) {
@@ -232,6 +241,15 @@ mod tests {
         for (before, after) in picture.iter().zip(&squeezed) {
             assert!((before - after).abs() < 0.05);
         }
+    }
+
+    #[test]
+    fn smaller_pixels_give_more_blur_and_noise() {
+        let usual = WebcamFaults::poor(1);
+        let smaller = WebcamFaults::poor(1).with_smaller_pixels(1.5);
+        assert_eq!(smaller.blur, usual.blur.map(|radius| 1.5 * radius));
+        assert_eq!(smaller.noise, 1.5 * usual.noise);
+        assert_eq!(smaller.compression, usual.compression);
     }
 
     #[test]

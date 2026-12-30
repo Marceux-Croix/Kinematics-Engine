@@ -15,8 +15,8 @@ use thiserror::Error;
 pub struct UnknownArm(String);
 
 /// "desktop", "bare", "stickered", "gripper", "so101", "cr10", "tm12" or "random:<seed>:<joints>" with 1 to 12 joints.
-/// The CR10 and the TM12 can have a gripper, "cr10+gripper" and "tm12+gripper". The SO-101
-/// and the CR10 with a gripper can have stickers, for example "so101+stickers". "fourbar:<seed>" is a closed linkage,
+/// The CR10 and the TM12 can have a gripper, "cr10+gripper" and "tm12+gripper". These two and
+/// the SO-101 can have stickers, for example "so101+stickers". "fourbar:<seed>" is a closed linkage,
 /// "fourbar-open:<seed>" the open machine that looks like it, and "unit-<seed>" a
 /// machine whose name says nothing about it, "screw-<seed>" the same with parts that
 /// need several motor turns, and "leap" a hand.
@@ -59,6 +59,7 @@ pub fn design_by_name(name: &str) -> Result<ArmDesign, UnknownArm> {
         "leap" => Ok(leap_hand()),
         "cr10+gripper" => Ok(with_gripper(cr10())),
         "cr10+gripper+stickers" => Ok(stickered(with_gripper(cr10()))),
+        "tm12+gripper+stickers" => Ok(stickered(with_gripper(tm12()))),
         _ => random().ok_or_else(|| UnknownArm(name.into())),
     }
 }
@@ -87,6 +88,19 @@ mod tests {
             "random:1:5",
         ] {
             assert_eq!(outputs(name), 0, "{name}");
+        }
+    }
+
+    #[test]
+    fn every_arm_with_stickers_has_some_on_each_moving_part() {
+        for name in ["so101", "cr10+gripper", "tm12+gripper"] {
+            let bare = design_by_name(name).unwrap();
+            let with = design_by_name(&format!("{name}+stickers")).unwrap();
+            assert!(bare.stickers.is_empty());
+            for link in 1..with.masses.len() {
+                let own = with.stickers.iter().filter(|sticker| sticker.link == link);
+                assert!(own.count() > 0, "{name}, part {link}");
+            }
         }
     }
 

@@ -10,6 +10,8 @@
 //!
 //! When the variable `WIDTH` is set, the webcam gives pictures of that width in the shape
 //! 16:9. Usual is 1280.
+//! When `SOFT` is set too, the webcam has the lens and the light of the usual one, so a larger
+//! picture is softer and has more noise.
 //!
 //! When the variable `NEURAL` names a folder with the files of the neural tracker, that
 //! tracker follows the points.
@@ -95,7 +97,12 @@ fn learn(
     let size = picture_size();
     let (drawing, choosing) = (Spent::default(), Spent::default());
     let timed = |camera: SimCamera, seed| -> Box<dyn Camera> {
-        let camera = camera.with_faults(WebcamFaults::poor(seed));
+        let faults = match env::var_os("SOFT") {
+            Some(_) => WebcamFaults::poor(seed)
+                .with_smaller_pixels(f64::from(size[0]) / f64::from(USUAL_WIDTH)),
+            None => WebcamFaults::poor(seed),
+        };
+        let camera = camera.with_faults(faults);
         Box::new(TimedCamera(camera, drawing.clone()))
     };
     let world = SimWorld::new(design, Clock::manual());
