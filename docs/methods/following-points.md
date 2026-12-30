@@ -96,6 +96,22 @@ In words: a spot is strong only if the picture changes both sideways and up and 
 
 This is the test of Shi and Tomasi (1994). The program takes the strongest spots first.
 
+**Spots that are not on the machine.** Two kinds of spots look good but do not move with the machine. The program leaves
+them out:
+
+- **A pattern that meets the outline.** Where the edge of the arm covers a stripe on the wall, there seems to be a
+  corner. The program calculates the strength once more from the pixels of the machine alone, with a border of 1 pixel.
+  This must be at least 10% of the full strength. The edge of the stripe is not on the machine, so it adds almost
+  nothing.
+- **Ground in the shadow.** When a part swings away, its shadow leaves too, and the ground gets brighter both times. So
+  the ground seems to be on the machine. The program looks for the spot in the two pictures of its motor, close to its
+  place in the first picture. If it is still there, only brighter or darker, it is not on the machine. "Still there"
+  means less than 0.5 pixels away, plus 0.2% of the distance from the middle of the picture, because a change of focus
+  moves it by that much. The likeness must be more than 0.85, where 1 is the same pattern.
+
+Some ground still gets points: a place that is covered in both swings, or that is seen through a hole in the arm.
+The [protection against bad points](calculation.md#protection-against-bad-points) deals with these.
+
 **Plain points.** Small and smooth parts have few corners. For the neural network, the program adds spots there without
 clear detail. It adds only as many as a part needs. A smooth surface shows only shading, so the place that the network
 finds there slides when the part turns. All these places slide in a similar way, so more of them do not cancel the
@@ -107,11 +123,11 @@ Each row is one setting of this step and why it has that value.
 |---|---|---|
 | Most clear points | 260 for each camera | Limits the time |
 | Distance between clear points | 7 pixels | Points close together tell the same thing |
-| Weakest clear point | 1% of the strongest | Weaker spots are mostly noise |
+| Weakest clear point | 1% of the strongest spot on or next to the machine | Weaker spots are mostly noise |
 | Points wanted on each part, clear and plain together | 20, or 320 divided by the number of parts when that is less | A small part needs its own points, but plain ones slide |
 | Distance between plain points | 11 pixels, or 6 on a part with too little room | Fills small parts |
 
-**Files:** `crates/vision/src/corners.rs`, `crates/vision/src/points.rs`
+**Files:** `crates/vision/src/corners.rs`, `crates/vision/src/points.rs`, `crates/vision/src/standing.rs`
 
 ## Find the points with a neural network
 

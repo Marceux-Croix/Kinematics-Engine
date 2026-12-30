@@ -14,6 +14,7 @@ mod piece;
 mod points;
 mod search;
 mod sharpen;
+mod standing;
 mod steady;
 mod tracker;
 mod workers;

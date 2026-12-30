@@ -1,7 +1,8 @@
 //! Picks the points to follow in the first picture.
 
 use crate::{
-    Gray, corners::find_corners, on_machine::on_machine, owners::owners, tracker::VISIBLE_CHANGE,
+    Gray, corners::find_own_corners, on_machine::on_machine, owners::owners, standing::Standing,
+    tracker::VISIBLE_CHANGE,
 };
 
 /// Most points with clear detail.
@@ -20,17 +21,39 @@ const MOST_FAIR: usize = 320;
 /// Where a small part has too few places, they are this far apart, in pixels.
 const NARROW: usize = 6;
 
+/// Pixels at the outline that belong to the machine although they did not seem to change.
+const BORDER: usize = 1;
+/// The spot and four places 3 pixels from it, each moved by 3 pixels to the right and down so
+/// that no number is below zero.
+const NEAR: [(usize, usize); 5] = [(3, 3), (3, 0), (0, 3), (6, 3), (3, 6)];
+
 /// Places with clear detail on the machine. `moving` holds two pictures for each motor,
 /// turned one way and then the other.
 pub fn pick_points(first: &Gray, moving: &[Gray]) -> Vec<[f32; 2]> {
     let on = on_machine(first, moving, VISIBLE_CHANGE);
     let near_machine = |x: usize, y: usize| {
-        let around = [(0, 0), (3, 0), (0, 3), (6, 3), (3, 6)];
-        around
-            .iter()
+        NEAR.iter()
             .any(|(dx, dy)| on[(y + dy - 3) * first.width + x + dx - 3])
     };
-    find_corners(first, near_machine, POINTS, SPACING)
+    // Small shifts do not count as a change, so the machine seems smaller by that border.
+    let is_own = |x: usize, y: usize| {
+        let rows = y - BORDER..=y + BORDER;
+        let mut near = rows.flat_map(|y| (x - BORDER..=x + BORDER).map(move |x| (x, y)));
+        near.any(|(x, y)| on[y * first.width + x])
+    };
+    let mut points = find_own_corners(first, near_machine, is_own, 2 * POINTS, SPACING);
+    let standing = Standing::new(first, moving);
+    let (owner, _) = owners(first, moving, VISIBLE_CHANGE);
+    points.retain(|&[x, y]| {
+        let near = NEAR.iter().map(|(dx, dy)| {
+            let (x, y) = (x as usize + dx - 3, y as usize + dy - 3);
+            owner[y * first.width + x]
+        });
+        let motor = near.flatten().next();
+        !motor.is_some_and(|motor| standing.stands(&[x, y], motor))
+    });
+    points.truncate(POINTS);
+    points
 }
 
 /// More places where the machine shows no clear detail near the `clear` ones. Small and plain
