@@ -13,6 +13,7 @@ const drafted: (Mechanism | null)[] = [];
 vi.mock("./armView", () => ({
   ArmView: class {
     setShowsRanges() {}
+    mark() {}
     hello() {}
     update() {}
     play() {}

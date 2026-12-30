@@ -61,4 +61,11 @@ export const fresh: Hello = {
   saved: [],
   plugins: [],
   problem: null,
+  helps: {
+    available: false,
+    reason: "Learn the machine first.",
+    working: false,
+    facts: [],
+    advice: { kind: "nothing", text: "" },
+  },
 };

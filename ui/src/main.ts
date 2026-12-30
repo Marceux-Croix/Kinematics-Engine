@@ -5,6 +5,7 @@ import { hasUnseen } from "./bodyData";
 import { deviceNotes } from "./deviceNotes";
 import { connect } from "./connection";
 import { Lead, write } from "./lead";
+import { LookWatch } from "./lookWatch";
 import { MotorList } from "./motorList";
 import { ConnectPanel } from "./panels/connect";
 import { DrivePanel } from "./panels/drive";
@@ -42,11 +43,18 @@ const send = (command: Command) => {
 };
 const choice = new TipChoice();
 const drive = new DrivePanel(send, choice);
+const look = new LookWatch();
 const panels: Panel[] = [
   new ConnectPanel(show),
-  new LearnPanel(send, show),
+  new LearnPanel(send, show, look),
   drive,
-  new ModelPanel(send),
+  new ModelPanel(send, look, {
+    redraw: refresh,
+    confirm() {
+      refresh();
+      lead.focus();
+    },
+  }),
   new SequencePanel(send, refresh),
 ];
 /** The screen that is open now. */
@@ -120,6 +128,7 @@ const transmit = connect({
   },
   refused({ reason }) {
     refusal = reason;
+    for (const each of panels) each.refused?.();
     refresh();
   },
   picture: (picture) => pictures.show(picture),
@@ -162,6 +171,7 @@ function refresh(): void {
   const isLive = state !== null && hello !== null;
   element("workspace").classList.toggle("is-lost", !isLive);
   element("panel").hidden = !isLive || (panel.needsModel && !hello?.model);
+  view.mark(isLive ? (panel.marks?.() ?? []) : []);
   if (!state || !hello) {
     const title = isLost ? "No connection" : "Connecting";
     write(element("status"), title);
@@ -171,9 +181,11 @@ function refresh(): void {
     return;
   }
   const { status, tone } = describeState(state);
-  write(element("status"), status);
+  // A second look reports its progress as learning does.
+  const isLooking = look.phase === "looking" && state.learning !== null;
+  write(element("status"), isLooking ? status.replace("Learning", "Looking") : status);
   element("tone").dataset.tone = tone;
-  tabs.setDone("Learn", hello.learned && state.learning === null);
+  tabs.setDone("Learn", hello.learned && (state.learning === null || isLooking));
   lead.show(prompt(state, hello, panel, refusal, show));
   const isFree = state.mode === "ready" && state.learning === null && !state.busy;
   pictures.setClickable(hello.learned && isFree && !state.draft);

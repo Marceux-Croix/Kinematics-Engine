@@ -15,6 +15,10 @@ export const GROUND = 0xb9bfcd;
 export const PARTS = [0x3b4150, 0xd7dae3];
 /** How far a side that no camera saw is mixed toward the page color. */
 export const UNSEEN_PALE = 0.4;
+/** The joints that the open form is about. */
+export const MARK = 0x8b5cf6;
+/** The line that shows where to measure. */
+export const INK = 0x10131c;
 /** Brighter than the primary color, because a picture can be dark. */
 export const ON_PICTURE = "#22d3ee";
 /** Dark edge around lines and balls on a picture, so that they also show on a bright place. */
