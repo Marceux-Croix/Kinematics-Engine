@@ -140,7 +140,9 @@ even after the part has turned far.
 place and a score from 0 to 1.
 
 The program uses the network LocoTrack ([decision 0010](../decisions/0010-locotrack-follows-the-points.md)). It runs on
-the processor and needs no graphics card.
+the processor and needs no graphics card. ONNX Runtime (a library that runs neural networks) runs its two model files.
+A program built with the feature `neural/rten` uses rten instead, an engine written in Rust
+([comparison](../trials/tracker-comparison.md#without-a-library-from-microsoft-2026-12-30)).
 
 1. The program shrinks each picture to 512 × 384 pixels.
 2. The first model file (`features.onnx`) turns each small picture into a compressed description.

@@ -12,6 +12,9 @@ import torch
 import torch.nn.functional as F
 from onnx import TensorProto, helper, numpy_helper
 
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from clamp_border import clamp_border
+
 HOME = os.path.expanduser("~")
 sys.path.insert(0, f"{HOME}/src/locotrack/locotrack_pytorch")
 from models import utils
@@ -171,6 +174,7 @@ def main():
         os.replace(f"{out}/{name}.onnx", f"{out}/{name}.fp32.onnx")
         onnx.save(onnx.load(f"{out}/{name}.fp32.onnx"), f"{out}/{name}.onnx")
         halve(f"{out}/{name}.onnx")
+        clamp_border(f"{out}/{name}.onnx")
         print(f"{size} {name}: fp32 {full / 1e6:.1f} MB, fp16 {os.path.getsize(f'{out}/{name}.onnx') / 1e6:.1f} MB")
 
     # Parity on real pictures, with T and N other than those of the export.

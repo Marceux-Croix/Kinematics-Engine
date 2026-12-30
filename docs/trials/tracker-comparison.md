@@ -138,6 +138,93 @@ the memory reserve off saves 0.2 GB; the one timed run was 15 to 25% slower.
 - Simulated pictures only. The unstable focus of the simulated webcam moves spots by up to about 1 pixel, which the
   true positions do not include. This is the same for all trackers.
 
+## Without a library from Microsoft (2026-12-30)
+
+On Windows, ONNX Runtime (the library that runs the two model files) needs the Microsoft Visual C++ library. The
+question was whether an engine written in Rust can run the same files. One can: **rten** finds the same points. It
+takes about 1.2 times as long and about 0.3 GB more memory. ONNX Runtime stays the usual one. A program built with
+the feature `neural/rten` uses rten.
+
+All candidates have the MIT License or the Apache License 2.0 (ONNX Runtime: MIT). Each row is one candidate.
+
+| Candidate | Result on the two files |
+| --- | --- |
+| rten 0.28 | Runs them after one change to the point file (below). Same points |
+| tract 0.23 | Same points, but the point step takes about 11 times as long |
+| candle-onnx 0.11 | Stops: it cannot do the kind of resizing that the files use. From its list of operations, it also lacks some others that they need |
+| ONNX Runtime built into the program | The ready-made builds that the Rust crate `ort` offers for Windows are for the Microsoft compiler, not for the GNU one that was used here. Not tested |
+| ONNX Runtime with the Microsoft library built in | ONNX Runtime has a build switch for this. It needs the Microsoft compiler. Not tested |
+| ONNX Runtime through `ort-tract` or `ort-candle` | These use tract and candle, so the rows above hold |
+| burn | It turns a model file into Rust code at build time. Not tested, because rten was good enough |
+| wonnx | Needs a graphics card. Not tested |
+
+### The change to the point file
+
+The point step reads values between pixels, also next to the edge of a picture. There the file asked for the edge
+value (`border`). rten can only take zero there (`zeros`). The file now first limits each place to the outermost
+pixel centers, and then reads with `zeros`. This is the same calculation. ONNX Runtime gives the same places within
+0.0001 pixels and the same scores, in the same time. Both engines read the changed file.
+[`clamp_border.py`](../../models/locotrack/clamp_border.py) makes the change.
+
+### Same points and same cost
+
+Four sets of simulated pictures (two arms, four backgrounds), each with 8 pictures and 128 points. Places are in
+pixels of a 1280 x 720 picture, compared with ONNX Runtime on the unchanged files. A point is "seen" here when its
+score in ONNX Runtime is above 0.5.
+
+| Difference to ONNX Runtime | rten | tract |
+| --- | --- | --- |
+| Largest place difference, seen points | 0.05 | 0.30 |
+| Largest place difference, all points | 0.35 | 2.04 |
+| Median place difference | below 0.001 | below 0.001 |
+| Largest score difference | 0.0014 | 0.0029 |
+| Points that changed between seen and not seen | 0 of 4096 | 0 of 4096 |
+
+The times are from 4 cores of a busy 32-core server, one run after the other. The picture step ran in 4 copies and
+the point step in 2, each copy on one core, as in the program.
+
+| What was measured | ONNX Runtime | rten | tract |
+| --- | --- | --- | --- |
+| Picture step, one picture on one core | 1.86 s | 2.24 s | 2.06 s |
+| Picture step, 4 copies, per picture | 0.47 s | 0.56 s | 0.52 s |
+| Point step, 8 pictures and 64 points on one core | 2.35 s | 2.85 s | 25 s |
+| Peak memory | 1.3 GB | 1.6 GB | 1.8 GB |
+
+One trap: by default all copies of rten share one set of threads. With one thread in that set, the copies wait for
+each other. In the program each copy has its own thread.
+
+### One full learning run
+
+The same learning run with each engine: the simulated SO-101 arm, plain background, two webcams with 1920 x 1080
+pixels. Both ran at the same time, each on its own 4 cores of the busy server.
+
+| What was measured | ONNX Runtime | rten |
+| --- | --- | --- |
+| Joints learned | 6 of 6 | 6 of 6 |
+| Joints wrong by more than 5 degrees | 0 | 0 |
+| Median axis error | 0.180 degrees | 0.179 degrees |
+| Largest tip error, share of the reach | 0.14% | 0.14% |
+| Following points | 538 s | 628 s |
+| Whole run | 20 min 54 s | 22 min 6 s |
+| Peak memory | 2.5 GB | 2.8 GB |
+
+### Windows
+
+The program and `scene_trial` were cross-built for `x86_64-pc-windows-gnu` with `neural/rten`. They import only
+libraries that are part of Windows (`KERNEL32.dll`, `msvcrt.dll`, `ntdll.dll` and others). For comparison,
+`onnxruntime.dll` 1.23.2 imports `MSVCP140.dll`, `MSVCP140_1.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll`, which
+belong to the Microsoft Visual C++ library. The programs built with rten were not started on a Windows computer.
+
+This holds for the GNU compiler. With the Microsoft compiler (`x86_64-pc-windows-msvc`), a Rust program itself uses
+`VCRUNTIME140.dll` unless it is built with the setting `crt-static`. That build was not tested.
+
+### Limits of this comparison
+
+- Simulated pictures only, on one processor type (Intel or AMD with AVX2, without AVX-512).
+- The server ran other work at the same time, so single times can be off by some percent or more.
+- One learning run with each engine, on one arm.
+- Not measured: macOS, ARM processors, Windows.
+
 ## Reproduce
 
-All numbers are in [tracker-comparison.csv](tracker-comparison.csv). 
+The numbers of the tracker comparison above are in [tracker-comparison.csv](tracker-comparison.csv). 
