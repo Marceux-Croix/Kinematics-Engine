@@ -1,4 +1,4 @@
-pytorch2.16.0:®ÕÊ
+pytorch2.16.0:«åÊ
 ™
 Dmodel.torch_pips_mixer.transformer.layers.0.attn.query_proj.bias_f16@model.torch_pips_mixer.transformer.layers.0.attn.query_proj.bias"Cast*	
 to 
@@ -735,13 +735,38 @@ K/Constant_19_output_0/Constant_19"Constant*
 \
 /Transpose_output_0
 /Constant_19_output_0/Unsqueeze_3_output_0/Unsqueeze_3"	Unsqueeze
-£
+-
+/Unsqueeze_3_output_0border0_shape"Shape
+G
+border0_shape
+border_width_heightborder0_size"Gather*
+axis  
+.
+border0_sizeborder0_float"Cast*	
+to 
+.
+
+border_one
+border0_floatborder0_half"Div
+-
+
+border_one
+border0_halfborder0_high"Sub
+ 
+border0_highborder0_low"Neg
+8
+/Unsqueeze_2_output_0
+border0_lowborder0_above"Max
+0
+border0_above
+border0_highborder0_grid"Min
+™
 /Unsqueeze_3_output_0
-/Unsqueeze_2_output_0/GridSample_output_0/GridSample"
+border0_grid/GridSample_output_0/GridSample"
 GridSample*
 align_corners  *
-mode"bilinear *
-padding_mode"border 
+mode"bilinear *
+padding_mode"zeros 
 `
 /GridSample_output_0
 /Constant_5_output_0/Gather_1_output_0	/Gather_1"Gather*
@@ -882,13 +907,38 @@ K/Constant_40_output_0/Constant_40"Constant*
 ^
 /Transpose_2_output_0
 /Constant_40_output_0/Unsqueeze_9_output_0/Unsqueeze_9"	Unsqueeze
-§
+-
+/Unsqueeze_9_output_0border1_shape"Shape
+G
+border1_shape
+border_width_heightborder1_size"Gather*
+axis  
+.
+border1_sizeborder1_float"Cast*	
+to 
+.
+
+border_one
+border1_floatborder1_half"Div
+-
+
+border_one
+border1_halfborder1_high"Sub
+ 
+border1_highborder1_low"Neg
+8
+/Unsqueeze_8_output_0
+border1_lowborder1_above"Max
+0
+border1_above
+border1_highborder1_grid"Min
+
 /Unsqueeze_9_output_0
-/Unsqueeze_8_output_0/GridSample_1_output_0/GridSample_1"
+border1_grid/GridSample_1_output_0/GridSample_1"
 GridSample*
 align_corners  *
-mode"bilinear *
-padding_mode"border 
+mode"bilinear *
+padding_mode"zeros 
 b
 /GridSample_1_output_0
 /Constant_5_output_0/Gather_8_output_0	/Gather_8"Gather*
@@ -1021,13 +1071,38 @@ K/Constant_58_output_0/Constant_58"Constant*
 `
 /Transpose_4_output_0
 /Constant_58_output_0/Unsqueeze_15_output_0/Unsqueeze_15"	Unsqueeze
-©
+.
+/Unsqueeze_15_output_0border2_shape"Shape
+G
+border2_shape
+border_width_heightborder2_size"Gather*
+axis  
+.
+border2_sizeborder2_float"Cast*	
+to 
+.
+
+border_one
+border2_floatborder2_half"Div
+-
+
+border_one
+border2_halfborder2_high"Sub
+ 
+border2_highborder2_low"Neg
+9
+/Unsqueeze_14_output_0
+border2_lowborder2_above"Max
+0
+border2_above
+border2_highborder2_grid"Min
+ž
 /Unsqueeze_15_output_0
-/Unsqueeze_14_output_0/GridSample_2_output_0/GridSample_2"
+border2_grid/GridSample_2_output_0/GridSample_2"
 GridSample*
 align_corners  *
-mode"bilinear *
-padding_mode"border 
+mode"bilinear *
+padding_mode"zeros 
 d
 /GridSample_2_output_0
 /Constant_5_output_0/Gather_14_output_0
@@ -1152,13 +1227,38 @@ K/Constant_76_output_0/Constant_76"Constant*
 `
 /Transpose_6_output_0
 /Constant_76_output_0/Unsqueeze_21_output_0/Unsqueeze_21"	Unsqueeze
-©
+.
+/Unsqueeze_21_output_0border3_shape"Shape
+G
+border3_shape
+border_width_heightborder3_size"Gather*
+axis  
+.
+border3_sizeborder3_float"Cast*	
+to 
+.
+
+border_one
+border3_floatborder3_half"Div
+-
+
+border_one
+border3_halfborder3_high"Sub
+ 
+border3_highborder3_low"Neg
+9
+/Unsqueeze_20_output_0
+border3_lowborder3_above"Max
+0
+border3_above
+border3_highborder3_grid"Min
+ž
 /Unsqueeze_21_output_0
-/Unsqueeze_20_output_0/GridSample_3_output_0/GridSample_3"
+border3_grid/GridSample_3_output_0/GridSample_3"
 GridSample*
 align_corners  *
-mode"bilinear *
-padding_mode"border 
+mode"bilinear *
+padding_mode"zeros 
 d
 /GridSample_3_output_0
 /Constant_5_output_0/Gather_18_output_0
@@ -1283,13 +1383,38 @@ K/Constant_94_output_0/Constant_94"Constant*
 `
 /Transpose_8_output_0
 /Constant_94_output_0/Unsqueeze_27_output_0/Unsqueeze_27"	Unsqueeze
-©
+.
+/Unsqueeze_27_output_0border4_shape"Shape
+G
+border4_shape
+border_width_heightborder4_size"Gather*
+axis  
+.
+border4_sizeborder4_float"Cast*	
+to 
+.
+
+border_one
+border4_floatborder4_half"Div
+-
+
+border_one
+border4_halfborder4_high"Sub
+ 
+border4_highborder4_low"Neg
+9
+/Unsqueeze_26_output_0
+border4_lowborder4_above"Max
+0
+border4_above
+border4_highborder4_grid"Min
+ž
 /Unsqueeze_27_output_0
-/Unsqueeze_26_output_0/GridSample_4_output_0/GridSample_4"
+border4_grid/GridSample_4_output_0/GridSample_4"
 GridSample*
 align_corners  *
-mode"bilinear *
-padding_mode"border 
+mode"bilinear *
+padding_mode"zeros 
 d
 /GridSample_4_output_0
 /Constant_5_output_0/Gather_22_output_0
@@ -53219,7 +53344,8 @@ F È)e'Ò©[(`(K),3¨,,˜£¨§+'U¦Ý©³'û¤…¤ß(¼')¥è 	 Œ-þÔ)Ð¥É«¢Ä(F!v§/%ù«d©g#Ó«H«•¬
 &ù¤¬$')˜¥†»9%Ž¨ï%¤h&"e¨%%‡!®¨h,ñ&_†3­yªM’©(Cw¬÷!Ö+"¦+Ð¬+ƒ"“%?­[l9-ý¬¸¡%6¬ì(à$6¨Ô¨š  ¤2)g+žü(l¬^*–%L)'-8ªc)K+'+'#d$t-ù Œœœ£,Ò¡ž¥Äª˜¨¨ä¥¨6, (Î£%¬Ø¬>,¥2­Q¦$%|«q"œe=ƒ½¥½¨‹­v§â§5'Ì’(f)ž¤s Î¤ƒ!(Þ¨a¤¿!#±$«¥á%T†«(S$f¬©¥+3
  Zo*Üœ%×¨á¥U«"¬&#W%ž©+¨ÿ&G þ"²6+(<¬’$+D,Í«[©|+ç'•›-¨Ú%O a(%!Ó æ¬;—ªr'¬*ü#‹ŽØ)L¥’—)'%)¨Ý¬-ó«r¤AL¨ˆ¨±—xžÕ!’ O¤+P¨Ï$Ò¨_©d+9)ã,ªŠ§Þ$ú+ž ?&¨à‚Ù(£„+þ§ƒ"ê%ê£å Ä Ï&,RŠ\#˜£V$$’ö!É§,É¨§%Âª™©±¬d+“¥«¦-¬#"U¢	!±&#¥é#sŸñ*'©â§¾8&á*m©'£@*±¢š¢-?'úª‹ë¨æ†ö¨ä¨L¤§’¬’Ô¤Ý¬â%*¼«œ)‡•Æ©H­H*ä"2'ò!,«¾§©5!ƒ#µ)ãœ!ê¤¤Â¢	Í¦\'Ú¥Ý!Ä%X(3+|«A(­È$¿«_¦!ú¥3%­§%G#ëx$,(á"¯¥J*¦,Òžu*oÄ¨½¤X,$º¬, !,8)[-N¦X*¾¨ì(d%à©@)A*Í(s%+*{ý©:(˜\¬wÀ,œ)I¬6¤,^¬)F¤'E¨©z%(§¤ªb ¬¬(	¬œ­¥g*ë©é,>¥%§Ñ¨,­Ÿ3¥—$¦¤È©c¡v¤D)=+Ì"£™¾%Ûü¨g¦4«¹,©1-)Úüè˜Ó'–,Ô©w&
  ì“œ)”«õ*÷#×%D¤WŸð)s,^­S*>¥¬-S¨¹¬å¬à©À©#–¨Óª9­`$°š%+¦£¡(,\¬·«Šªð—î*Â*} —¥¬£*Ë*ã(ä,#)Ýªš+o‰©µ,^(#”­ª¬0©7£Dq-3¦£'ü¤*,ô*Y&1§¤¥Ð£8$"''¤!ÿ 4(¥*"'$©®$-ö'q«@¦©¬õ¨µ)a¬e,oÈ§uœs©X'ê«)g(!­Ž»Î«W€W€€h€ê”Ð¥Í*Ò#¨C'˜ªô£,(¢Ïªx¢<¢Ç(V-v*lž/¡4 ^§e$!ªÛ©B*…+@¬ß§_(r)µ)P§©©³§i k!×¢ ¢¿)'$”õ%3£X«¨ä*?­˜*l1(,¬( E§Õ¤#*l×¤I¦Ù ¨(U+º&b'*­$*œŸH*¢ Þ«à Ø$°&Y*§®,$ª,"$Ì%ô&ø,¦|¥ô¦‰™Z#ï«Ä¥*¤)¦%i(f¨4 ²+µªß¤‡2-‡œÕ§Ú$í )¡+`©b(o!(¨! (Ì«t(d¦¾¥É‡+Ã(Ý¤î˜%í©ó˜ª&•-Ã(#ªP+Ù‡'ç«K£Ë¬(*è¬,¨¨¡)Ïžµ#**ª@¤µ¨z'Ü¤6«ÛÙœ «,¬<+Œ)Ú©³%ê'wÏ—Ù§,g¨–&"f­#Ÿ(&Ü$1ªºª Ÿ(y'µ&f¬·¥×§¢œD'X©#[$##›§¨û¡@ ž§å(*à)Ç&“')|¦)ªð)—¦%¨)e,Þ*V­4 Å&Š¢‰$Þ ñ¥#ªÍ*"©§ÿ©,Ÿ‰©D^ Ž+ð«'Ï£_¡#¦£(¬©
--Ð*H³&«ƒô¬í¢D©Ž¬,¯¢ûœ(º©ê ½¥œ-º¨8¨/«[­Ë!Œ©¦Õ"‡©,Â¤K©"«»ÐªŸ¤2h¤å)#¥¥ü§Z¨áš‡&U'x-M¦ÿ%4«1¤O¨s©¢©Ï¬›¿,%+T¡[ž*W%—ª¥È¦“(ª™W¦ñ¦C¨+;¢Å)Ý©¤Ÿ(,D,×¨à+¢	«-*m(Q&[«.%¬sŸýžS•±&#Q$~,ò¢¬²,ð)¼)þ¨Ý)$¥Œ(§¦å¬ªV%+(¡ož ›Ó))1 ª4 ×¡š+{$j,I)pª©H›*1*L¦f¨Ç$N%n(w©ç$!,åÆ£Qª’'å%%$e£÷˜§"¥Z"
+-Ð*H³&«ƒô¬í¢D©Ž¬,¯¢ûœ(º©ê ½¥œ-º¨8¨/«[­Ë!Œ©¦Õ"‡©,Â¤K©"«»ÐªŸ¤2h¤å)#¥¥ü§Z¨áš‡&U'x-M¦ÿ%4«1¤O¨s©¢©Ï¬›¿,%+T¡[ž*W%—ª¥È¦“(ª™W¦ñ¦C¨+;¢Å)Ý©¤Ÿ(,D,×¨à+¢	«-*m(Q&[«.%¬sŸýžS•±&#Q$~,ò¢¬²,ð)¼)þ¨Ý)$¥Œ(§¦å¬ªV%+(¡ož ›Ó))1 ª4 ×¡š+{$j,I)pª©H›*1*L¦f¨Ç$N%n(w©ç$!,åÆ£Qª’'å%%$e£÷˜§"¥*+Bborder_width_heightJ              *B
+border_oneJ  €?Z"
 low256
 
 T
