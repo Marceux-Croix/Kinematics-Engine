@@ -111,3 +111,28 @@ fn ends_that_lie_several_motor_turns_away_are_found() {
         }
     }
 }
+
+#[test]
+fn solid_shapes_that_are_too_large_do_not_end_the_search_early() {
+    let (mut limits, bus, truth) = narrow("unit-7", 0, [-0.002, 0.002]);
+    let size: f64 = {
+        let joints = truth.joints.iter();
+        let ways = joints.map(|joint| joint.origin.value.translation.vector.norm());
+        ways.sum()
+    };
+    for link in &mut limits.model.links {
+        let start = nalgebra::Point3::origin();
+        let capsules = vec![(start, start, size)];
+        link.body = Some(mechanism::Body {
+            capsules,
+            ..Default::default()
+        });
+    }
+    let model = find(limits, &bus);
+    let (found, real) = (&model.joints[0].range, truth.joints[0].range.value);
+    assert!(found.is_known(), "{found:?}");
+    for (end, real) in found.value.iter().zip(real) {
+        assert!((end - real).abs() < 0.001, "{found:?}");
+    }
+    assert!(model.links.iter().all(|link| link.body.is_some()));
+}

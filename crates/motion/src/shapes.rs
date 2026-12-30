@@ -8,17 +8,13 @@ use nalgebra::Point3;
 /// clearance. It is larger than for other things, because the far side of a learned part
 /// was perhaps never seen.
 const OWN_PARTS: f64 = 3.0;
-/// How deep two capsules of solid shapes may overlap, as a share of the size of the machine,
-/// when nothing else is known about them. Solid shapes are too large by about half of this, so
-/// the real parts do not touch yet. Measured with three simulated arms: with 6%, each loses about
-/// a fifth more of its free positions, and with 12%, most of the gain close to contact is gone.
-const SOLID_OVERLAP: f64 = 0.08;
 
 /// Capsules that stand for the links of one machine.
 pub(crate) struct Shapes {
     /// Capsules of each link, in its own frame.
     parts: Vec<Vec<cover::Capsule>>,
-    /// Two capsules, as numbers in the list of all placed ones, and the least gap between them.
+    /// Two capsules, as numbers in the list of all placed ones, and the least gap between them,
+    /// which is the same for all capsules of two links.
     pairs: Vec<(usize, usize, f64)>,
 }
 
@@ -31,39 +27,31 @@ pub(crate) struct Capsule {
 }
 
 impl Shapes {
-    /// The capsules around the lines between the joints and the followed points. The limit of
-    /// two capsules is the limit of their two links.
+    /// The capsules around the lines between the joints and the followed points.
     pub fn bars(mechanism: &Mechanism, clearance: f64) -> Self {
         let parts = mechanism.links.iter().map(cover::bars).collect();
-        Self::new(mechanism, parts, clearance, None)
+        Self::new(mechanism, parts, clearance)
     }
 
     /// The capsules of the solid shapes. `None` when no link has one.
     ///
-    /// Near a joint, a solid shape also takes material of its neighbor, so many shapes overlap
-    /// where the machine has surely been. The limit of two links would then allow this overlap
-    /// at every place of the two shapes, so here each two capsules also have a limit of their
-    /// own.
+    /// They are too large, by an amount that differs from part to part, so two of them can overlap
+    /// where the machine has surely been. This overlap is an error of the shapes, and it is allowed
+    /// at every place of the two parts. A limit for each two capsules, or one overlap for all
+    /// machines, finds more contacts, but after a complete learning run it refused most free
+    /// positions, and the planner found almost no way.
     pub fn solid(mechanism: &Mechanism, clearance: f64) -> Option<Self> {
         let mut links = mechanism.links.iter();
         if !links.any(|link| link.body.is_some()) {
             return None;
         }
         let parts = mechanism.links.iter().map(cover::cover).collect();
-        let lengths = mechanism.joints.iter().map(|joint| joint.origin.value);
-        let size: f64 = lengths.map(|o| o.translation.vector.norm()).sum();
-        let deepest = SOLID_OVERLAP * size;
-        Some(Self::new(mechanism, parts, clearance, Some(deepest)))
+        Some(Self::new(mechanism, parts, clearance))
     }
 
     /// The learning routine turns each joint alone over its range. Parts that are built close
     /// together come near each other then, so they may come near again.
-    fn new(
-        mechanism: &Mechanism,
-        parts: Vec<Vec<cover::Capsule>>,
-        clearance: f64,
-        overlap: Option<f64>,
-    ) -> Self {
+    fn new(mechanism: &Mechanism, parts: Vec<Vec<cover::Capsule>>, clearance: f64) -> Self {
         let mut shapes = Self {
             parts,
             pairs: vec![],
@@ -96,14 +84,10 @@ impl Shapes {
                 continue;
             }
             let both = numbers(a).flat_map(|one| numbers(b).map(move |other| (one, other)));
-            let both: Vec<_> = both.map(|pair| (pair, least(&pair))).collect();
-            let of_links = kept(both.iter().map(|(_, l)| *l).fold(f64::INFINITY, f64::min));
-            shapes
-                .pairs
-                .extend(both.iter().map(|&((one, other), least)| {
-                    let own = overlap.map(|deepest| kept(least).min(-deepest));
-                    (one, other, own.map_or(of_links, |own| own.max(of_links)))
-                }));
+            let both: Vec<_> = both.collect();
+            let least = kept(both.iter().map(least).fold(f64::INFINITY, f64::min));
+            let limited = both.iter().map(|&(one, other)| (one, other, least));
+            shapes.pairs.extend(limited);
         }
         shapes
     }
@@ -179,31 +163,23 @@ mod tests {
         assert!(!bars.pairs.is_empty());
     }
 
-    /// Each solid shape has a large ball at its joint, which overlaps the part after the next,
-    /// and a thin bar.
     #[test]
-    fn an_overlap_at_the_joint_is_not_allowed_at_the_bar() {
+    fn two_thick_shapes_may_overlap_as_deep_as_they_have_been_and_no_deeper() {
         let mut arm = sim::so101().mechanism;
         for link in &mut arm.links[1..] {
             let (start, end, radius) = link.shape[0];
             link.body = Some(Body {
-                capsules: vec![(start, start, 0.1), (start, end, radius)],
+                capsules: vec![(start, start, radius), (start, end, 2.0 * radius)],
                 ..Default::default()
             });
         }
         let solid = Shapes::solid(&arm, 0.004).unwrap();
-        let placed = solid.place(&arm, &[0.0; 6]);
-        let of = |one: usize, other: usize| {
-            let mut pairs = solid.pairs.iter();
-            let found = pairs.find(|&&(a, b, _)| (a, b) == (one, other));
-            found.expect("a pair").2
-        };
-        // The base has one bar, so link 2 has the capsules 3 and 4, and link 4 has 7 and 8.
-        assert_eq!([3, 4, 7, 8].map(|number| placed[number].link), [2, 2, 4, 4]);
-        assert!(of(3, 7) < 0.0);
-        assert!(of(4, 8) > of(3, 7));
+        assert!(solid.pairs.iter().any(|(_, _, least)| *least < 0.0));
         for at in usual_positions(&arm) {
             assert!(solid.own_distance(&solid.place(&arm, &at)) > 0.0);
         }
+        // The arm folds onto itself, which no joint alone does.
+        let folded = [0.0, -1.7, 1.6, 1.6, 0.0, 0.0];
+        assert!(solid.own_distance(&solid.place(&arm, &folded)) < 0.0);
     }
 }

@@ -57,6 +57,16 @@ fn why_open(ends: &[End; 2], kind: JointKind) -> Option<&'static str> {
     }
 }
 
+/// The model that the search checks its moves with. The solid shapes are too large and would end
+/// the search long before the true end of a joint. The search is slow and gentle and stops at the
+/// first resistance, so the bars are enough here. What it reaches then tells the contact check
+/// how much the shapes overlap by mistake.
+fn without_shapes(model: &Mechanism) -> Mechanism {
+    let mut model = model.clone();
+    model.links.iter_mut().for_each(|link| link.body = None);
+    model
+}
+
 /// How long a person has to look at a stopped arm.
 const PATIENCE: Duration = Duration::from_secs(120);
 const TRIES: usize = 3;
@@ -134,7 +144,7 @@ impl Limits {
         index: usize,
         drive: &MotorDrive,
     ) -> anyhow::Result<Option<[End; 2]>> {
-        let model = self.model.clone();
+        let model = without_shapes(&self.model);
         let around = Surroundings {
             blocks: self.blocks.clone(),
             table: None,
