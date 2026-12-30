@@ -7,6 +7,9 @@ use crate::{
     clutter::desk_clutter,
     exam_scenes::{brick_wall, checked_cloth, screens, tiles},
     film::film,
+    fourth_exam_scenes::{
+        bookshelf, countertop, parquet, pinboard_with_plants, tablecloth, tiled_kitchen,
+    },
     render::hit_capsule,
     second_exam_scenes::{carpet, curtain, posters},
     third_exam_scenes::{cutting_mat, granite, striped_cloth, tool_board, wallpaper, windows},
@@ -49,6 +52,12 @@ pub enum Scene {
     Windows,
     /// A striped cloth, and wallpaper that repeats one flower.
     Wallpaper,
+    /// Bookshelves, and a parquet table. Used only in the fourth final test, as the next two.
+    Bookshelf,
+    /// A speckled countertop, and a tiled wall with utensils.
+    Kitchen,
+    /// A checked cloth, and a pinboard with plants whose leaves sway.
+    Plants,
 }
 
 impl Scene {
@@ -71,6 +80,9 @@ impl Scene {
             "workshop" => Self::Workshop,
             "windows" => Self::Windows,
             "wallpaper" => Self::Wallpaper,
+            "bookshelf" => Self::Bookshelf,
+            "kitchen" => Self::Kitchen,
+            "plants" => Self::Plants,
             _ => return None,
         })
     }
@@ -91,7 +103,7 @@ pub(crate) type Seen = ([f32; 3], f64);
 const TABLE: [f32; 3] = [0.74, 0.74, 0.76];
 const WALL: [f32; 3] = [0.62, 0.65, 0.65];
 /// Distance of the wall from the arm, in lengths of the arm.
-const WALL_AWAY: f64 = 1.7;
+pub(crate) const WALL_AWAY: f64 = 1.7;
 /// The clutter is made for an arm of this length.
 const USUAL_REACH: f64 = 0.4;
 const THINGS: usize = 40;
@@ -126,7 +138,12 @@ impl Surroundings {
     pub fn moves(&self) -> bool {
         matches!(
             self.scene,
-            Scene::Walker | Scene::Film | Scene::Screens | Scene::Curtain | Scene::Windows
+            Scene::Walker
+                | Scene::Film
+                | Scene::Screens
+                | Scene::Curtain
+                | Scene::Windows
+                | Scene::Plants
         )
     }
 
@@ -183,6 +200,9 @@ impl Surroundings {
             Scene::Workshop => cutting_mat([x, y]),
             Scene::Windows => granite([x, y]),
             Scene::Wallpaper => striped_cloth([x, y]),
+            Scene::Bookshelf => parquet([x, y]),
+            Scene::Kitchen => countertop([x, y]),
+            Scene::Plants => tablecloth([x, y]),
             _ => {
                 let away = (x * x + y * y).sqrt().min(3.0) as f32;
                 TABLE.map(|channel| channel * (1.03 - 0.05 * away))
@@ -214,6 +234,9 @@ impl Surroundings {
             Scene::Workshop => tool_board([angle, height]),
             Scene::Windows => windows([angle, height], WALL, time),
             Scene::Wallpaper => wallpaper([angle, height]),
+            Scene::Bookshelf => bookshelf([angle, height]),
+            Scene::Kitchen => tiled_kitchen([angle, height]),
+            Scene::Plants => pinboard_with_plants([angle, height], time),
             Scene::Walker => {
                 // One walk around takes 40 seconds.
                 let person = std::f64::consts::TAU * time / 40.0;
@@ -280,6 +303,9 @@ mod tests {
             Scene::Workshop,
             Scene::Windows,
             Scene::Wallpaper,
+            Scene::Bookshelf,
+            Scene::Kitchen,
+            Scene::Plants,
         ] {
             let around = Surroundings::new(scene, 0.4, [0.1; 3]);
             let changed = (0..60).any(|step| {

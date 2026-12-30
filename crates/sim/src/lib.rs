@@ -16,6 +16,7 @@ mod exam_scenes;
 mod faults;
 mod film;
 mod fourbar;
+mod fourth_exam_scenes;
 mod gripper;
 mod leap_hand;
 mod linkage;
