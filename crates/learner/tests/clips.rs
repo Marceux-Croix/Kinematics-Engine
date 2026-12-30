@@ -17,8 +17,8 @@ const EVERY: usize = 5;
 const ON_THE_RIGHT_PART: f64 = 0.95;
 const JOINTS: usize = 6;
 /// Points that must be followed in each picture, on average: a rigid part shows its motion with
-/// three, and some more make up for lost ones. This was a share of the visible points until
-/// plain places joined the clear ones. Many of those are tried and few are followed.
+/// three, and some more make up for lost ones. It is not a share of the visible points,
+/// because many plain places are tried and few are followed.
 const FOLLOWED: f64 = 4.0 * JOINTS as f64;
 /// A point sits on the outline as often as inside it, so a part within this many pixels
 /// counts as being there.

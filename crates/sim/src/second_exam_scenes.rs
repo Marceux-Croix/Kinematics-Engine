@@ -1,4 +1,4 @@
-//! The patterns of the scenes that are kept for the second final exam of the scene trial. No
+//! The patterns of the scenes of the second final test of the scene trial. No
 //! part of the program was tuned on them.
 //!
 //! Places on the table are in lengths of the arm. On the wall, the first value is the angle

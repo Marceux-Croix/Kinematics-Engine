@@ -259,7 +259,7 @@ fn a_promising_pose_teaches_more() {
     assert!(chosen < others);
 }
 
-/// A survey of arms that were not used to write the estimator. Run it with
+/// A survey of more random arms. Run it with
 /// `cargo test -p estimator --test perfect_tracks survey -- --ignored --nocapture`.
 #[test]
 #[ignore = "takes about a minute"]

@@ -30,13 +30,13 @@ pub enum Scene {
     Walker,
     /// A film is shown on the whole wall.
     Film,
-    /// A brick wall. Kept for the final exam, as the next two.
+    /// A brick wall. Used only in the first final test, as the next two.
     Brick,
     /// A tiled table in two colors.
     Tiles,
     /// A checked cloth on the table and screens on the wall that change their pictures.
     Screens,
-    /// A curtain that sways in the draft. Kept for the second exam, as the next two.
+    /// A curtain that sways in the draft. Used only in the second final test, as the next two.
     Curtain,
     /// A speckled carpet under the machine.
     Carpet,

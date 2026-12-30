@@ -219,7 +219,7 @@ fn one_poor_webcam() {
     assert_eq!(outcome.misled, 0);
 }
 
-/// Random arms that nobody looked at while the program was written.
+/// Random arms that are not used to tune the program.
 #[test]
 #[ignore = "takes several minutes"]
 fn survey_of_random_arms_from_a_poor_webcam() {

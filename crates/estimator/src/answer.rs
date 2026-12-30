@@ -71,7 +71,7 @@ pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit
     }
     let led = with_right_joints(&with_first(moves, leader), structure, noise)?;
     let mut fit = put_back(led, leader);
-    // The unit of length was the distance from the leader. It is always that from the first camera.
+    // The unit of length is always the distance from the first camera.
     let depth = mean_depth(&fit);
     fit.rescale(1.0 / depth);
     let moves = fit.structure.as_joints(seen);
