@@ -2158,6 +2158,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
+name = "touch"
+version = "0.1.0"
+dependencies = [
+ "device",
+ "estimator",
+ "mechanism",
+ "motion",
+ "nalgebra",
+ "rand 0.10.5",
+ "sim",
+ "thiserror",
+]
+
+[[package]]
 name = "tower"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
