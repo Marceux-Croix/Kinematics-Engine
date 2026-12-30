@@ -19,6 +19,7 @@ impl MotorBus for Still {
             velocity: None,
             load: None,
             temperature_celsius: None,
+            power_watts: None,
         })
     }
     fn set_goal(&mut self, id: &MotorId, position: f64) -> Result<(), DeviceError> {

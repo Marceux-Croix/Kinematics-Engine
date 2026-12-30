@@ -2,7 +2,7 @@
 
 use crate::{ArmDesign, Clock, Coupling, motor::Servo};
 use mechanism::{JointId, LinkId, MotorAddress, link_poses};
-use nalgebra::{Isometry3, Vector3, center};
+use nalgebra::{Isometry3, Point3, Vector3, center};
 use std::{
     io,
     net::{Ipv4Addr, SocketAddr, UdpSocket},
@@ -31,6 +31,8 @@ struct State {
     /// Where a hand pulls each joint, and until when it does.
     hands: Vec<Option<f64>>,
     hands_until: Duration,
+    /// A weight that a person fastened to a part: link, point in its frame and kilograms.
+    weight: Option<(usize, Point3<f64>, f64)>,
 }
 
 /// A handle to one simulated world. Clones share the same arm.
@@ -73,6 +75,7 @@ impl SimWorld {
                 servos,
                 joints,
                 simulated_to,
+                weight: None,
             })),
             shown: None,
             shower: Arc::default(),
@@ -200,6 +203,13 @@ impl SimWorld {
         }
     }
 
+    /// Fastens a weight of `kilograms` to a part, at `point` in the frame of the part, or
+    /// takes it off with `None`. Only the motors feel it; the pictures do not show it.
+    pub fn fasten(&self, weight: Option<(LinkId, Point3<f64>, f64)>) {
+        let mut state = self.advance();
+        state.weight = weight.map(|(link, point, kilograms)| (link.0, point, kilograms));
+    }
+
     /// Returns the number of the motor with this address.
     pub(crate) fn servo_index(&self, address: &str) -> Option<usize> {
         let address = MotorAddress(address.into());
@@ -249,7 +259,7 @@ impl SimWorld {
             });
             state.servos[index].push = pull.unwrap_or_default();
         }
-        let holding = holding_torques(&self.design, &state.joints);
+        let holding = holding_torques(&self.design, &state.joints, state.weight);
         for _ in 0..steps {
             step(&self.design, state, &holding);
         }
@@ -328,7 +338,11 @@ fn presses_on_table(design: &ArmDesign, joints: &[f64], index: usize, reached: f
 }
 
 /// Torque that each joint needs against gravity, as a fraction of rated torque.
-fn holding_torques(design: &ArmDesign, joints: &[f64]) -> Vec<f64> {
+fn holding_torques(
+    design: &ArmDesign,
+    joints: &[f64],
+    weight: Option<(usize, Point3<f64>, f64)>,
+) -> Vec<f64> {
     let poses = link_poses(&design.mechanism, joints).expect("valid design");
     let down = Vector3::new(0.0, 0.0, -9.81);
     (0..joints.len())
@@ -345,7 +359,14 @@ fn holding_torques(design: &ArmDesign, joints: &[f64]) -> Vec<f64> {
                     axis.dot(&arm.cross(&(down * design.masses[link])))
                 })
                 .sum();
-            -torque / design.rated_torque
+            let added: f64 = weight
+                .filter(|&(link, ..)| carries(design, joint.child, link))
+                .map(|(link, point, kilograms)| {
+                    let arm = (poses[link] * point).coords - frame.translation.vector;
+                    axis.dot(&arm.cross(&(down * kilograms)))
+                })
+                .unwrap_or(0.0);
+            -(torque + added) / design.rated_torque
         })
         .collect()
 }

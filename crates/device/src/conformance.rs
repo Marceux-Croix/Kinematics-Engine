@@ -8,7 +8,7 @@ mod io;
 
 pub use io::{check_input_bus, check_output_bus};
 
-use crate::{Camera, DeviceError, MotorBus, MotorId};
+use crate::{Camera, DeviceError, MotorBus, MotorId, MotorInfo, MotorState};
 use std::time::Duration;
 
 // Time between two reads of a motor.
@@ -18,7 +18,8 @@ const STEP: Duration = Duration::from_millis(20);
 ///
 /// It checks that `scan` is stable, that an unknown motor and a goal that is not a number are
 /// refused, that time advances, that the goal is reached within 0.01 radians and that a speed cap
-/// of 0.5 radians per second holds (with room up to 0.75).
+/// of 0.5 radians per second holds (with room up to 0.75). Load and power must be numbers when they
+/// are given.
 pub fn check_motor_bus(bus: &mut dyn MotorBus, mut wait: impl FnMut(Duration)) {
     let motors = bus.scan().expect("scan");
     assert!(!motors.is_empty(), "scan found no motors");
@@ -59,6 +60,7 @@ pub fn check_motor_bus(bus: &mut dyn MotorBus, mut wait: impl FnMut(Duration)) {
         for _ in 0..100 {
             wait(STEP);
             let now = bus.read(id).expect("read");
+            check_effort(motor, &now);
             assert!(now.time >= before.time, "motor {id} time goes backward");
             // Two reads may see the same reading when the device is slower.
             let passed = (now.time - before.time).as_secs_f64();
@@ -75,6 +77,22 @@ pub fn check_motor_bus(bus: &mut dyn MotorBus, mut wait: impl FnMut(Duration)) {
 
         bus.set_goal(id, start).expect("return");
         (0..100).for_each(|_| wait(STEP));
+    }
+}
+
+/// The load and the power are optional. A motor that says that it reports its load must give it,
+/// and a value that is given must be a number.
+fn check_effort(motor: &MotorInfo, state: &MotorState) {
+    let id = &motor.id;
+    assert!(
+        !motor.reports_load || state.load.is_some(),
+        "motor {id} gives no load but says that it does"
+    );
+    for value in [state.load, state.power_watts].into_iter().flatten() {
+        assert!(
+            value.is_finite(),
+            "motor {id} reads a value that is not a number"
+        );
     }
 }
 

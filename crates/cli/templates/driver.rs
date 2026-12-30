@@ -48,6 +48,7 @@ impl MotorBus for Devices {
             velocity: Some(0.0),
             load: None,
             temperature_celsius: None,
+            power_watts: None,
         })
     }
 

@@ -56,6 +56,11 @@ pub struct MotorState {
     pub load: Option<f64>,
     /// Temperature of the motor in degrees Celsius.
     pub temperature_celsius: Option<f64>,
+    /// Electrical power that the motor or its driver takes now, in watts. It counts the heat in
+    /// the windings and the work on the load. It is negative when the motor gives power back.
+    /// `None` when the device cannot measure it. No safety check needs it. The program uses it to
+    /// find how the weight is spread over the parts.
+    pub power_watts: Option<f64>,
 }
 
 /// All the motors of a machine.

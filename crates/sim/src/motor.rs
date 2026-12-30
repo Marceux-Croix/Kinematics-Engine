@@ -10,7 +10,10 @@ const STIFFNESS: f64 = 8.0;
 /// torque.
 const SLIP: f64 = 4.0;
 /// Fraction of rated torque lost to friction while turning.
-const FRICTION: f64 = 0.06;
+pub const FRICTION: f64 = 0.06;
+
+/// Speed, in radians per second, below which a motor counts as at rest.
+pub const MOVING: f64 = 1e-3;
 
 /// The state of one simulated servo (a motor that goes to a commanded position). Angles
 /// are in radians.
@@ -29,6 +32,9 @@ pub struct Servo {
     pub torque_on: bool,
     /// Push of a hand, as a fraction of rated torque.
     pub push: f64,
+    /// Direction of the last motion: -1, 1, or 0 before the first. Static friction at rest
+    /// points this way.
+    pub direction: f64,
 }
 
 impl Servo {
@@ -44,6 +50,7 @@ impl Servo {
             torque_cap: 1.0,
             torque_on: true,
             push: 0.0,
+            direction: 0.0,
         }
     }
 
@@ -67,7 +74,11 @@ impl Servo {
         self.velocity += (wanted - self.velocity).clamp(-change, change);
 
         let next = self.position + self.velocity * dt;
-        let friction = if self.velocity.abs() > 1e-3 {
+        let turning = self.velocity.abs() > MOVING;
+        if turning {
+            self.direction = self.velocity.signum();
+        }
+        let friction = if turning {
             FRICTION * self.velocity.signum()
         } else {
             0.0

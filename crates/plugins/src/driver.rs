@@ -161,6 +161,7 @@ impl MotorBus for DriverBus {
             velocity: finite(state.velocity),
             load: finite(state.load),
             temperature_celsius: finite(state.temperature_celsius),
+            power_watts: None,
         })
     }
 

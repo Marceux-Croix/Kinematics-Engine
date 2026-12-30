@@ -76,6 +76,7 @@ impl MotorBus for CountDriver {
             velocity: Some(speed_radians(f64::from(now.speed_centirpm))),
             load: Some(f64::from(now.current_milliamps) / f64::from(motor.rated_milliamps)),
             temperature_celsius: Some(f64::from(now.temperature_decicelsius) / 10.0),
+            power_watts: None,
         })
     }
 
