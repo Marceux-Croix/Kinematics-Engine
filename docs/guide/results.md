@@ -15,7 +15,7 @@ The fourth test is the last one. Its 30 camera positions and three backgrounds w
 leaves that move. With pictures of 1920 x 1080 pixels it passed, with one webcam and with two. With one small picture it did **not**
 pass.
 
-![Runs that learned the whole arm. Recommended webcam position: 18 of 20 with one webcam of 1920 x 1080, 18 of 20 with two, 13 of 20 with one of 1280 x 720. Random positions: 8 of 10, 9 of 9 and 5 of 10](../images/chart-exam.svg)
+![Runs that learned the whole arm. Recommended webcam position: 18 of 20 with one webcam of 1920 x 1080, 18 of 20 with two, 13 of 20 with one of 1280 x 720. Random positions: 8 of 10, 9 of 10 and 5 of 10](../images/chart-exam.svg)
 
 | | Requirement | One webcam, 1920 x 1080 | Two webcams, 1920 x 1080 | One webcam, 1280 x 720 |
 |---|---|---|---|---|
@@ -23,7 +23,7 @@ pass.
 | Typical (median) error of the joint directions, recommended positions | at most 0.5 degrees | 0.24 degrees | 0.20 degrees | 0.25 degrees |
 | Typical (median) error of the tip position, recommended positions | at most 2% of the arm's length | 0.17% | 0.15% | 0.29% |
 | Runs that learned all six joints, recommended positions | at least 16 of 20 | **18 of 20** | **18 of 20** | **13 of 20, not met** |
-| Runs that learned all six joints, random positions | goal: 8 of 10 | 8 of 10 | 9 of 9, one run has not ended | 5 of 10 |
+| Runs that learned all six joints, random positions | goal: 8 of 10 | 8 of 10 | 9 of 10 | 5 of 10 |
 
 - **The wrong joint** was off by 5.9 degrees. The webcam stood 2.9 arm lengths away, so the part was very small in the picture. The
   next version of the program will not accept joints of such small parts.

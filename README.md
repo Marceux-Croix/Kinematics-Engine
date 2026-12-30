@@ -72,7 +72,7 @@ wrong by 5.9 degrees: the picture had only 1280 x 720 pixels, and the webcam sto
 It does not always learn the whole arm. The place of the webcam matters most. A picture of 1920 x 1080 pixels works better than
 one of 1280 x 720. The chart shows the fourth test:
 
-<img src="docs/images/chart-exam.svg" alt="Bar chart. Webcam in a recommended position: 18 of 20 runs with one webcam of 1920 x 1080 pixels, 18 of 20 with two, and 13 of 20 with one of 1280 x 720. In a random position: 8 of 10, 9 of 9 and 5 of 10" width="100%">
+<img src="docs/images/chart-exam.svg" alt="Bar chart. Webcam in a recommended position: 18 of 20 runs with one webcam of 1920 x 1080 pixels, 18 of 20 with two, and 13 of 20 with one of 1280 x 720. In a random position: 8 of 10, 9 of 10 and 5 of 10" width="100%">
 
 The robots stood in front of quiet and busy backgrounds:
 

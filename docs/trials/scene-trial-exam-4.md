@@ -27,10 +27,6 @@ and the true position of the arm's tip, as a share of the arm's length when stre
 | Goal: the same | 18 of 20 | 18 of 20 | 18 of 20 | 13 of 20 |
 | Goal: runs with all six joints learned, random positions | 8 of 10 | 8 of 10 | 9 of 10 | 5 of 10 |
 
-**Runs that have not ended.** One of the 90 runs still calculates: run 928 with two webcams. A run that
-finds no sure answer takes the longest, so it will probably fail. The table
-counts it as a run without a learned arm.
-
 **Time.** Learning took a typical 10 minutes at recommended positions with one webcam of 1920 x 1080 pixels (from 8 to
 34), and 12 with 1280 x 720 pixels (from 8 to 41). Each run had 4 processors of a server. With two
 webcams it took 13 minutes (from 10 to 96).
@@ -90,7 +86,7 @@ the joints learned (of 6) and the median axis error in degrees. "-" means that n
 | 925 | SO-101 | kitchen | 6 | 0.14 | 6 | 0.11 | 6 | 0.15 |
 | 926 | SO-101 | plants | 6 | 0.65 | 6 | 0.30 | 6 | 0.60 |
 | 927 | SO-101 | bookshelf | 0 | - | 6 | 0.70 | 5 | 0.64 |
-| 928 | CR10 | kitchen | 5 | 1.39 | ? | ? | 5 | 0.93 |
+| 928 | CR10 | kitchen | 5 | 1.39 | 5 | 0.25 | 5 | 0.93 |
 | 929 | CR10 | plants | 6 | 0.54 | 6 | 0.43 | 6 | 0.68 |
 | 930 | CR10 | bookshelf | 6 | 0.39 | 6 | 0.32 | 0 | - |
 
@@ -121,6 +117,17 @@ They are the same as in the third final test. Each of the three kinds of runs is
 | Runs with all six joints learned, recommended camera positions | 16 of 20 |
 | Goal: runs with all six joints learned, recommended camera positions | 18 of 20 |
 | Goal: runs with all six joints learned, random camera positions | 8 of 10 |
+
+## Reproduce
+
+Tag `exam-4-freeze` is the program as tested. The camera positions are in `scene-trial-exam-4-runs.txt`, and every run is
+one line in `scene-trial-exam-4-results.csv`. One run is:
+
+    NEURAL=models/locotrack WIDTH=1920 SOFT=1 \
+      cargo run --release -p learner --example scene_trial -- <arm> <scene> <direction> <height> <distance> <view> <seed>
+
+Add `SECOND=60` for the second webcam. For the small webcam, use `WIDTH=1280` without `SOFT`. Each line of the runs file
+holds these words in this order.
 
 ## Reproduce
 
