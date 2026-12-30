@@ -58,6 +58,7 @@ You move a slider, and the joint follows. The program looks about 7 degrees (0.1
 |---|---|
 | A contact is ahead | The machine stops: "The machine stopped, because it would touch something." |
 | The slider asks for a place past the end of the range | The joint stops at the end of the range |
+| A dragged joint comes no nearer to its goal for 2 seconds, for example because its gears give way | The drag ends where the joint is |
 | A joint that follows the dragged one would leave its range | The machine stops: "The machine cannot move farther that way." |
 | The machine is already too close to something | It may only move away from it |
 

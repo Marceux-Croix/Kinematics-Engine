@@ -1,6 +1,7 @@
 //! The one motion that the arm makes now, whatever asked for it: a drag, a jog or a plan.
 
 use crate::{
+    drag::Dragging,
     hold::may_go_on,
     jog::{Jog, Jogging},
     player::{Player, Progress},
@@ -31,7 +32,7 @@ enum Motion {
     #[default]
     Rest,
     /// Joints go where the user drags them.
-    Drag(Vec<Option<f64>>),
+    Drag(Dragging),
     /// A control is held.
     Jog(Jogging),
     /// Planned legs run.
@@ -76,9 +77,6 @@ pub struct Cycle {
     pub reached: Option<Vec<TipTarget>>,
 }
 
-/// A dragged joint this close to its goal has arrived, in motor radians.
-const ARRIVED: f64 = 0.004;
-
 impl Mover {
     /// Sends one joint toward a position, cut to its range. Other dragged joints go on. Ignored for
     /// a passive joint, a joint without a motor or a position that is not a finite number. Replaces
@@ -96,14 +94,14 @@ impl Mover {
             return;
         }
         if !matches!(self.motion, Motion::Drag(_)) {
-            self.motion = Motion::Drag(vec![None; scene.model.joints.len()]);
+            self.motion = Motion::Drag(Dragging::new(scene.model.joints.len()));
         }
-        if let Motion::Drag(goals) = &mut self.motion {
+        if let Motion::Drag(dragging) = &mut self.motion {
             // Joints of one motor follow the joint that was dragged last.
             for other in drives.coupled(joint) {
-                goals[other] = None;
+                dragging.release(other);
             }
-            goals[joint] = Some(position.clamp(range[0], range[1]));
+            dragging.send(joint, position.clamp(range[0], range[1]));
         }
     }
 
@@ -187,15 +185,8 @@ impl Mover {
         let per_joint = drives.per_joint();
         match &mut self.motion {
             Motion::Rest => {}
-            Motion::Drag(goals) => {
-                for ((goal, here), per) in goals.iter_mut().zip(present).zip(&per_joint) {
-                    *goal = goal.filter(|goal| (goal - here).abs() * per > ARRIVED);
-                }
-                let asked: Vec<(usize, f64)> = goals
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(joint, goal)| Some((joint, (*goal)?)))
-                    .collect();
+            Motion::Drag(dragging) => {
+                let asked = dragging.going_on(present, &per_joint, now);
                 let wanted = drives.reach(present, &asked);
                 if takes_out_of_range(scene.model, present, &wanted, &asked) {
                     cycle.blocked = Some(Blocked::EndOfRange);
@@ -243,8 +234,7 @@ impl Mover {
         if cycle.blocked.is_some() {
             cycle.goals = present.iter().copied().map(Some).collect();
         }
-        let arrived =
-            matches!(&self.motion, Motion::Drag(goals) if goals.iter().all(Option::is_none));
+        let arrived = matches!(&self.motion, Motion::Drag(dragging) if dragging.is_over());
         if cycle.blocked.is_some() || cycle.finished || arrived {
             self.motion = Motion::Rest;
         }

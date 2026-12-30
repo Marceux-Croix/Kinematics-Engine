@@ -4,6 +4,7 @@
 //! A joint is a place where two parts of the machine move against each other. A goal is the
 //! position that a joint or motor is told to go to.
 
+mod drag;
 mod grip;
 mod hold;
 mod jog;
