@@ -6,13 +6,13 @@
 
 /// Pixels that are always kept as a distance from the machine. Autofocus moves the edge of the
 /// picture by up to one pixel.
-const LEAST_MARGIN: f64 = 1.0;
+const LEAST_MARGIN: f64 = 2.0;
 /// Largest margin, in pixels. Points with larger errors are on another part.
 const MOST_MARGIN: f64 = 20.0;
 /// The margin covers this share of the looks at the points.
 const COVERED: f64 = 0.99;
 /// Fewest looks that must agree before a cube goes.
-const FEWEST_VOTES: f64 = 3.0;
+const FEWEST_VOTES: f64 = 4.0;
 /// Of the points, this share must be safe with the chosen number of votes.
 const SAFE: f64 = 0.95;
 /// A cube goes only when free looks are this many times more usual than wrong ones at the points.
@@ -73,10 +73,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_good_model_needs_a_small_margin_and_three_looks() {
+    fn a_good_model_needs_a_small_margin_and_few_looks() {
         let trust = Trust::learn(&vec![vec![0.0; 50]; 20]);
         assert_eq!(trust.margin, LEAST_MARGIN);
-        assert!(!trust.carves(2, 50) && trust.carves(3, 50));
+        assert!(!trust.carves(3, 50) && trust.carves(4, 50));
     }
 
     #[test]

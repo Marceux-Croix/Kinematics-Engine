@@ -86,8 +86,8 @@ the machine never moves, so it looks like background, but it can hide a part.
    than the machine was. So a free pixel proves only that the space up to this depth is empty. A pixel that the machine
    never covered proves nothing. This protects a part behind the base or behind a thing on the desk.
 4. **Learn the margin.** The followed points are surely on the part. The program measures how far the outlines put
-   them into the free area. A cube must be at least 1 pixel farther inside the free area than 99% of these looks.
-5. **Vote.** A cube goes when at least 3 looks see through it. If the points of the part often look free too, more looks
+   them into the free area. A cube must be at least 2 pixels farther inside the free area than 99% of these looks.
+5. **Vote.** A cube goes when at least 4 looks see through it. If the points of the part often look free too, more looks
    must agree.
 6. **Clean.** Separate crumbs go. Holes that are closed on all sides are filled.
 
@@ -125,11 +125,53 @@ Each row is one number in the code and the reason for it. "Size" is the length o
 | Narrow gap | 1.2% of the picture width | A band where a round part is as bright as the wall is narrower |
 | Side of a cube | 1/200 of the size | Finer cubes take longer and are finer than the pictures |
 | Block past the points | 6% of the size | Points lie only on the sides that a camera saw. With 5%, the first part of the SO-101 lost 1% |
-| Least margin | 1 pixel | Autofocus moves the edges by up to 1 pixel |
+| Least margin | 2 pixels | Autofocus moves the edges by up to 1 pixel. With 1 pixel and 3 votes, one part of the CR10 lost 5% of its surface |
 | Thickness behind the middle of a part | 3% of the size | The still thing behind a part is behind its back |
-| Votes | 3 | One wrong outline, or two, removes nothing |
+| Votes | 4 | Up to three wrong outlines remove nothing |
 
-RESULTS
+## Measured results
+
+The test compares the shapes with the true meshes of three simulated arms. No run used a real machine. The model is the
+true one with followed points that are 0.4 pixels wrong, and with the last three axes tilted. The webcam has the usual
+faults, but its lens and place in the model are exact, which they are not in a real run. Each run has 120 positions and
+pictures 1280 pixels wide, except the last one, with 250 positions and 1920 pixels.
+
+Each shape has three numbers. **Inside** is the share of the true surface inside the shape; the goal is 98%. The other
+two say how far the surface of the shape is from the true surface: the median and the 95% value, in percent of the
+arm's length. All numbers are the means of the six moving parts.
+
+| Arm, background, webcams, tilt | New surface | New capsules | Bars of the model |
+|---|---|---|---|
+| SO-101, plain, 1, 0 degrees | 100.0% inside, 2.9, 6.8 | 100.0% inside, 5.6, 9.4 | 57.4% inside, 3.4, 5.9 |
+| SO-101, plain, 1, 2 degrees | 100.0% inside, 3.0, 6.7 | 100.0% inside, 5.5, 9.6 | 57.3% inside, 3.4, 5.9 |
+| SO-101, plain, 2, 2 degrees | 99.9% inside, 2.4, 6.6 | 100.0% inside, 4.8, 8.8 | 55.6% inside, 3.2, 5.8 |
+| SO-101, arm-colored, 1, 1 degrees | 99.8% inside, 3.7, 7.1 | 100.0% inside, 6.5, 10.1 | 57.4% inside, 3.4, 5.8 |
+| TM12, plain, 1, 2 degrees | 100.0% inside, 3.2, 7.6 | 100.0% inside, 5.2, 9.7 | 34.6% inside, 2.6, 7.0 |
+| TM12, plain, 2, 2 degrees | 100.0% inside, 3.0, 7.4 | 100.0% inside, 4.8, 9.6 | 34.9% inside, 2.6, 7.0 |
+| TM12, arm-colored, 1, 1 degrees | 100.0% inside, 3.5, 7.6 | 100.0% inside, 5.5, 10.1 | 34.7% inside, 2.6, 7.0 |
+| CR10, plain, 1, 2 degrees | 100.0% inside, 3.3, 7.8 | 100.0% inside, 5.4, 10.3 | 33.3% inside, 3.2, 7.9 |
+| CR10, arm-colored, 1, 1 degrees | 100.0% inside, 3.4, 7.9 | 100.0% inside, 5.6, 10.6 | 33.4% inside, 3.3, 7.9 |
+| CR10, posters, 2, 1 degrees | 100.0% inside, 3.3, 7.7 | 100.0% inside, 5.2, 10.2 | 34.4% inside, 3.2, 7.7 |
+
+The bars of the model hold only a third to a little more than half of the true surface, so a contact
+check with them is not safe. They are often closer to the true surface than the new shapes, because they lie mostly
+inside the part.
+
+The new shapes are too large in three places:
+
+- The first part turns only about the upright axis, and the base hides much of it. Its surface is mostly the end of the
+  block, about 6% of the arm's length too far out.
+- The second part of the two large arms is up to 13% of the arm's length too far out at one end. The cameras see
+  the parts near the base from the fewest sides.
+- Near a joint, a part also gets some material of its neighbor. So the shapes of neighbors, and perhaps of the
+  next part but one, can overlap at positions that the machine has already taken. A contact check must leave out pairs that touch
+  at such positions.
+
+**Time.** The work uses at most four processors. While the computer was busy with other work, 120 pictures took 10 to
+16 seconds, and 500 pictures of two webcams with 1920 pixels took 83 seconds. With less other work, 120 pictures took 4
+to 6 seconds.
+
+`cargo run --release -p body --example body_trial -- so101 plain 1 1280 120 2 3` repeats one row.
 
 ## When it fails
 
@@ -139,6 +181,7 @@ Each row is one case and what happens.
 |---|---|
 | The base of the machine | It never moves, so it gets no shape |
 | A part with fewer than 4 points, or behind a joint that is not learned | It keeps the bars of the model |
+| A webcam lens or place that is a little wrong | Not tested. The margin grows when the points show such an error |
 | A side that no camera sees | The shape stays too large there, and is marked |
 | Material that is round about a joint axis | It looks the same from both parts of the joint, so both get it |
 | A film or a curtain behind the machine | These pixels are unknown and remove nothing, so the shape stays larger |

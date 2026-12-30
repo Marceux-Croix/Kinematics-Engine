@@ -113,6 +113,9 @@ The program knows a link only from the points on it. It draws rounded bars (caps
 each next joint, or toward its points if no joint follows. The radius of a bar is the median distance of the points
 from the line through the bar. The real part can be thicker, or have another shape.
 
+A separate method finds [the solid shape of each part](body-shapes.md) from the pictures. The learning run does not use
+it yet.
+
 **File:** `crates/estimator/src/result.rs`
 
 ## The files
