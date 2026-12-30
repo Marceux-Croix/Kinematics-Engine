@@ -4,6 +4,7 @@
 /// A change of size and place, with a small turn: `now = then * [a -b; b a] + shift`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drift {
+    /// `[a, b]`: the change of size and the turn.
     turn: [f64; 2],
     shift: [f64; 2],
 }
@@ -12,6 +13,7 @@ pub struct Drift {
 type Pair = ([f64; 2], [f64; 2]);
 
 impl Drift {
+    /// No change at all.
     pub const NONE: Self = Self {
         turn: [1.0, 0.0],
         shift: [0.0, 0.0],
@@ -87,6 +89,7 @@ impl Drift {
         })
     }
 
+    /// Where a place of the earlier picture is now.
     fn apply(&self, [x, y]: [f64; 2]) -> [f64; 2] {
         let [a, b] = self.turn;
         [a * x - b * y + self.shift[0], b * x + a * y + self.shift[1]]

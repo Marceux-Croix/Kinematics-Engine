@@ -5,6 +5,7 @@ use std::{panic::resume_unwind, thread, time::Duration};
 use thiserror::Error;
 use vision::{Gray, average};
 
+/// Why the learning stopped.
 #[derive(Debug, Error, PartialEq)]
 pub enum LearnError {
     #[error(transparent)]
@@ -21,6 +22,7 @@ pub enum LearnError {
     CameraLost,
 }
 
+/// The motors and cameras, for moving to a pose and looking.
 pub struct Eyes<'a> {
     pub bus: &'a mut dyn MotorBus,
     pub cameras: &'a mut [Box<dyn Camera>],
@@ -32,6 +34,7 @@ pub struct Eyes<'a> {
 }
 
 const CYCLE: Duration = Duration::from_millis(20);
+/// Most cycles to wait for the motors to come to rest.
 const LONGEST_MOVE: usize = 500;
 /// Readings this close together for `STILL_CYCLES` in a row mean "still".
 const STILL: f64 = 2e-4;
@@ -56,6 +59,7 @@ impl Eyes<'_> {
         Err(LearnError::Held)
     }
 
+    /// Waits until no motor moves, and returns the motor positions.
     fn wait_until_still(&mut self) -> Result<Vec<f64>, LearnError> {
         let mut before = self.positions()?;
         let mut calm = 0;
@@ -97,6 +101,7 @@ impl Eyes<'_> {
         self.move_to(goals)
     }
 
+    /// The present position of each motor, in the order of `motors`.
     pub fn positions(&mut self) -> Result<Vec<f64>, LearnError> {
         let read = |motor| -> Result<f64, LearnError> {
             let state = self.bus.read(motor)?;
@@ -121,6 +126,7 @@ impl Eyes<'_> {
     }
 }
 
+/// Takes one picture with each camera, all at once.
 fn capture_all(cameras: &mut [Box<dyn Camera>]) -> Vec<Result<Frame, DeviceError>> {
     thread::scope(|scope| {
         let looks: Vec<_> = cameras

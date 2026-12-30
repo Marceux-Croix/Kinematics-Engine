@@ -4,6 +4,7 @@ use vision::Gray;
 
 /// Size of the small picture, in pixels.
 pub const WIDTH: usize = 512;
+/// Height of the small picture, in pixels.
 pub const HEIGHT: usize = 384;
 
 /// Blends the pixels around each small pixel, so that fine detail does not flicker. This is
@@ -56,6 +57,8 @@ pub fn to_small([x, y]: [f32; 2], picture: &Gray) -> [f32; 2] {
     ]
 }
 
+/// The opposite of `to_small`: from the small picture to a picture of `width` by
+/// `height` pixels, with pixel centers at whole numbers.
 pub fn to_large([x, y]: [f32; 2], [width, height]: [usize; 2]) -> [f32; 2] {
     [
         x * width as f32 / WIDTH as f32 - 0.5,

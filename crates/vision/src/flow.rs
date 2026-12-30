@@ -4,17 +4,23 @@
 
 use crate::Gray;
 
+/// Half the width of the compared patch, in pixels.
 const REACH: i32 = 7;
+/// Most improvement steps at one picture size.
 const STEPS: usize = 20;
 
 /// How a patch lies in the new picture: its place and a 2 by 2 stretch.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Patch {
+    /// The center, in pixels, with pixel centers at whole numbers.
     pub place: [f32; 2],
+    /// The stretch and turn as `[a, b, c, d]`: the offset `(x, y)` from the center goes to
+    /// `(a x + b y, c x + d y)`.
     pub shape: [f32; 4],
 }
 
 impl Patch {
+    /// A patch at `place` that is not stretched or turned.
     pub fn at(place: [f32; 2]) -> Self {
         Self {
             place,
@@ -47,10 +53,12 @@ pub fn follow(old: &[Gray], new: &[Gray], from: [f32; 2], guess: Patch) -> Optio
     visible.then(|| (patch, likeness(&old[0], &new[0], from, &patch)))
 }
 
+/// The offsets of all pixels of a patch from its center.
 fn offsets() -> impl Iterator<Item = (f32, f32)> {
     (-REACH..=REACH).flat_map(|y| (-REACH..=REACH).map(move |x| (x as f32, y as f32)))
 }
 
+/// Where the offset `(x, y)` from the center of a patch lies in the new picture.
 fn spot(patch: &Patch, x: f32, y: f32) -> (f32, f32) {
     let [a, b, c, d] = patch.shape;
     (

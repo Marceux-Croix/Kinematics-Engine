@@ -6,8 +6,8 @@
 
 use crate::Gray;
 
-/// A picture may shift by this many pixels without a change. With two, slow parts near
-/// the base of a machine look still (measured on eight scenes, 2026-12-29).
+/// A picture may shift by this many pixels without counting as changed. A larger value
+/// makes slow parts near the base of a machine look still.
 const SHIFT: usize = 1;
 
 /// The darkest and the brightest value near each pixel of a picture.
@@ -17,6 +17,7 @@ pub struct Usual {
 }
 
 impl Usual {
+    /// Keeps the range of brightness around each pixel of `picture`.
     pub fn new(picture: &Gray) -> Self {
         let near = |pick: fn(f32, f32) -> f32| {
             let across = spread(&picture.values, 1, picture.width, pick);

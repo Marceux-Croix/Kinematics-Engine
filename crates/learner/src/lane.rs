@@ -14,7 +14,9 @@ const MOST_WAITING: usize = 4;
 /// A tracker that can work on another thread.
 pub type SendTracker = Box<dyn Tracker + Send>;
 
+/// The thread that follows the points of one camera view.
 pub(crate) struct Lane {
+    /// The camera view, as an index of the cameras in `Observations`.
     pub view: usize,
     pub steady: Arc<Steady>,
     moves: mpsc::SyncSender<Move>,
@@ -22,6 +24,7 @@ pub(crate) struct Lane {
     waiting: usize,
 }
 
+/// The pictures of one move, the first of them at pose number `from`.
 struct Move {
     from: usize,
     pictures: Vec<Gray>,
@@ -29,7 +32,9 @@ struct Move {
 
 /// Where the points were in a move that began at pose `from`, picture by picture.
 pub(crate) struct Followed {
+    /// Number of the pose at which the move began.
     pub from: usize,
+    /// For each picture, the place of each point, or `None`.
     pub places: Vec<Vec<Option<Seen>>>,
 }
 
@@ -64,6 +69,8 @@ impl Lane {
         }
     }
 
+    /// Hands the pictures of a move to the thread. It waits when `MOST_WAITING` moves are
+    /// already waiting.
     pub fn follow(&mut self, from: usize, pictures: Vec<Gray>) {
         let sent = self.moves.send(Move { from, pictures });
         sent.expect("the worker runs as long as its lane");

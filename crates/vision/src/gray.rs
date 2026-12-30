@@ -2,10 +2,12 @@
 
 use device::Frame;
 
+/// A picture of brightness only, from 0 to 255, row by row from the top.
 #[derive(Clone, Debug)]
 pub struct Gray {
     pub width: usize,
     pub height: usize,
+    /// The brightness of pixel `(x, y)` is at `y * width + x`.
     pub values: Vec<f32>,
 }
 
@@ -28,6 +30,7 @@ pub fn average(frames: &[Frame]) -> Gray {
 }
 
 impl Gray {
+    /// The brightness of one pixel. Panics outside the picture.
     pub fn at(&self, x: usize, y: usize) -> f32 {
         self.values[y * self.width + x]
     }

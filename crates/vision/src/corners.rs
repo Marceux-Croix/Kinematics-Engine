@@ -3,6 +3,7 @@
 
 use crate::Gray;
 
+/// Half the width, in pixels, of the square around a pixel that is examined.
 const REACH: usize = 4;
 
 /// Up to `count` corners, best first, at least `spacing` pixels apart and only

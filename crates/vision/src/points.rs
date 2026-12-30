@@ -4,10 +4,13 @@ use crate::{
     Gray, corners::find_corners, on_machine::on_machine, owners::owners, tracker::VISIBLE_CHANGE,
 };
 
+/// Most points with clear detail.
 const POINTS: usize = 260;
+/// Least distance between them, in pixels.
 const SPACING: f32 = 7.0;
 /// Between the clear details, places are taken this far apart, in pixels.
 const FILL: usize = 11;
+/// Most points on plain places after each part has its share.
 const MOST_PLAIN: usize = 140;
 /// Every moving part gets this many points, clear and plain together, if it has the room.
 const FAIR: usize = 45;

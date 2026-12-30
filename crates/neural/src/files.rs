@@ -2,8 +2,10 @@
 
 use std::path::{Path, PathBuf};
 
+/// The three files that the neural tracker loads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrackerFiles {
+    /// The ONNX Runtime library, which runs the model files.
     pub library: PathBuf,
     /// Turns one picture into features.
     pub features: PathBuf,

@@ -17,8 +17,11 @@ pub struct Steady {
     background: Vec<[f32; 2]>,
 }
 
+/// Picture sizes that are used, each half the size of the one before.
 const LEVELS: usize = 5;
+/// Most marks of each kind.
 const POINTS: usize = 80;
+/// Least distance between two marks, in pixels.
 const SPACING: f32 = 25.0;
 /// With fewer points than this in the background, nothing can be said.
 const FEWEST: usize = 12;
@@ -30,7 +33,10 @@ const CLEAR: f32 = 2000.0;
 /// Points keep this share of the picture width away from everything that moves. The
 /// middle of a dark arm often looks still, because dark moves in front of dark.
 const AWAY: f32 = 1.0 / 20.0;
+/// A mark counts as found when following it back misses its start by less than this, in
+/// pixels.
 const ROUND_TRIP: f32 = 0.7;
+/// Least likeness of a found mark, up to 1.
 const ALIKE: f32 = 0.8;
 /// A mark that shifted less than this, in pixels, stands where it stood.
 const IN_PLACE: f64 = 1.0;
@@ -66,6 +72,7 @@ impl Steady {
         self
     }
 
+    /// The first picture itself.
     pub fn first(&self) -> &Gray {
         &self.first[0]
     }
@@ -97,6 +104,7 @@ impl Steady {
         (shifts.len() >= FEWEST_AGAIN).then(|| shifts[shifts.len() / 2])
     }
 
+    /// The marks that shifted at most `MOST_BUMPS` times over these pictures.
     fn calm<'a>(&self, marks: &[[f32; 2]], rests: impl Iterator<Item = &'a Gray>) -> Vec<[f32; 2]> {
         let mut last: Vec<[f64; 2]> = marks.iter().map(|spot| outer(*spot)).collect();
         let places = last.clone();

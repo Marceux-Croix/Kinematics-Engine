@@ -6,7 +6,9 @@ use crate::Gray;
 
 /// The search runs in pictures of a quarter of the size.
 const LEVEL: usize = 2;
+/// Half the width of the patch, in pixels of the small picture.
 const REACH: i32 = 3;
+/// Farthest move that is searched, in pixels of the small picture.
 const WIDEST: i32 = 13;
 /// The best place must be this alike.
 const ALIKE: f32 = 0.7;

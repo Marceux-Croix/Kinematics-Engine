@@ -7,13 +7,17 @@ use crate::flow::Patch;
 /// A place in the first picture and the same place now.
 pub(crate) type Pair = ([f32; 2], [f32; 2]);
 
+/// Most neighbors that are looked at.
 const NEIGHBORS: usize = 7;
+/// With fewer neighbors than this, nothing can be said.
 const FEWEST: usize = 4;
 /// A neighbor farther than this in the first picture, in pixels, says little.
 const FARTHEST: f32 = 60.0;
 /// The neighbors must agree with their common motion to within this many pixels.
 const AGREE: f32 = 2.5;
 
+/// Says where the point that was at `start` in the first picture should be now, from the
+/// points around it that were followed. `None` when too few neighbors agree.
 pub(crate) fn guess(start: [f32; 2], followed: &[Pair]) -> Option<Patch> {
     let away = |place: &[f32; 2]| (place[0] - start[0]).hypot(place[1] - start[1]);
     let mut near: Vec<_> = followed

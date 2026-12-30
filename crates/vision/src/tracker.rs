@@ -13,12 +13,14 @@ use std::thread;
 /// Where a point is seen in one picture.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Seen {
+    /// In pixels, from the top left corner of the picture.
     pub place: [f64; 2],
     /// How many times less exact than a sharp place it is.
     pub blur: f64,
 }
 
 impl Seen {
+    /// A place that is as exact as a sharp one.
     pub fn sharp(place: [f64; 2]) -> Self {
         Self { place, blur: 1.0 }
     }
@@ -31,6 +33,8 @@ pub trait Tracker {
     /// pictures for each motor, turned one way and then the other.
     fn start(&mut self, first: Gray, moving: &[Gray]) -> Vec<[f64; 2]>;
 
+    /// Follows the points into the next picture, and gives their places in the order of
+    /// `start`.
     fn next(&mut self, picture: Gray) -> Vec<Option<Seen>>;
 
     /// Goes back to the first picture, because the arm is there again.
@@ -44,15 +48,19 @@ pub trait Tracker {
     }
 }
 
+/// Picture sizes that are used, each half the size of the one before.
 const LEVELS: usize = 4;
 /// Brightness change, in steps of 255, that counts as movement.
 pub const VISIBLE_CHANGE: f32 = 14.0;
 /// A point is lost when following it back misses its start by this many pixels.
 const ROUND_TRIP: f32 = 0.7;
+/// Least likeness to the first picture, up to 1.
 const ALIKE: f32 = 0.80;
 /// A point that comes back without the help of neighbors must match this well.
 const CLEARLY_ALIKE: f32 = 0.93;
 
+/// Follows points by matching small patches from picture to picture. It needs no neural
+/// network.
 #[derive(Default)]
 pub struct ClassicTracker {
     first: Vec<Gray>,
@@ -60,7 +68,9 @@ pub struct ClassicTracker {
     points: Vec<Point>,
 }
 
+/// One point that `ClassicTracker` follows. Places have pixel centers at whole numbers.
 struct Point {
+    /// Its place in the first picture.
     start: [f32; 2],
     /// The patch of the first picture, as it lies in the last picture.
     now: Option<Patch>,
@@ -214,6 +224,7 @@ fn step(
     match_first(first, new, start, guess, ALIKE)
 }
 
+/// Returns the product of two 2 by 2 patch shapes, `a` times `b`.
 fn multiply(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
     [
         a[0] * b[0] + a[1] * b[2],

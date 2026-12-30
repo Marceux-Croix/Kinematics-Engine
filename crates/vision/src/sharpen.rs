@@ -9,7 +9,9 @@ use crate::{
 
 /// The sharp place lies at most this far from the rough one, in pixels.
 const FARTHEST: f32 = 5.0;
+/// Least likeness to the first picture, up to 1.
 const ALIKE: f32 = 0.80;
+/// Picture sizes that are used: full and half.
 const LEVELS: usize = 2;
 
 /// Compares each picture with the first one.
@@ -19,6 +21,7 @@ pub struct Sharpener {
 }
 
 impl Sharpener {
+    /// `starts` are the points in the first picture, with pixel centers at whole numbers.
     pub fn new(first: Gray, starts: Vec<[f32; 2]>) -> Self {
         Self {
             first: first.pyramid(LEVELS),
@@ -26,6 +29,7 @@ impl Sharpener {
         }
     }
 
+    /// The points of the first picture that are looked for.
     pub fn starts(&self) -> &[[f32; 2]] {
         &self.starts
     }

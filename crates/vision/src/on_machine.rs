@@ -8,7 +8,8 @@
 use crate::{Gray, change::Usual};
 
 /// For each pixel, whether it shows a moving part. `moving` holds two pictures for each
-/// motor, turned one way and the other. A single last picture counts for both ways.
+/// motor, turned one way and then the other. A single last picture counts for both ways.
+/// `visible` is the least change of brightness that counts.
 pub fn on_machine(first: &Gray, moving: &[Gray], visible: f32) -> Vec<bool> {
     let usual = Usual::new(first);
     let mut on = vec![false; first.values.len()];
