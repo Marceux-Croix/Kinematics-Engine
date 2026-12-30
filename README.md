@@ -137,7 +137,11 @@ cargo build --release --workspace
 cargo run --release -p workbench
 ```
 
-On Windows, use `scripts\get-runtime.ps1` in the second line. Then open <http://localhost:8740>, press **The area is clear**, and
+On Windows, use `scripts\get-runtime.ps1` in the second line. That library needs the Microsoft Visual C++ library. To
+do without it, leave the second line out and add `--features neural/rten` to the last two lines. The part that
+follows points then takes about 1.2 times as long ([measured](docs/trials/tracker-comparison.md#without-a-library-from-microsoft-2026-12-30)).
+
+Then open <http://localhost:8740>, press **The area is clear**, and
 press **Learn this machine**. The space bar stops the robot at any time.
 
 [Step by step, with pictures](docs/guide/get-started.md) · [Other machines and cameras to try](docs/guide/machines-and-cameras.md)
