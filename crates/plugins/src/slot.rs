@@ -1,5 +1,5 @@
-//! The place of one plugin. A new version takes over only after it has shown on
-//! recorded data that it works, and the old one stays ready.
+//! The slot of one plugin. A new version takes over only after it has shown on recorded calls that
+//! it works, and the old one stays ready in reserve.
 
 use crate::{
     interface::{Answer, Call, Setting},
@@ -9,6 +9,7 @@ use crate::{
 use std::path::Path;
 use thiserror::Error;
 
+/// The plugin in use, the version before it, and the values of its controls.
 pub struct Slot {
     active: Version,
     /// The version from before the last swap, for as long as the session runs.
@@ -24,22 +25,26 @@ pub struct Slot {
     pub returned: Option<String>,
 }
 
+/// One loaded version of a plugin.
 struct Version {
     manifest: Manifest,
     runner: Box<dyn Runner>,
 }
 
+/// Why a new version was not taken. The old one stays.
 #[derive(Debug, Error)]
 #[error("the new version was not taken: {0}")]
 pub struct SwapError(#[from] pub Fault);
 
 impl Version {
+    /// Reads the manifest in `folder` and loads the plugin.
     fn load(folder: &Path, allow_process: bool) -> Result<Self, Fault> {
         let manifest = Manifest::read(folder)?;
         let runner = load(folder, &manifest, allow_process)?;
         Ok(Self { manifest, runner })
     }
 
+    /// Asks this version and checks the answer. Updates `points` when the answer lists points.
     fn call(&mut self, call: &Call, points: &mut usize) -> Result<Answer, Fault> {
         let answer = self.runner.call(call)?;
         call.accepts(&answer, *points).map_err(Fault::Nonsense)?;
@@ -49,6 +54,7 @@ impl Version {
         Ok(answer)
     }
 
+    /// Runs recorded calls and fails at the first bad answer.
     fn rehearse(&mut self, sample: &[Call]) -> Result<(), Fault> {
         let mut points = 0;
         sample
@@ -73,15 +79,18 @@ impl Slot {
         })
     }
 
+    /// Returns the manifest of the version in use.
     pub fn manifest(&self) -> &Manifest {
         &self.active.manifest
     }
 
+    /// Returns the present values of the controls.
     pub fn settings(&self) -> &[Setting] {
         &self.settings
     }
 
-    /// Whether the plugin has this control.
+    /// Sets a control to the nearest value that it can have. Returns `false` when the plugin has no
+    /// such control or the value is not a finite number.
     pub fn set(&mut self, name: &str, value: f64) -> bool {
         let control = self.active.manifest.controls.get(name);
         let value = control.and_then(|control| control.fit(value));
@@ -146,15 +155,25 @@ impl Slot {
         Ok(answer)
     }
 
+    /// Makes the earlier version the active one and asks it. It first gets the tracker calls since
+    /// the last start. Without an earlier version, returns `fault`. When the earlier version fails
+    /// too, returns its fault and keeps it in reserve for the next call.
     fn go_back(&mut self, call: &Call, fault: Fault) -> Result<Answer, Fault> {
         let Some(mut earlier) = self.earlier.take() else {
             return Err(fault);
         };
         let mut points = 0;
-        for past in &self.history {
-            earlier.call(past, &mut points)?;
-        }
-        let answer = earlier.call(call, &mut points)?;
+        let caught_up = self
+            .history
+            .iter()
+            .try_for_each(|past| earlier.call(past, &mut points).map(drop));
+        let answer = match caught_up.and_then(|()| earlier.call(call, &mut points)) {
+            Ok(answer) => answer,
+            Err(fault) => {
+                self.earlier = Some(earlier);
+                return Err(fault);
+            }
+        };
         self.points = points;
         self.active = earlier;
         self.returned = Some(fault.to_string());

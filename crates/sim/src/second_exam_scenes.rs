@@ -6,6 +6,7 @@
 
 use crate::cell_noise::cell_value;
 
+/// Red, green and blue, each from 0 to 1.
 type Color = [f32; 3];
 
 /// A curtain with folds that sway a little in the draft.

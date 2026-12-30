@@ -1,9 +1,12 @@
-//! Finds joint positions that bring the tip to a point (damped least squares).
+//! Inverse kinematics: finds joint positions that bring the tip (the far end of the
+//! machine) to a point, by damped least squares (repeated small corrections, held back
+//! a little so that they stay stable).
 
 use crate::Tip;
 use mechanism::{JointKind, Mechanism, MotorDrives, link_poses, passive_joints, solve_passive};
 use nalgebra::{DMatrix, DVector, Point3, Vector3};
 
+/// Result of a search for joint positions.
 #[derive(Clone, Debug)]
 pub struct Reached {
     pub positions: Vec<f64>,
@@ -11,6 +14,7 @@ pub struct Reached {
     pub miss: f64,
 }
 
+/// Most corrections in one search.
 const STEPS: usize = 200;
 /// Largest change of one motor in one step.
 const LARGEST: f64 = 0.15;
@@ -20,10 +24,10 @@ const ARRIVED: f64 = 1e-3;
 /// Other starts to try when the present pose leads nowhere.
 const OTHER_STARTS: usize = 12;
 
-/// Moves only joints that a motor drives, those of one motor together, and keeps
-/// each inside its range. The
-/// present pose is tried first. The answer is the nearest that the search finds,
-/// so check `miss`.
+/// Returns joint positions that bring the tip to `target`. Moves only joints that a
+/// motor drives, those of one motor together, and keeps each inside its range. The
+/// present pose is tried first. The answer is the nearest that the search finds, so
+/// check `miss`. `None` when the graph or the calculation fails.
 pub fn reach_point(
     mechanism: &Mechanism,
     tip: &Tip,
@@ -77,6 +81,7 @@ pub(crate) struct Motors {
 }
 
 impl Motors {
+    /// Collects the motor data of `mechanism`.
     pub(crate) fn of(mechanism: &Mechanism) -> Self {
         let drives = MotorDrives::of(mechanism);
         Self {
@@ -112,6 +117,8 @@ fn spread(attempt: usize, number: usize) -> f64 {
     (0.5 + attempt as f64 * golden.powi(number as i32)).fract()
 }
 
+/// One search from `start`: moves the tip toward the target step by step and returns
+/// the nearest pose seen.
 fn search(
     mechanism: &Mechanism,
     motors: &Motors,

@@ -1,7 +1,9 @@
-/** Draws the sheet of stickers. */
+/** Draws the sheet of stickers for the page stickers.html. A sticker gives a plain part spots
+ * that a camera can follow. */
 
 import { pattern } from "./pattern";
 
+/** How many strips the sheet has, and how many cells each strip has across and down. */
 const STRIPS = 7;
 const COLUMNS = 34;
 const ROWS = 5;

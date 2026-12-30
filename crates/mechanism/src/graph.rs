@@ -1,4 +1,5 @@
-//! Links as nodes and joints as edges, with loop closures, motors and cameras.
+//! The types of the machine graph: links as nodes and joints as edges, with loop
+//! closures (parts joined in a ring), motors and cameras.
 
 use crate::{actuation::ActuationMap, camera::CameraModel, learned::Learned};
 use nalgebra::{Isometry3, Point3, Vector3};
@@ -6,10 +7,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use thiserror::Error;
 
+/// Index of a link in `Mechanism::links`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct LinkId(pub usize);
 
+/// Index of a joint in `Mechanism::joints`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct JointId(pub usize);
@@ -19,30 +22,41 @@ pub struct JointId(pub usize);
 #[serde(transparent)]
 pub struct MotorAddress(pub String);
 
+/// One rigid part of the machine.
+/// A link "frame" is its own coordinate system, which moves with the link.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Link {
     pub name: String,
     /// Tracked surface points in the link frame.
     pub points: Vec<Learned<Point3<f64>>>,
-    /// Capsules for collision checks and display: two ends and a radius.
+    /// Capsules (cylinders with round ends) for collision checks and display: each is two
+    /// end points in the link frame and a radius.
     pub shape: Vec<(Point3<f64>, Point3<f64>, f64)>,
 }
 
+/// How a joint lets its child link move.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JointKind {
+    /// The child turns about the axis. Positions are in radians.
     Rotating,
+    /// The child slides along the axis. Positions are in length units of the model.
     Sliding,
+    /// The child does not move against its parent.
     Fixed,
 }
 
+/// Whether a motor moves a joint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Drive {
+    /// A motor drives the joint.
     Active,
+    /// No motor drives the joint. It follows the others, for example in a closed loop.
     Passive,
 }
 
+/// A connection that lets the child link move against the parent link.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Joint {
     pub name: String,
@@ -69,12 +83,18 @@ pub struct LoopClosure {
     pub hinged: bool,
 }
 
+/// One motor of the machine and what it can do.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Actuator {
     pub address: MotorAddress,
+    /// Whether the motor can be asked where it is.
     pub reports_position: bool,
+    /// Whether the motor reports how hard it works.
     pub reports_load: bool,
+    /// Most torque (turning force) the motor may use. `None` if not known.
+    /// The unit is that of the motor backend; the MuJoCo export reads newton meters.
     pub torque_limit: Option<f64>,
+    /// Top speed of the motor, in motor units for each second. `None` if not known.
     pub speed_limit: Option<f64>,
 }
 
@@ -82,16 +102,24 @@ pub struct Actuator {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Gripper {
     pub joint: JointId,
+    /// The position of `joint` with the gripper open.
     pub open: f64,
     pub closed: f64,
 }
 
+/// Everything that is known about one machine: its parts, motors and cameras.
+/// Lengths are in the model's own length unit until `millimeters_per_unit` is set.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Mechanism {
+    /// All links. A `LinkId` is an index into this list.
     pub links: Vec<Link>,
+    /// All joints. A `JointId` is an index into this list.
     pub joints: Vec<Joint>,
+    /// Pairs of links that must meet, which closes a ring of parts.
     pub loops: Vec<LoopClosure>,
+    /// All motors.
     pub actuators: Vec<Actuator>,
+    /// How motor positions give joint positions.
     pub actuation: ActuationMap,
     /// What is not known about a motor, in words for the user. For example, a motor that
     /// moves nothing that a camera sees drives no joint.
@@ -100,10 +128,12 @@ pub struct Mechanism {
     pub cameras: Vec<CameraModel>,
     /// Millimeters in one length unit. Unknown until the user gives one length.
     pub millimeters_per_unit: Option<Learned<f64>>,
+    /// The joint that works as a gripper. `None` if none is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gripper: Option<Gripper>,
 }
 
+/// Why a machine graph is not consistent.
 #[derive(Debug, Error, PartialEq)]
 pub enum GraphError {
     #[error("joint {0} names a link that does not exist")]
@@ -151,6 +181,8 @@ impl Mechanism {
         Ok(order)
     }
 
+    /// Checks that every name and index in the description points to something that
+    /// exists, and that the joints form trees (no link has two parents, no cycle).
     pub fn validate(&self) -> Result<(), GraphError> {
         self.joints_from_root()?;
         let link_exists = |link: LinkId| link.0 < self.links.len();

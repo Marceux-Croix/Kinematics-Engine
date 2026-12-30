@@ -1,8 +1,10 @@
-//! A quick test for a second part on one motor: does one more motion explain the points that
-//! do not follow the joint?
+//! A quick test for a second part on one motor: does one more motion explain the points that do
+//! not follow the joint?
 //!
-//! The cameras and the known joints stay as they are, so this takes a small share of the
-//! time of a whole solution. Points that slid along an outline follow no common motion.
+//! What goes in: an answer and the points that do not follow a joint. What comes out: yes or
+//! no. The cameras and the known joints stay as they are, so this takes a small share of the
+//! time of a whole solution. Points that only slid along an outline follow no common motion, so
+//! they give no.
 
 use crate::{
     Fit, Observations, Screw,
@@ -17,14 +19,17 @@ use crate::{
 use mechanism::JointKind;
 use nalgebra::{Point3, Vector3};
 
-/// A point follows when it misses by less than this many times the noise.
+/// A point follows when its usual error is less than this many times the noise.
 const FOLLOWS: f64 = 2.0;
-/// The new motion must explain at least this share of the lost points.
+/// The new motion must explain at least this share of the points that do not follow.
 const GOOD_PART: f64 = 0.35;
+/// When no joint is known, a second part is likely only when more than this share of all points
+/// on the machine does not follow.
 const LARGE_PART: f64 = 0.4;
 
-/// `lost` are the points that do not follow `joint`. `single` has poses in which each joint
-/// moves alone.
+/// Returns whether a second part on the motor of `joint` is likely. `lost` are the points that
+/// do not follow the joint. `single` has poses in which each joint moves alone, and `noise` is
+/// the usual tracking error in pixels.
 pub(crate) fn may_have_second_part(
     fit: &Fit,
     seen: &Observations,
@@ -34,8 +39,8 @@ pub(crate) fn may_have_second_part(
     noise: f64,
 ) -> bool {
     if (0..fit.solved.len()).all(|joint| fit.doubt(joint).is_some()) {
-        // The cameras are not known, so they cannot help to judge. A whole solution is worth
-        // its time only when the joint loses a large part of all points on the machine.
+        // The cameras are not known, so they cannot help to judge. A whole solution is then
+        // worth its time only when the joint loses a large part of all points.
         let on_machine = fit.structure.link_of_track.iter().flatten().count();
         return lost.len() as f64 > LARGE_PART * on_machine as f64;
     }
@@ -60,7 +65,7 @@ pub(crate) fn may_have_second_part(
     most.is_some_and(|most| most >= FEWEST && most as f64 >= GOOD_PART * lost.len() as f64)
 }
 
-/// The same data with only the given tracks. The others are hidden.
+/// Returns the same data with only the given tracks. The others are hidden.
 fn only(seen: &Observations, tracks: &[usize]) -> Observations {
     let mut some = seen.clone();
     for (index, track) in some.tracks.iter_mut().enumerate() {
@@ -71,7 +76,8 @@ fn only(seen: &Observations, tracks: &[usize]) -> Observations {
     some
 }
 
-/// The answer with one more joint on the motor of `joint`, which carries the given points.
+/// Returns the answer with one more joint on the motor of `joint`, which carries the given
+/// points. Its axis is a placeholder.
 fn with_joint(
     fit: &Fit,
     seen: &Observations,

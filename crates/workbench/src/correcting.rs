@@ -17,6 +17,7 @@ const HELPS: f64 = 0.1;
 /// Largest turn of a motor for one correction, in radians.
 const LARGEST: f64 = 0.15;
 
+/// What the user is told when a correction cannot help.
 pub const NO_HELP: &str =
     "The camera could not make the tip more exact, so the machine stays here.";
 
@@ -28,6 +29,7 @@ pub struct Correcting {
     last: Option<f64>,
 }
 
+/// What to do after a look at the tips.
 #[derive(Debug, PartialEq)]
 pub enum Next {
     /// Go to these joint positions, then look again.
@@ -43,6 +45,7 @@ pub fn size(model: &Mechanism) -> f64 {
 }
 
 impl Correcting {
+    /// Starts with no correction made.
     pub fn new(aim: Vec<(usize, Point3<f64>)>) -> Self {
         Self {
             aim,

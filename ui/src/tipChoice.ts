@@ -5,9 +5,11 @@ import type { TipMark } from "./protocol";
 /** How near a press must be to a ball, in pixels of the screen. */
 const NEAR = 16;
 
+/** The tip that the user chose. The 3D view and the pictures share one. */
 export class TipChoice {
   private chosen: number | null = null;
 
+  /** Chooses a tip by its number in the state report. */
   choose(tip: number): void {
     this.chosen = tip;
   }

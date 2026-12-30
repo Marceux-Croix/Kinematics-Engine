@@ -1,32 +1,52 @@
-/** Messages between the workbench and this window. */
+/** Messages between the workbench and this window. They mirror the Rust types of the protocol
+ * crate. A "frame" here is a coordinate system; a link is one rigid part of the machine. */
 
+/** A point or direction: x, y and z. */
 export type Triple = [number, number, number];
 
+/** A value that the program learned from what it saw, with how sure it is. */
 export interface Learned<T> {
+  /** The value. It is only a placeholder when `status` is "unknown". */
   value: T;
+  /** One standard deviation, in the unit of the value (radians for angles), or null. */
   deviation: number | null;
+  /** How far to trust the value. */
   status: "unknown" | "estimated" | "verified";
+  /** Why the value is unknown or uncertain, in words for the user. */
   reason?: string;
 }
 
+/** A place and a turn. */
 export interface Pose {
+  /** The turn as a quaternion (a 4-number form of a rotation) in the order x, y, z, w. */
   rotation: [number, number, number, number];
+  /** The shift, in units of the model. */
   translation: Triple;
 }
 
+/** The connection of two links, which lets one move against the other. */
 export interface Joint {
   name: string;
+  /** Number of the link that carries the joint. */
   parent: number;
+  /** Number of the link that the joint moves. */
   child: number;
+  /** Whether the joint turns, slides or does not move. */
   kind: Learned<"rotating" | "sliding" | "fixed">;
+  /** Pose of the child in the parent at joint position zero. */
   origin: Learned<Pose>;
+  /** The line that the joint turns about or slides along: a direction of length 1 in the child. */
   axis: Learned<Triple>;
+  /** Lowest and highest joint position: radians for a turning joint, units of length for a
+   * sliding one. */
   range: Learned<[number, number]>;
   /** A passive joint has no motor; a closed loop moves it. */
   drive?: "active" | "passive";
 }
 
+/** The model of a machine: its links and the joints between them. */
 export interface Mechanism {
+  /** The rigid parts. The first is the base. */
   links: {
     name: string;
     /** The bar of the part: two ends and a radius. */
@@ -34,16 +54,21 @@ export interface Mechanism {
     /** The followed points of the part, in its own frame. */
     points?: Learned<Triple>[];
   }[];
+  /** The joints. Positions lists use the same order. */
   joints: Joint[];
   /** Links that must meet. A robot file (URDF) cannot describe them. */
   loops?: LoopClosure[];
+  /** The motors, by their address (the name that the device layer gives a motor). */
   actuators?: { address: string }[];
+  /** How far each motor moves each joint: `ratio` joint units per unit of the motor. */
   actuation?: { terms: { motor: string; joint: number; ratio: number }[] };
   /** What is not known about a motor, by its address. */
   motor_notes?: Record<string, string>;
+  /** Millimeters in one unit of length of the model, set after the user measures one distance. */
   millimeters_per_unit?: Learned<number> | null;
   /** Where the cameras stand, in the frame of the first link. */
   cameras?: { pose: Learned<Pose> }[];
+  /** The joint that opens and closes the gripper, with its two positions. */
   gripper?: { joint: number; open: number; closed: number } | null;
 }
 
@@ -53,9 +78,11 @@ export interface LoopClosure {
   pose_a: Pose;
   link_b: number;
   pose_b: Pose;
+  /** Whether the two links can turn about the pin. */
   hinged: boolean;
 }
 
+/** A camera and the size of its pictures in pixels. */
 export interface CameraInfo {
   name: string;
   width: number;
@@ -65,6 +92,7 @@ export interface CameraInfo {
 /** Two opposite corners. */
 export type Box = [Triple, Triple];
 
+/** What one step of a sequence does. */
 export type Action =
   | { do: "pose"; motors: Record<string, number> }
   | { do: "tip"; place: Triple }
@@ -74,14 +102,19 @@ export type Action =
   | { do: "wait"; seconds: number }
   | { do: "repeat"; last: number; times: number };
 
+/** One step of a sequence, with its name. */
 export type Step = { name: string } & Action;
 
+/** A motion that the user builds, step by step. */
 export interface Sequence {
   name: string;
+  /** Fingerprint of the model that the sequence was made with. */
   model: string;
   steps: Step[];
 }
 
+/** The part of the program that a plugin replaces: the file export, the choice of poses while
+ * learning, or the following of points in pictures. */
 export type PluginKind = "exporter" | "explorer" | "tracker";
 
 /** A control that a plugin declares. A switch is 0 or 1. */
@@ -94,13 +127,16 @@ export interface PluginControl {
   value: number;
 }
 
+/** What the window knows about one installed plugin. */
 export interface PluginInfo {
   name: string;
   version: string;
   /** Null when the plugin's own description has a mistake. */
   kind: PluginKind | null;
+  /** Whether the program uses this plugin now. */
   active: boolean;
   controls: PluginControl[];
+  /** What is wrong with the plugin, or null. */
   problem: string | null;
 }
 
@@ -113,22 +149,31 @@ export interface Channel {
   range: [number, number];
 }
 
+/** Sent at the start and each time something in it changes. */
 export interface Hello {
   type: "hello";
+  /** The model of the machine, or null before there is one. */
   model: Mechanism | null;
   /** Whether the program learned the model by itself. */
   learned: boolean;
   simulated: boolean;
+  /** The cameras that were found. */
   cameras: CameraInfo[];
   /** Distances between joint axes that the user can measure on the arm. */
   measurable: { joints: [number, number]; distance: number }[];
+  /** The boxes that the machine must not touch. */
   boxes: Box[];
   /** Height below which the arm has never been. */
   floor: number | null;
+  /** The sequence that is open. */
   sequence: Sequence;
+  /** Names of the saved sequences. */
   saved: string[];
+  /** The installed plugins. */
   plugins: PluginInfo[];
+  /** Outputs of the machine besides motors. */
   outputs: Channel[];
+  /** Inputs of the machine besides cameras. */
   inputs: Channel[];
   /** The step that is not possible, with the reason. */
   problem: [number, string] | null;
@@ -141,23 +186,34 @@ export interface Motor {
   temperature_celsius?: number | null;
 }
 
+/** The two ends of a line on a picture, each as x and y in fractions of the picture's size. */
 export type Line = [[number, number], [number, number]];
 
+/** The present state of the machine, sent again and again. */
 export interface ArmState {
   type: "state";
+  /** Measured joint positions. Null for a joint that no motor reports. */
   joints: (number | null)[];
+  /** Where each joint was last told to go. */
   goals: (number | null)[];
+  /** Place of the tip (the free end of the machine) in the frame of the first link. */
   tip: Triple | null;
   /** Every tip, with where each camera sees it. */
   tips: TipMark[];
+  /** Every motor that was found. */
   motors: Motor[];
+  /** Locked until the user confirms that the area is clear; guiding while a hand leads the
+   * machine. */
   mode: "locked" | "ready" | "guiding" | "stopped";
   /** Share of the learning that is done, while the arm learns. */
   learning: number | null;
+  /** The motion that runs now. `step` is null for a single move. */
   running: { step: number | null; paused: boolean } | null;
+  /** Whether the machine moves or is about to move because somebody asked. */
   busy: boolean;
   /** Cameras that were moved. */
   bumped: number[];
+  /** What the user should know, or null. */
   notice: string | null;
   /** For each camera, the learned links in fractions of the picture. */
   skeletons: Line[][];
@@ -165,16 +221,20 @@ export interface ArmState {
   draft: DraftPose | null;
   /** What each output is set to. */
   outputs: { id: string; value: number }[];
+  /** What each input reads now. Null when a sensor gives no value. */
   readings: { id: string; value: number | null }[];
 }
 
+/** One link of the draft as a line on a picture. */
 export interface DraftLine {
   ends: Line;
   /** Whether the joint that moves this link is known. */
   known: boolean;
 }
 
+/** The draft at the present motor positions. */
 export interface DraftPose {
+  /** Joint positions of the draft. Null for a joint that no motor reports. */
   joints: (number | null)[];
   skeletons: DraftLine[][];
 }
@@ -187,8 +247,11 @@ export interface Draft {
   model: Mechanism | null;
 }
 
+/** One tip of the machine. */
 export interface TipMark {
+  /** In the frame of the first link. */
   place: Triple;
+  /** Where each camera sees it, in fractions of the picture. Null when a camera does not. */
   seen: ([number, number] | null)[];
 }
 
@@ -199,11 +262,14 @@ export interface Preview {
   seconds: number;
 }
 
+/** The program did not accept the last command. */
 export interface Refused {
   type: "refused";
   reason: string;
 }
 
+/** What the window can ask the program to do. Joints are numbered from zero; places are in the
+ * frame of the first link. A "jog" command moves only while it is sent again and again. */
 export type Command =
   | { type: "area_is_clear" | "stop" | "learn" | "look_again" | "end_jog" }
   | { type: "save_sequence" | "check_sequence" | "guide" | "end_guide" }
@@ -227,8 +293,10 @@ export type Command =
   | { type: "set_control"; kind: PluginKind; control: string; value: number }
   | { type: "simulated_hand"; joint: number; position: number | null };
 
+/** Sends one command to the program. */
 export type Send = (command: Command) => void;
 
+/** One camera picture, with three bytes (red, green, blue) for each pixel. */
 export interface Picture {
   camera: number;
   width: number;
@@ -236,7 +304,8 @@ export interface Picture {
   rgb: Uint8Array;
 }
 
-/** Camera number, width and height as big-endian 16-bit numbers, then pixels. */
+/** Reads a binary message as a picture: camera number, width and height as big-endian 16-bit
+ * numbers, then the pixels. */
 export function unpackPicture(data: ArrayBuffer): Picture {
   const head = new DataView(data);
   return {

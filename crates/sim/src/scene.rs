@@ -12,6 +12,7 @@ use crate::{
 };
 use nalgebra::{Point3, Vector3};
 
+/// The kind of table and wall that is drawn around the arm.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Scene {
     /// A light table in front of a plain wall.
@@ -44,6 +45,7 @@ pub enum Scene {
 }
 
 impl Scene {
+    /// Returns the scene with this name, or `None` for an unknown name.
     pub fn by_name(name: &str) -> Option<Self> {
         Some(match name {
             "plain" => Self::Plain,
@@ -85,6 +87,7 @@ const USUAL_REACH: f64 = 0.4;
 const THINGS: usize = 40;
 
 impl Surroundings {
+    /// Makes a scene sized for an arm of length `reach`, in meters.
     pub fn new(scene: Scene, reach: f64, arm_color: [f32; 3]) -> Self {
         let grow = reach / USUAL_REACH;
         let things = match scene {
@@ -151,6 +154,7 @@ impl Surroundings {
         (-b + (b * b - a * c).max(0.0).sqrt()) / a
     }
 
+    /// Returns the color of the table at a place.
     fn table(&self, place: &Point3<f64>) -> [f32; 3] {
         let (x, y) = (place.x / self.reach, place.y / self.reach);
         match self.scene {
@@ -173,6 +177,7 @@ impl Surroundings {
         }
     }
 
+    /// Returns the color of the wall at a place, at a time in seconds.
     fn wall(&self, place: &Point3<f64>, time: f64) -> [f32; 3] {
         let (angle, height) = (place.y.atan2(place.x), place.z / self.reach);
         match self.scene {

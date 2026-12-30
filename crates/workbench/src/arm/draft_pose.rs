@@ -5,6 +5,8 @@ use crate::overlay::draft_skeletons;
 use protocol::DraftPose;
 
 impl Arm {
+    /// The draft at the present motor positions, with its links as lines for each camera.
+    /// `None` without a draft.
     pub(super) fn draft_pose(&self, motors: &[MotorState]) -> Option<DraftPose> {
         let model = self.drafts.shown()?;
         let position = |address: &MotorAddress| {

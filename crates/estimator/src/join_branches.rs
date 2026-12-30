@@ -1,33 +1,38 @@
-//! Lays the answers of two cameras for a machine with several branches on each other.
+//! Lays the answers of two cameras on each other, for a machine with several branches.
 //!
-//! Nothing in the pictures of one camera ties the branches together: each one can be larger
-//! and farther away on its own, and the pictures stay the same. So every branch gets its own
-//! size in each answer. One camera can also take a branch for its mirror image. Such a branch
-//! must not turn the others.
+//! What goes in: the answers that two cameras learned alone, each in its own frame. What comes
+//! out: the size of each branch (for example a finger) in both answers, and the place that
+//! moves the second answer onto the first. Nothing in the pictures of one camera ties the
+//! branches together: each one can be larger and farther away on its own, and the pictures stay
+//! the same. So every branch gets its own size in each answer. One camera can also take a
+//! branch for its mirror image. The axes of such a branch disagree, and it must not turn the
+//! others.
 
 use crate::{Fit, Screw, align::turn_between};
 use nalgebra::{DMatrix, DVector, Isometry3, Matrix3, Rotation3, Translation3, Vector3};
 use std::collections::BTreeMap;
 
-/// The axes of one joint in both answers, each with its movement for each unit of motor
-/// movement.
+/// The axis of one joint in the first and in the other answer, each with its movement for each
+/// unit of motor movement.
 type Pair = [(Screw, f64); 2];
 
-/// Axes of a branch that differ by more than this, in radians, show a mirror image.
+/// A branch whose axes differ by more than this on average (radians, 14 degrees) is a mirror
+/// image in one of the answers.
 const OTHER_IMAGE: f64 = 0.25;
 
 /// How one answer lies on the other.
 struct Laid {
-    /// Applies after the sizes.
+    /// Moves the other answer onto the first, after the sizes were applied.
     place: Isometry3<f64>,
-    /// For each branch the size of the first and of the other answer.
+    /// For each branch, the size factors of the first and of the other answer.
     sizes: Vec<[f64; 2]>,
 }
 
 /// Gives the branches in both answers sizes that agree, and returns the place that moves the
-/// other answer onto the first. Both answers are in the frame of their own camera. With
-/// `is_fixed` the first answer keeps its sizes. With `by` only the branch of that joint counts,
-/// for when the others may be wrong. `None` for a machine with one branch, or when no sizes fit.
+/// other answer onto the first. `both` holds the joints that both know. With `is_fixed` the
+/// first answer keeps its sizes. With `by`, a joint on the base, only the branch of that joint
+/// counts, for when the others may be wrong. `None` for a machine with one branch or with
+/// closed rings, or when no sizes fit.
 pub(crate) fn lay_branches(
     first: &mut Fit,
     other: &mut Fit,
@@ -73,6 +78,8 @@ pub(crate) fn lay_branches(
     Some(laid.place)
 }
 
+/// Finds the turn, the shift and the sizes for the branches. Branches that do not agree with
+/// the turn do not count for the shift. `None` when the sizes have no sensible answer.
 fn lay(branches: &[Vec<Pair>], is_fixed: bool, by: Option<usize>) -> Option<Laid> {
     let turn = by.map_or_else(|| best_turn(branches), |branch| turn_of(&branches[branch]));
     let mut agree: Vec<usize> = (0..branches.len())
@@ -85,7 +92,8 @@ fn lay(branches: &[Vec<Pair>], is_fixed: bool, by: Option<usize>) -> Option<Laid
     }
     let sure: Vec<&Vec<Pair>> = agree.iter().map(|&branch| &branches[branch]).collect();
     let (shift, found) = sizes_and_shift(&sure, &turn, is_fixed)?;
-    // The palm holds the branches near each other, so a branch that is wrong gets a usual size.
+    // The base holds the branches near each other, so a branch that does not agree gets the
+    // mean size of the others.
     let middle = [0, 1].map(|side| found.iter().map(|s| s[side]).sum::<f64>() / found.len() as f64);
     let size_of = |branch: usize| match agree.iter().position(|&b| b == branch) {
         Some(index) => found[index],
@@ -97,7 +105,8 @@ fn lay(branches: &[Vec<Pair>], is_fixed: bool, by: Option<usize>) -> Option<Laid
     })
 }
 
-/// The turn on which the most branches agree.
+/// Returns the turn on which the most branches agree. The turn from each branch alone is tried,
+/// and the one from all branches together.
 fn best_turn(branches: &[Vec<Pair>]) -> Rotation3<f64> {
     let all: Vec<Pair> = branches.iter().flatten().copied().collect();
     let cost = |turn: &Rotation3<f64>| -> f64 {
@@ -112,7 +121,7 @@ fn best_turn(branches: &[Vec<Pair>]) -> Rotation3<f64> {
         .expect("there is the turn of all branches")
 }
 
-/// The turn that lays the axes of the other answer on those of the first.
+/// Returns the turn that lays the axes of the other answer on those of the first.
 fn turn_of(pairs: &[Pair]) -> Rotation3<f64> {
     let [first, other] = [0, 1].map(|side| {
         let axes = pairs.iter().map(|pair| pair[side].0.direction);
@@ -121,7 +130,8 @@ fn turn_of(pairs: &[Pair]) -> Rotation3<f64> {
     turn_between(&other, &first)
 }
 
-/// The usual angle between the axes of a branch in both answers.
+/// Returns the mean angle in radians between the axes of a branch in both answers, after the
+/// turn.
 fn miss(branch: &[Pair], turn: &Rotation3<f64>) -> f64 {
     let angles = branch.iter().map(|[(first, _), (other, _)]| {
         let turned = turn * other.direction.into_inner();
@@ -130,8 +140,14 @@ fn miss(branch: &[Pair], turn: &Rotation3<f64>) -> f64 {
     angles.sum::<f64>() / branch.len() as f64
 }
 
-/// What one joint says: `other * its size + shift - first * its size = 0`, for the part that
-/// is not along the axis. A sliding joint must go equally far in both.
+/// Returns the linear equations that one joint gives, without the part along the axis, because
+/// any place on the axis is as good:
+///
+/// ```text
+/// other * its size + shift - first * its size = 0
+/// ```
+///
+/// A sliding joint has no place, but it must go equally far in both answers.
 fn rule([(first, goal), (other, travel)]: &Pair, turn: &Rotation3<f64>) -> Matrix3x5 {
     let mut rows = Matrix3x5::zeros();
     if first.slides() {
@@ -147,11 +163,13 @@ fn rule([(first, goal), (other, travel)]: &Pair, turn: &Rotation3<f64>) -> Matri
     rows
 }
 
-/// Columns: the size of the first answer, the size of the other one, the shift.
+/// Three equations with five unknowns: the size of the first answer, the size of the other one,
+/// and the three numbers of the shift.
 type Matrix3x5 = nalgebra::SMatrix<f64, 3, 5>;
 
-/// The shift and the sizes of all branches together. The first branch of the first answer
-/// keeps its size, because the size of the whole machine is free.
+/// Solves the equations of all branches together for the shift and the sizes. The first branch
+/// of the first answer keeps its size, because the size of the whole machine is free. `None`
+/// when a size would not be positive.
 fn sizes_and_shift(
     branches: &[&Vec<Pair>],
     turn: &Rotation3<f64>,
@@ -200,7 +218,8 @@ fn sizes_and_shift(
         .then_some((shift, sizes))
 }
 
-/// Makes each branch larger or smaller about the camera.
+/// Makes each branch larger or smaller about the camera, which does not change the pictures of
+/// that camera. `size_of` gives the factor for each joint.
 fn resize(fit: &mut Fit, size_of: impl Fn(usize, &Fit) -> f64) {
     let sizes: Vec<f64> = (0..fit.screws.len())
         .map(|joint| size_of(joint, fit))

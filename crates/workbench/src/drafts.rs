@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 /// The window gets at most one draft in this time.
 const APART: Duration = Duration::from_secs(2);
 
+/// The newest draft of the model and the one that the window shows.
 #[derive(Default)]
 pub struct Drafts {
     /// The newest draft that is not shown yet. An older one that still waited is dropped.
@@ -17,6 +18,7 @@ pub struct Drafts {
 }
 
 impl Drafts {
+    /// Takes a new draft. It is shown by a later `publish`.
     pub fn offer(&mut self, model: Mechanism) {
         self.waiting = Some(model);
     }
@@ -31,6 +33,7 @@ impl Drafts {
         }
     }
 
+    /// Removes every draft.
     pub fn clear(&mut self) {
         self.changed |= self.shown.is_some();
         self.waiting = None;
@@ -38,6 +41,7 @@ impl Drafts {
         self.shown_at = None;
     }
 
+    /// The draft that the window shows now.
     pub fn shown(&self) -> Option<&Mechanism> {
         self.shown.as_ref()
     }

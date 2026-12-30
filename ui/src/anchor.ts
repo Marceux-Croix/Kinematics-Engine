@@ -5,7 +5,8 @@
 import { Matrix4, Quaternion, Vector3 } from "three";
 import type { Mechanism } from "./protocol";
 
-/** Takes a point from the frame of `next` to the frame of `first`. */
+/** Returns the transform that takes a point from the frame of `next` to the frame of `first`,
+ * with the unit of length adjusted. Without a known camera in both, it changes nothing. */
 export function anchorTo(first: Mechanism, next: Mechanism): Matrix4 {
   // The place of a camera that sees too little is only a guess, and shows nothing.
   const placed = (model: Mechanism) => {

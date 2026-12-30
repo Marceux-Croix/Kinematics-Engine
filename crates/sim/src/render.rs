@@ -7,6 +7,7 @@ use nalgebra::{Isometry3, Point3, UnitQuaternion, Vector3};
 /// Rays per pixel along each side. More than one gives smooth edges.
 const FINE: usize = 2;
 
+/// Draws an arm as rounded bars for one camera.
 pub struct Renderer {
     camera: CameraModel,
     size: [usize; 2],
@@ -31,6 +32,7 @@ struct Capsule {
 }
 
 impl Capsule {
+    /// Returns the distance along the ray to the capsule, or `None` for a miss.
     fn hit(&self, eye: &Point3<f64>, ray: &Vector3<f64>) -> Option<f64> {
         hit_capsule(
             eye,
@@ -45,6 +47,7 @@ impl Capsule {
 const LIGHT: Vector3<f64> = Vector3::new(0.35, -0.45, 0.82);
 
 impl Renderer {
+    /// Prepares the rays of the camera and the picture without the arm.
     pub fn new(camera: &CameraModel, size: [u32; 2], clutter: &[Bar]) -> Self {
         let pose = camera.pose.value;
         let size = size.map(|side| side as usize);
@@ -68,6 +71,7 @@ impl Renderer {
         renderer
     }
 
+    /// Returns the picture of the arm at these link poses, as bytes of red, green and blue.
     pub fn draw(&self, design: &ArmDesign, poses: &[Isometry3<f64>]) -> Vec<u8> {
         let capsules: Vec<Capsule> = design
             .mechanism
@@ -130,6 +134,7 @@ impl Renderer {
         })
     }
 
+    /// Returns the color of one pixel: the average of its rays.
     fn color(&self, [column, row]: [usize; 2], capsules: &[Capsule]) -> [u8; 3] {
         let mut sum = [0.0; 3];
         for (down, right) in (0..FINE * FINE).map(|index| (index / FINE, index % FINE)) {
@@ -140,6 +145,7 @@ impl Renderer {
         sum.map(|total| (total / (FINE * FINE) as f64 * 255.0).clamp(0.0, 255.0) as u8)
     }
 
+    /// Returns the color (0 to 1) that one ray sees.
     fn shade(&self, ray: &Vector3<f64>, capsules: &[Capsule]) -> [f64; 3] {
         let nearest = capsules
             .iter()
@@ -165,7 +171,8 @@ impl Renderer {
     }
 }
 
-/// Colors go by the number of a link, so each thing gets one of its own.
+/// Turns one clutter bar into a capsule. Its number in the list is used as the link
+/// number, so that each thing gets a color of its own.
 fn still_thing((index, (start, end, radius)): (usize, &Bar)) -> Capsule {
     let along = (end - start).normalize();
     let turn = UnitQuaternion::rotation_between(&Vector3::z(), &along);
@@ -238,6 +245,8 @@ fn nearest_root(a: f64, b: f64, c: f64) -> Option<f64> {
     Some((-b - inside.sqrt()) / a).filter(|distance| *distance > 0.0)
 }
 
+/// Returns the color of a place on a link, given in the link frame, with the marks of
+/// its surface kind.
 fn link_color(capsule: &Capsule, point: &Point3<f64>) -> [f64; 3] {
     const PLASTIC: [[f64; 3]; 4] = [
         [0.30, 0.33, 0.38],
@@ -258,6 +267,7 @@ fn link_color(capsule: &Capsule, point: &Point3<f64>) -> [f64; 3] {
     PLASTIC[link % PLASTIC.len()].map(|channel| channel * shade)
 }
 
+/// Returns the color of the table at a place, with its grain and grid lines.
 fn table_color(point: &Point3<f64>) -> [f64; 3] {
     let cell = point.coords.map(|value| (value / 0.02).floor() as i64);
     let grain = 0.9 + 0.1 * hash([cell.x, cell.y, 0, 99]);

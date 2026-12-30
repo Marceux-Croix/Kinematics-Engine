@@ -19,6 +19,7 @@ pub struct Sighting {
     pub blur: f64,
 }
 
+/// Where the cameras see the tip.
 #[derive(Clone, Copy, Debug)]
 pub struct Sighted {
     /// Place of the tip in the root frame.
@@ -37,8 +38,9 @@ const PIXEL: f64 = 1.0;
 const SHIFT: f64 = 0.008;
 /// Usual turn of a part against the model, in radians.
 const TURN: f64 = 0.02;
-/// Sightings farther off than this many usual errors count less, and in the end not.
+/// Sightings farther off than this many usual errors count less.
 const FAR: f64 = 2.0;
+/// Sightings farther off than this many usual errors are left out in the last rounds.
 const WRONG: f64 = 4.0;
 const ROUNDS: usize = 8;
 

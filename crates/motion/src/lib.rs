@@ -1,4 +1,5 @@
-//! Turns a target into joint positions, for any mechanism in the graph.
+//! Motion planning: turns a target into joint positions and a timed, contact-free way
+//! there, for any machine graph.
 
 mod collision;
 mod cover;
@@ -6,6 +7,7 @@ mod curve;
 mod path;
 mod reach;
 mod reach_many;
+mod ring_gap;
 mod sighted;
 mod target;
 mod timing;

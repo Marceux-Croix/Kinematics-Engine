@@ -2,21 +2,29 @@
 
 import type { ArmState, Command } from "./protocol";
 
+/** What the user must check before the machine may move. */
 export const SAFETY_CHECK =
   "Check that nobody is near the machine and that you can reach its power switch.";
+/** What the window says when the connection to the program is lost. */
 export const NO_CONNECTION =
-  "This window lost the program, so its Stop button has no effect. Use the power switch if you must stop the machine. Start the workbench program again if it ended.";
+  "The window has no connection to the program, so its Stop button does not work. Use the power switch to stop the machine. Start the workbench program again if it ended.";
 
+/** Picks the color of the status in the masthead. */
 export type StatusTone = "off" | "ready" | "learning" | "moving" | "stopped";
 
+/** The words for the present state of the machine. */
 interface Words {
+  /** A few words for the masthead, such as "Ready". */
   status: string;
   tone: StatusTone;
+  /** What the user should know, or an empty string. */
   notice: string;
   /** Comes before the main action of any screen. */
   first: { label: string; command: Command; cost: string } | null;
 }
 
+/** Turns a state report into words. A locked or stopped machine asks first that the area is
+ * clear. */
 export function describeState(state: ArmState): Words {
   const notice = state.notice ?? "";
   if (state.mode === "locked" || state.mode === "stopped") {
@@ -35,6 +43,7 @@ export function describeState(state: ArmState): Words {
   return { ...doing(state), notice, first: null };
 }
 
+/** Returns the status of a machine that is unlocked. */
 function doing({ mode, learning, running, busy }: ArmState): Pick<Words, "status" | "tone"> {
   if (mode === "guiding") return { status: "Follows your hand", tone: "moving" };
   if (learning !== null) {
@@ -48,4 +57,4 @@ function doing({ mode, learning, running, busy }: ArmState): Pick<Words, "status
 }
 
 /** The label of everything that shows the draft of a learning run. */
-export const DRAFT_LABEL = "What it understands so far";
+export const DRAFT_LABEL = "Learned so far";

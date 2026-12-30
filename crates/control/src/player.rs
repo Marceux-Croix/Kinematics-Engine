@@ -1,4 +1,4 @@
-//! Runs planned legs one after the other. It can pause and go on.
+//! Runs the legs (parts) of a plan one after the other. It can pause and go on.
 
 use crate::grip::Grip;
 use mechanism::MotorDrives;
@@ -13,17 +13,22 @@ pub struct Progress {
     pub paused: bool,
 }
 
+/// The state of a running plan.
 pub struct Player {
+    /// The legs that are left, the present one first.
     legs: VecDeque<Leg>,
     /// Time since the present leg began, without pauses.
     elapsed: Duration,
+    /// Set while a grip leg runs.
     grip: Option<Grip>,
     /// The gripper joint and its goal after it closed or opened. An object may keep
     /// it from the position that the plan expects.
     gripped: Option<(usize, f64)>,
+    /// Whether the user paused.
     paused: bool,
     /// The step that waits for the caller to look at its tips, and their places.
     holding: Option<usize>,
+    /// Arrived tips that the caller has not yet taken.
     reached: Option<Vec<TipTarget>>,
     /// From 0, stopped, to 1, full speed. Pausing slows the arm down smoothly.
     rate: f64,
@@ -37,6 +42,7 @@ const BEHIND: f64 = 0.25;
 const SLOW_DOWN: f64 = 0.4;
 
 impl Player {
+    /// Starts a plan with these legs.
     pub fn new(legs: Vec<Leg>) -> Self {
         Self {
             legs: legs.into(),
@@ -50,6 +56,7 @@ impl Player {
         }
     }
 
+    /// Pauses or continues.
     pub fn pause(&mut self, paused: bool) {
         self.paused = paused;
     }
@@ -60,6 +67,7 @@ impl Player {
         self.reached.take()
     }
 
+    /// Stops waiting for the caller after tips arrived.
     pub fn go_on(&mut self) {
         self.holding = None;
     }
@@ -81,6 +89,7 @@ impl Player {
         }
     }
 
+    /// Returns the present step. `None` when no leg is left and nothing waits.
     pub fn progress(&self) -> Option<Progress> {
         let step = match self.holding {
             Some(step) => step,

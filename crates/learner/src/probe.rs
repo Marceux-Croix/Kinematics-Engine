@@ -7,6 +7,7 @@ use crate::look::LearnError;
 use device::{MotorBus, MotorId, MotorInfo};
 use std::time::Duration;
 
+/// How the search for the ends of a joint moves and pushes.
 pub struct ProbePlan {
     /// Radians per second.
     pub speed: f64,
@@ -36,6 +37,7 @@ impl Default for ProbePlan {
     }
 }
 
+/// One end of the travel of a motor, as a motor position in radians.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum End {
     /// The joint cannot turn farther. The margin is already taken off.
@@ -56,6 +58,7 @@ pub enum Open {
 }
 
 impl End {
+    /// The motor position of this end, proven or not.
     pub fn position(&self) -> f64 {
         match self {
             Self::Found(position) | Self::NotFound(position, _) => *position,
@@ -69,18 +72,23 @@ const CYCLE: Duration = Duration::from_millis(20);
 const LEAD: f64 = 0.04;
 /// Cycles without progress that count as held.
 const HELD_CYCLES: usize = 15;
+/// The least advance, in radians, that counts as progress.
 const PROGRESS: f64 = 0.002;
 /// The second look at an end begins this far before it, in radians.
 const RUN_UP: f64 = 0.25;
 /// Two looks at the same end agree within this many radians.
 const SAME_PLACE: f64 = 0.03;
 
+/// Searches the ends of the motors' travel. Moves motors.
 pub struct Prober<'a> {
+    /// The motors.
     pub bus: &'a mut dyn MotorBus,
+    /// Lets time pass.
     pub wait: &'a mut dyn FnMut(Duration),
     /// Whether a pose is free of contact, from motor positions. Probing never
     /// enters a pose for which this says no.
     pub is_free: &'a dyn Fn(&[f64]) -> bool,
+    /// The speeds, torques and distances of the search.
     pub plan: ProbePlan,
 }
 
@@ -114,6 +122,8 @@ impl Prober<'_> {
         Ok([low, high])
     }
 
+    /// Finds the end in one direction (`sign` is -1 or 1) by two looks, the second with the
+    /// neighbor motors elsewhere. The arm returns to `start`.
     fn probe_end(
         &mut self,
         motors: &[MotorInfo],
@@ -158,6 +168,7 @@ impl Prober<'_> {
         })
     }
 
+    /// Whether all poses on the straight way from `from` to `to` are free of contact.
     fn is_way_free(&self, from: &[f64], to: &[f64]) -> bool {
         const LOOKS: usize = 40;
         (0..=LOOKS).all(|look| {
@@ -245,6 +256,7 @@ impl Prober<'_> {
         Err(LearnError::Held)
     }
 
+    /// The present position of one motor.
     fn position(&mut self, id: &MotorId) -> Result<f64, LearnError> {
         let state = self.bus.read(id)?;
         let lost = || device::DeviceError::Lost(format!("motor {id} gives no position"));
@@ -252,8 +264,10 @@ impl Prober<'_> {
     }
 }
 
+/// Why and where a creeping joint stopped.
 #[derive(Clone, Copy)]
 enum Halt {
+    /// Something holds the joint.
     Held(f64),
     /// The arm would touch itself.
     Forbidden(f64),
@@ -262,12 +276,14 @@ enum Halt {
 }
 
 impl Halt {
+    /// The motor position where the joint stopped.
     fn position(&self) -> f64 {
         match self {
             Self::Held(position) | Self::Forbidden(position) | Self::Far(position) => *position,
         }
     }
 
+    /// Whether the search or the motor's range ended, with nothing met.
     fn is_far(&self) -> bool {
         matches!(self, Self::Far(_))
     }

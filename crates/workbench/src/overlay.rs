@@ -4,6 +4,7 @@ use device::CameraInfo;
 use mechanism::{LinkId, Mechanism, link_poses};
 use protocol::DraftLine;
 
+/// The two ends of a line in a picture.
 type Line = [[f64; 2]; 2];
 
 /// One list of lines per camera, in fractions of the picture. A line behind the

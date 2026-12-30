@@ -1,9 +1,10 @@
-//! The motors of a MuJoCo model: one actuator for each motor, whose control is the
-//! motor's position.
+//! The motors of a MuJoCo model: one actuator (the model's motor) for each motor, whose
+//! control value is the motor's position.
 //!
-//! A motor turns its first joint itself, and `equality/joint` ties its further joints
-//! to that one. Where several motors move one joint, each of them gets a rotor of its
-//! own, and a fixed tendon adds them up.
+//! A motor turns its first joint itself, and `equality/joint` constraints tie its further
+//! joints to that one. Where several motors move one joint, each of them gets a rotor (a
+//! small extra body that only turns) of its own, and a fixed tendon (a weighted sum of
+//! joint positions) adds them up.
 
 use super::{comment, escape, numbers};
 use crate::{ActuationTerm, JointId, JointKind, Mechanism, MotorAddress};
@@ -18,6 +19,7 @@ pub(super) const SMALL_MASS: &str =
 const TURNING: [f64; 2] = [5.0, 0.2];
 const SLIDING: [f64; 2] = [300.0, 5.0];
 
+/// The motor-to-joint terms that have an effect (ratio not zero).
 fn terms(mechanism: &Mechanism) -> impl Iterator<Item = &ActuationTerm> {
     mechanism
         .actuation
@@ -26,10 +28,12 @@ fn terms(mechanism: &Mechanism) -> impl Iterator<Item = &ActuationTerm> {
         .filter(|term| term.ratio != 0.0)
 }
 
+/// The terms of all motors that move `joint`.
 fn motors_of(mechanism: &Mechanism, joint: JointId) -> impl Iterator<Item = &ActuationTerm> {
     terms(mechanism).filter(move |term| term.joint == joint)
 }
 
+/// The terms of all joints that `motor` moves.
 fn joints_of<'a>(
     mechanism: &'a Mechanism,
     motor: &'a MotorAddress,
@@ -50,6 +54,7 @@ fn is_summed(mechanism: &Mechanism, joint: JointId) -> bool {
     motors_of(mechanism, joint).any(|term| has_rotor(mechanism, &term.motor))
 }
 
+/// Name of the rotor of a motor in the model file.
 fn rotor(motor: &MotorAddress) -> String {
     format!("motor {}", escape(&motor.0))
 }
@@ -62,15 +67,18 @@ fn unit(mechanism: &Mechanism, joint: JointId, scale: f64) -> f64 {
     }
 }
 
+/// Position of the joint when its motors are at zero.
 fn offset(mechanism: &Mechanism, joint: JointId) -> f64 {
     let offsets = &mechanism.actuation.joint_offsets;
     offsets.get(&joint).copied().unwrap_or(0.0)
 }
 
+/// Name of the joint, safe for XML.
 fn joint_name(mechanism: &Mechanism, joint: JointId) -> String {
     escape(&mechanism.joints[joint.0].name)
 }
 
+/// Writes a body with one joint for each motor that needs a rotor.
 pub(super) fn write_rotors(text: &mut String, mechanism: &Mechanism) {
     for actuator in &mechanism.actuators {
         let motor = &actuator.address;
@@ -132,7 +140,8 @@ pub(super) fn ties(mechanism: &Mechanism, scale: f64) -> String {
     text
 }
 
-/// The tendons and the actuators.
+/// Writes the tendons and the actuators. Each actuator is a position controller, set so
+/// that its control value is the motor position.
 pub(super) fn write(text: &mut String, mechanism: &Mechanism, scale: f64) {
     let summed: Vec<JointId> = (0..mechanism.joints.len())
         .map(JointId)

@@ -14,8 +14,8 @@ fn usual(model: &Mechanism) -> usize {
     found.unwrap_or_default()
 }
 
-/// A step that holds where every tip is now. A machine with one tip saves it as
-/// before.
+/// A step that holds where every tip is now. A machine with one tip gets the step
+/// for a single tip. `None` when the model has no tip.
 pub(super) fn tips_here(model: &Mechanism, present: &[f64]) -> Option<Action> {
     let places = find_tips(model).into_iter().map(|tip| {
         let place = tip.place(model, present)?;
@@ -37,6 +37,7 @@ pub(super) fn tips_here(model: &Mechanism, present: &[f64]) -> Option<Action> {
 }
 
 impl Arm {
+    /// Moves one tip, or the usual one, to a place. Moves motors.
     pub(super) fn move_tip(&mut self, tip: Option<usize>, place: [f64; 3]) -> Done {
         let model = self.knowledge.model.as_ref().ok_or(NOT_LEARNED)?;
         if find_tips(model).len() <= 1 && tip.is_none_or(|tip| tip == 0) {
@@ -47,6 +48,7 @@ impl Arm {
         self.go(Action::Tips { targets })
     }
 
+    /// The place of each tip and where each camera sees it.
     pub(super) fn tip_marks(&self, present: Option<&[f64]>) -> Vec<TipMark> {
         let model = self.knowledge.model.as_ref();
         let Some((model, present)) = model.zip(present) else {

@@ -1,9 +1,12 @@
-//! Groups the points that one motor moves into rigid parts.
+//! Divides the points that one motor moves into rigid parts.
 //!
-//! Small samples of points are solved, and each solution collects the points that it
-//! explains (random sample consensus, Fischler and Bolles, 1981). First come the points that
-//! turn just as the motor does. They show the axis and the camera. Every other part may then
-//! move in any way in the plane square to that axis.
+//! What goes in: the followed points that the motor of one joint moves. What comes out: groups
+//! of points, each with its motion. Small samples of points are solved, and each solution
+//! collects the points that it explains; the largest collection wins (random sample consensus,
+//! Fischler and Bolles, 1981). First come the points that turn just as the motor does (the
+//! crank). They show the axis and the place of the camera. Every other part may then move in
+//! any way in the plane at right angles to that axis. The step is needed when one motor moves
+//! several parts, as in a linkage, because a single joint then cannot explain the points.
 
 use crate::{
     Fit, Observations,
@@ -17,43 +20,53 @@ use crate::{
 };
 use nalgebra::{Point2, Point3, Vector2, Vector3};
 
-/// A part needs this many points.
+/// A part needs at least this many points.
 pub(crate) const FEWEST: usize = 6;
+/// Points in one sample.
 const IN_SAMPLE: usize = 3;
+/// Samples from the whole picture.
 const SAMPLES: usize = 96;
-/// Most samples of points near each other, and how many neighbors they come from.
+/// Most samples of points near each other.
 const MOST_LOCAL: usize = 160;
+/// The points of such a sample come from this many nearest points, the first one included.
 const NEIGHBORS: usize = 12;
-/// Samples are solved in this many poses, and judged in all.
+/// Samples are solved in this many poses to save time. All poses then judge the result.
 const FEW_POSES: usize = 9;
-/// A point belongs to a part when it usually misses by less than this many times the noise.
-/// Tracks of real pictures drift, so each wider limit is for data that shows no parts with
-/// the one before.
+/// A point belongs to a part when its usual error is less than this many times the noise.
+/// Tracks of real pictures drift, so each wider limit is for data that shows no parts with the
+/// one before.
 pub(crate) const NEAR: [f64; 3] = [2.2, 3.0, 4.0];
-/// Looks are near when the motor went less than this share of its way.
+/// A pose is near the reference when the motor went less than this share of its farthest way.
 const NEAR_LOOKS: f64 = 0.5;
+/// The samples are divided among this many threads.
 const THREADS: usize = 8;
 
-/// Points that move as one part.
+/// Points that move as one rigid part.
 #[derive(Clone)]
 pub(crate) struct Group {
+    /// The tracks of the points.
     pub tracks: Vec<usize>,
+    /// How the part moves, with the places of the same points in the same order.
     pub motion: PartMotion,
 }
 
-/// What the search looks at: the pictures in which only one motor moves.
+/// What the search looks at: the poses in which only the motor of one joint moves.
 #[derive(Clone)]
 pub(crate) struct Scene<'a> {
+    /// All data. Its first camera is the one that looks.
     pub seen: &'a Observations,
+    /// The joint whose motor moves.
     pub joint: usize,
     /// The reference pose and those of the motor alone.
     pub poses: Vec<usize>,
+    /// The usual tracking error in pixels.
     pub noise: f64,
-    /// One of `NEAR`.
+    /// The limit for a point that belongs to a part, one of `NEAR`.
     pub near: f64,
 }
 
 impl<'a> Scene<'a> {
+    /// Collects the poses in which only the motor of `joint` has moved.
     pub fn new(single: &'a Observations, joint: usize, noise: f64, near: f64) -> Self {
         let alone = single.poses_of_motor_alone(joint);
         Self {
@@ -65,12 +78,14 @@ impl<'a> Scene<'a> {
         }
     }
 
+    /// Returns the movement of the motor in each pose of the scene, times `ratio`.
     pub fn amounts(&self, ratio: f64) -> Vec<f64> {
         let amount = |&pose: &usize| ratio * self.seen.moved(pose, self.joint);
         self.poses.iter().map(amount).collect()
     }
 
-    /// Indices of a few poses, spread evenly over the movement, with the reference first.
+    /// Returns places in `poses`: a few of them, spread evenly over the movement, with the
+    /// reference first.
     fn few(&self) -> Vec<usize> {
         let amounts = self.amounts(1.0);
         let mut order: Vec<usize> = (1..self.poses.len()).collect();
@@ -82,7 +97,9 @@ impl<'a> Scene<'a> {
         few
     }
 
-    /// The sightings of the tracks, with poses numbered as in `among`.
+    /// Returns all sightings of the tracks in the poses `among`, which are places in `poses`.
+    /// In the result, poses and points have the numbers of their places in `among` and
+    /// `tracks`.
     pub fn looks(&self, tracks: &[usize], among: &[usize]) -> Vec<Look> {
         let of_track = |(point, &track): (usize, &usize)| {
             let track = &self.seen.tracks[track];
@@ -103,7 +120,8 @@ impl<'a> Scene<'a> {
         tracks.iter().enumerate().flat_map(of_track).collect()
     }
 
-    /// The tracks that a motion explains, with their places.
+    /// Returns the tracks that a motion explains within the limit, with their places. The
+    /// motion must cover all poses of the scene.
     pub fn followers(&self, fit: &Fit, motion: PartMotion, tracks: &[usize]) -> Group {
         let all: Vec<usize> = (0..self.poses.len()).collect();
         let amounts = self.amounts(1.0);
@@ -131,6 +149,7 @@ impl<'a> Scene<'a> {
         group
     }
 
+    /// Prepares the calculation of the motion of one part, with the lens and the axis of `fit`.
     pub fn part<'b>(&self, fit: &'b Fit, amounts: &'b [f64], looks: &'b [Look]) -> Part<'b> {
         Part {
             lens: &fit.lenses[0],
@@ -142,7 +161,8 @@ impl<'a> Scene<'a> {
     }
 }
 
-/// The motion of the part that a joint turns by itself.
+/// Returns the motion of a part that turns about the axis of `joint`. `turns` holds the turn in
+/// each pose in radians. The result has no points.
 pub(crate) fn motion_of_joint(fit: &Fit, joint: usize, turns: Vec<f64>) -> PartMotion {
     let axis = &fit.screws[joint];
     let [a, b] = axis.sideways();
@@ -156,8 +176,9 @@ pub(crate) fn motion_of_joint(fit: &Fit, joint: usize, turns: Vec<f64>) -> PartM
     }
 }
 
-/// A link of an answer as a part that moves in the plane square to the axis of `joint`. `data`
-/// has a column for each joint of the answer.
+/// Returns a link of an answer as a part that moves in the plane at right angles to the axis of
+/// `joint`. `data` has a column for each joint of the answer, and `poses` are the poses to
+/// describe.
 pub(crate) fn group_of_link(
     fit: &Fit,
     data: &Observations,
@@ -195,8 +216,9 @@ pub(crate) fn group_of_link(
     }
 }
 
-/// The largest group of points that turn just as the motor does, with an answer for them.
-/// `blank` holds a usual lens and an unknown joint.
+/// Returns the largest group of points that turn just as the motor does, with an answer in
+/// which the joint carries them. `blank` holds a usual lens and a joint whose axis is not
+/// known. `None` when no group is large enough.
 pub(crate) fn turning_part(blank: &Fit, scene: &Scene, tracks: &[usize]) -> Option<(Group, Fit)> {
     if tracks.len() < FEWEST {
         return None;
@@ -205,8 +227,8 @@ pub(crate) fn turning_part(blank: &Fit, scene: &Scene, tracks: &[usize]) -> Opti
     let short = scene.seen.only_poses(few[1..].iter().copied());
     let joint = scene.joint;
     let free = options(scene.noise, 12, 1.5, Free::EverythingButLenses);
-    // A part that turned far in a few looks only is found from the other looks first. No small
-    // step leads from a wrong axis to the far ones.
+    // When the motor turned far in only a few poses, the axis is first found from the other
+    // poses. From a wrong axis, no small step leads to the far poses.
     let farthest = few.iter().map(|&pose| scene.seen.moved(pose, joint).abs());
     let farthest = farthest.fold(0.0, f64::max);
     let is_near = |pose: &usize| scene.seen.moved(*pose, joint).abs() < NEAR_LOOKS * farthest;
@@ -237,7 +259,8 @@ pub(crate) fn turning_part(blank: &Fit, scene: &Scene, tracks: &[usize]) -> Opti
         if group.tracks.len() < FEWEST {
             return None;
         }
-        // All the points of the group now correct the axis, and with it the group.
+        // All points of the group now correct the axis. The better axis then collects the group
+        // again.
         for (link, point) in fit.structure.link_of_track.iter_mut().zip(&mut fit.points) {
             (*link, *point) = (None, None);
         }
@@ -254,7 +277,9 @@ pub(crate) fn turning_part(blank: &Fit, scene: &Scene, tracks: &[usize]) -> Opti
     (group.tracks.len() >= FEWEST).then_some((group, fit))
 }
 
-/// The other parts, largest first. `crank` shows the camera and the axis.
+/// Returns the parts among `tracks` in the order in which they are found, usually the largest
+/// first. `crank` is an answer that shows the lens and the direction of the axis. Each part
+/// that is found takes its points out of the search.
 pub(crate) fn moving_parts(crank: &Fit, scene: &Scene, tracks: &[usize]) -> Vec<Group> {
     let few = scene.few();
     let every: Vec<usize> = (0..scene.poses.len()).collect();
@@ -275,7 +300,8 @@ pub(crate) fn moving_parts(crank: &Fit, scene: &Scene, tracks: &[usize]) -> Vec<
         let found = in_threads(&samples, |sample| {
             let looks = scene.looks(sample, &few);
             let rough = scene.part(crank, &short, &looks).solve(starts(sample));
-            // The sample knows a few poses. Its points then show all the others.
+            // The sample was solved in a few poses only. The places of its points now give the
+            // motion in all others.
             let looks = scene.looks(sample, &every);
             let motion = rough.and_then(|rough| {
                 scene
@@ -310,9 +336,12 @@ pub(crate) fn moving_parts(crank: &Fit, scene: &Scene, tracks: &[usize]) -> Vec<
     parts
 }
 
-/// The place on a line of sight in the plane in which the crank turns, or as far away as
-/// the crank when the plane is seen from its edge.
+/// Returns a start for the place of a point: where its line of sight meets the plane in which
+/// the crank turns. When the camera sees that plane nearly from its edge, the point goes to the
+/// depth of the crank.
 pub(crate) fn on_plane(crank: &Fit, joint: usize, pixel: [f64; 2]) -> Point3<f64> {
+    /// Cosine of the angle between the line of sight and the axis below which the plane is seen
+    /// from its edge.
     const EDGE: f64 = 0.2;
     let own = crank.points.iter().zip(&crank.structure.link_of_track);
     let own = own.filter(|(_, link)| **link == Some(joint));
@@ -332,7 +361,8 @@ pub(crate) fn on_plane(crank: &Fit, joint: usize, pixel: [f64; 2]) -> Point3<f64
     }
 }
 
-/// The best result over all samples: the one with the largest count.
+/// Runs `work` on each sample and returns the result with the largest count. `None` without
+/// samples.
 fn in_threads<T: Send>(
     samples: &[Vec<usize>],
     work: impl Fn(&[usize]) -> (usize, T) + Sync,
@@ -345,9 +375,9 @@ fn in_threads<T: Send>(
     all.max_by_key(|result| result.0).map(|(_, result)| result)
 }
 
-/// Samples of the tracks, the same in each run. Some come from the whole picture, and they
-/// show a large part well. The others hold points near each other, because a part with few
-/// points hardly ever fills a sample of the first kind.
+/// Returns samples of the tracks, the same ones in each run. Some come from the whole picture
+/// and show a large part well. The others hold points near each other, because the points of a
+/// small part hardly ever fill a sample of the first kind.
 fn samples(seen: &Observations, tracks: &[usize]) -> Vec<Vec<usize>> {
     let mut random = Random(tracks.len() as u64);
     let mut sample = |first: usize, among: &[usize]| {
@@ -376,10 +406,12 @@ fn samples(seen: &Observations, tracks: &[usize]) -> Vec<Vec<usize>> {
     all
 }
 
-/// Numbers that look random and are the same in each run, so that a solution repeats.
+/// Makes numbers that look random but are the same in each run, so that a result can be
+/// repeated (the SplitMix64 method).
 struct Random(u64);
 
 impl Random {
+    /// Returns the next number, from 0 to `count - 1`.
     fn below(&mut self, count: usize) -> usize {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut mixed = self.0;

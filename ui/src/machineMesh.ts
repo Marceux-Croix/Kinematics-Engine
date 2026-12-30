@@ -7,6 +7,7 @@ import { LoopPins } from "./loopPins";
 import type { Mechanism } from "./protocol";
 import { RangeRings } from "./rangeRings";
 
+/** All drawings of one model in the 3D view. */
 export class MachineMesh {
   readonly group = new Group();
   readonly arm: ArmMesh;
@@ -38,6 +39,7 @@ export class MachineMesh {
     this.pins.place(positions);
   }
 
+  /** Frees the graphics memory and removes the machine from the scene. */
   dispose(): void {
     this.arm.dispose();
     this.ghost?.dispose();

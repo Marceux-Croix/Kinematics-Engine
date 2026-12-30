@@ -1,12 +1,12 @@
-//! The program side of a driver plugin: it answers the calls of the interface with
-//! the devices that it is given, so a driver in Rust only implements them.
+//! The plugin side of a driver that runs as a program: it answers the calls of the interface with
+//! the devices that it is given, so a driver in Rust only implements the `device` traits.
 
 use crate::interface::{Answer, Call, Input, InputState, Inventory, Motor, MotorState, Output};
 use device::{DeviceError, InputBus, MotorBus, MotorId, OutputBus};
 use std::io::{self, BufRead, Write};
 
-/// Serves until the input ends. Then it puts every device at rest, because nobody
-/// watches them any more.
+/// Answers calls until the input ends or a line cannot be read as a call. Then it puts every device
+/// at rest, because nobody watches them any more.
 pub fn serve_driver<D: MotorBus + OutputBus + InputBus>(
     devices: &mut D,
     input: impl BufRead,
@@ -17,6 +17,7 @@ pub fn serve_driver<D: MotorBus + OutputBus + InputBus>(
     served
 }
 
+/// Answers each call line. A device error becomes `Answer::Failed`.
 fn answer_all<D: MotorBus + OutputBus + InputBus>(
     devices: &mut D,
     input: impl BufRead,
@@ -33,6 +34,8 @@ fn answer_all<D: MotorBus + OutputBus + InputBus>(
     Ok(())
 }
 
+/// Sets every output to its value at rest and tells every motor to hold where it is. Errors are
+/// ignored, so that the other devices are still told.
 fn rest<D: MotorBus + OutputBus>(devices: &mut D) {
     for output in devices.outputs().unwrap_or_default() {
         let _ = devices.set_output(&output.id, output.safe);
@@ -48,6 +51,7 @@ fn rest<D: MotorBus + OutputBus>(devices: &mut D) {
     }
 }
 
+/// Carries out one driver call on the devices.
 fn answer<D: MotorBus + OutputBus + InputBus>(
     devices: &mut D,
     call: Call,
@@ -95,6 +99,7 @@ fn answer<D: MotorBus + OutputBus + InputBus>(
     })
 }
 
+/// Lists all devices in the form of the interface.
 fn inventory<D: MotorBus + OutputBus + InputBus>(
     devices: &mut D,
 ) -> Result<Inventory, DeviceError> {

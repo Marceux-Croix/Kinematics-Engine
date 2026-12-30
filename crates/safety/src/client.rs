@@ -1,4 +1,6 @@
-//! The core's side: a motor bus that asks the safety process for everything.
+//! The side of the core (the main program): `GuardedBus` starts the safety process and offers the
+//! motor, output and input traits. A call that changes something is only a request: the safety
+//! process may cut it or ignore it.
 
 use crate::messages::{Mode, Report, Request};
 use device::{
@@ -10,39 +12,60 @@ use std::{
     process::{Child, ChildStdin, Command, Stdio},
     sync::{Arc, Condvar, Mutex, MutexGuard},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-/// Clones share one safety process.
+/// A connection to the safety process. Clones share the process.
 #[derive(Clone)]
 pub struct GuardedBus {
     shared: Arc<Shared>,
 }
 
+/// What all clones share. Dropping it ends the process.
 struct Shared {
     child: Mutex<Child>,
-    requests: Mutex<ChildStdin>,
-    latest: Mutex<Latest>,
-    news: Condvar,
+    /// Standard input of the process. `None` only while this is dropped.
+    requests: Mutex<Option<ChildStdin>>,
+    news: Arc<News>,
 }
 
+/// What the process reports. The thread that listens to the process holds only this, so that it
+/// does not keep the input of the process open.
+struct News {
+    /// The last that the process reported.
+    latest: Mutex<Latest>,
+    /// Signaled after each report and when the process ends.
+    arrived: Condvar,
+}
+
+/// The newest content of the reports.
 struct Latest {
+    /// `None` until the motor list has arrived.
     motors: Option<Vec<MotorInfo>>,
     states: Vec<MotorState>,
     outputs: Vec<OutputInfo>,
     inputs: Vec<InputInfo>,
+    /// What each output is set to.
     values: Vec<(String, f64)>,
     readings: Vec<Reading>,
+    /// Whether at least one cycle report has arrived.
     cycled: bool,
     mode: Mode,
     reason: Option<String>,
+    /// Why the process can no longer be used.
     lost: Option<String>,
 }
 
+/// Longest wait for the safety process to report its motors and a first cycle.
 const START_TIME: Duration = Duration::from_secs(10);
+/// Longest wait for the safety process to end after its input closed. It needs one control cycle,
+/// and a driver plugin gets half a second to put its devices at rest.
+const END_TIME: Duration = Duration::from_secs(1);
 
 impl GuardedBus {
-    /// Starts the safety process with the given command.
+    /// Starts the safety process with the given command and waits until it has reported. Fails with
+    /// `DeviceError::Lost` when the command does not run, the devices cannot be used, or nothing
+    /// arrives within 10 seconds.
     pub fn start(mut command: Command) -> Result<Self, DeviceError> {
         let lost = |error: std::io::Error| DeviceError::Lost(error.to_string());
         let mut child = command
@@ -52,9 +75,7 @@ impl GuardedBus {
             .map_err(lost)?;
         let requests = child.stdin.take().expect("input is piped");
         let reports = BufReader::new(child.stdout.take().expect("output is piped"));
-        let shared = Arc::new(Shared {
-            child: Mutex::new(child),
-            requests: Mutex::new(requests),
+        let news = Arc::new(News {
             latest: Mutex::new(Latest {
                 motors: None,
                 states: vec![],
@@ -67,29 +88,35 @@ impl GuardedBus {
                 reason: None,
                 lost: None,
             }),
-            news: Condvar::new(),
+            arrived: Condvar::new(),
         });
-        let listener = shared.clone();
+        let listener = news.clone();
         thread::spawn(move || {
             for line in reports.lines().map_while(Result::ok) {
                 if let Ok(report) = serde_json::from_str(&line) {
                     listener.latest().take(report);
-                    listener.news.notify_all();
+                    listener.arrived.notify_all();
                 }
             }
             let mut latest = listener.latest();
             let ended = || "the safety process ended".into();
             latest.lost.get_or_insert_with(ended);
-            listener.news.notify_all();
+            listener.arrived.notify_all();
         });
-        let bus = Self { shared };
+        let bus = Self {
+            shared: Arc::new(Shared {
+                child: Mutex::new(child),
+                requests: Mutex::new(Some(requests)),
+                news,
+            }),
+        };
         let waiting = |latest: &mut Latest| {
             latest.lost.is_none() && (latest.motors.is_none() || !latest.cycled)
         };
-        let (latest, timeout) = bus
-            .shared
-            .news
-            .wait_timeout_while(bus.shared.latest(), START_TIME, waiting)
+        let news = &bus.shared.news;
+        let (latest, timeout) = news
+            .arrived
+            .wait_timeout_while(news.latest(), START_TIME, waiting)
             .expect("no thread panics while it holds the lock");
         if let Some(reason) = &latest.lost {
             return Err(DeviceError::Lost(reason.clone()));
@@ -103,51 +130,61 @@ impl GuardedBus {
         Ok(bus)
     }
 
-    /// Must be called at least every 100 ms while the arm moves.
+    /// Shows that the core still runs. Must be called at least every 100 ms while the arm moves or
+    /// an output is away from rest, or the machine stops.
     pub fn say_alive(&self) -> Result<(), DeviceError> {
         self.ask(&Request::Alive)
     }
 
-    /// Call this only when a person has just confirmed it.
+    /// Unlocks the machine. Call this only when a person has just confirmed that the area is clear.
     pub fn area_is_clear(&self) -> Result<(), DeviceError> {
         self.ask(&Request::AreaIsClear)
     }
 
+    /// Asks the safety process to stop the machine.
     pub fn stop(&self) -> Result<(), DeviceError> {
         self.ask(&Request::Stop)
     }
 
-    /// Lets a person move the arm by hand. Call this only when a person asked.
+    /// Lets a person move the arm by hand. Call this only when a person asked. Works only when the
+    /// machine is ready and at rest.
     pub fn guide(&self) -> Result<(), DeviceError> {
         self.ask(&Request::Guide)
     }
 
+    /// Ends hand guiding. The machine then locks.
     pub fn end_guide(&self) -> Result<(), DeviceError> {
         self.ask(&Request::EndGuide)
     }
 
+    /// Returns the last reported mode, and why the machine stopped.
     pub fn mode(&self) -> (Mode, Option<String>) {
-        let latest = self.shared.latest();
+        let latest = self.shared.news.latest();
         (latest.mode, latest.reason.clone())
     }
 
-    /// What the safety process has set each output to.
+    /// Returns what the safety process has set each output to, as (id, value).
     pub fn output_values(&self) -> Vec<(String, f64)> {
-        self.shared.latest().values.clone()
+        self.shared.news.latest().values.clone()
     }
 
+    /// Writes one request as a JSON line. Fails with `DeviceError::Lost` when the process has
+    /// ended. There is no answer to a single request.
     fn ask(&self, request: &Request) -> Result<(), DeviceError> {
         let mut line = serde_json::to_vec(request).expect("requests are plain data");
         line.push(b'\n');
+        let ended = || DeviceError::Lost("the safety process ended".into());
         let mut requests = self.shared.requests.lock().expect("no panic while locked");
+        let requests = requests.as_mut().ok_or_else(ended)?;
         requests
             .write_all(&line)
             .and_then(|()| requests.flush())
-            .map_err(|_| DeviceError::Lost("the safety process ended".into()))
+            .map_err(|_| ended())
     }
 }
 
-impl Shared {
+impl News {
+    /// Locks and returns the newest reports.
     fn latest(&self) -> MutexGuard<'_, Latest> {
         self.latest
             .lock()
@@ -156,15 +193,24 @@ impl Shared {
 }
 
 impl Drop for Shared {
-    /// The safety process holds the arm and ends when its input closes.
+    // The closed input tells the safety process that the core is gone: it holds the arm and ends by
+    // itself. It is never killed, because it must finish that. The wait clears it from the process
+    // table of the system.
     fn drop(&mut self) {
+        if let Ok(requests) = self.requests.get_mut() {
+            *requests = None;
+        }
         if let Ok(child) = self.child.get_mut() {
-            let _ = child.try_wait();
+            let start = Instant::now();
+            while matches!(child.try_wait(), Ok(None)) && start.elapsed() < END_TIME {
+                thread::sleep(Duration::from_millis(5));
+            }
         }
     }
 }
 
 impl Latest {
+    /// Stores the content of one report.
     fn take(&mut self, report: Report) {
         match report {
             Report::Motors { motors } => self.motors = Some(motors),
@@ -193,12 +239,12 @@ impl Latest {
 
 impl MotorBus for GuardedBus {
     fn scan(&mut self) -> Result<Vec<MotorInfo>, DeviceError> {
-        let motors = self.shared.latest().motors.clone();
+        let motors = self.shared.news.latest().motors.clone();
         motors.ok_or_else(|| DeviceError::Lost("no motor list has arrived".into()))
     }
 
     fn read(&mut self, id: &MotorId) -> Result<MotorState, DeviceError> {
-        let latest = self.shared.latest();
+        let latest = self.shared.news.latest();
         if let Some(reason) = &latest.lost {
             return Err(DeviceError::Lost(reason.clone()));
         }
@@ -220,6 +266,10 @@ impl MotorBus for GuardedBus {
     }
 
     fn set_caps(&mut self, id: &MotorId, speed: f64, torque: f64) -> Result<(), DeviceError> {
+        // As with a goal: the safety process could not read such a request.
+        if !speed.is_finite() || !torque.is_finite() {
+            return Err(DeviceError::InvalidGoal(id.0.clone()));
+        }
         self.ask(&Request::Caps {
             motor: id.clone(),
             speed,
@@ -227,7 +277,7 @@ impl MotorBus for GuardedBus {
         })
     }
 
-    /// The core may not switch torque. Hand guiding is a mode of its own.
+    /// Does nothing: the core may not switch torque. Hand guiding is a mode of its own.
     fn set_torque(&mut self, _: &MotorId, _: bool) -> Result<(), DeviceError> {
         Ok(())
     }
@@ -235,11 +285,11 @@ impl MotorBus for GuardedBus {
 
 impl OutputBus for GuardedBus {
     fn outputs(&mut self) -> Result<Vec<OutputInfo>, DeviceError> {
-        Ok(self.shared.latest().outputs.clone())
+        Ok(self.shared.news.latest().outputs.clone())
     }
 
     fn set_output(&mut self, id: &str, value: f64) -> Result<(), DeviceError> {
-        if !self.shared.latest().outputs.iter().any(|o| o.id == id) {
+        if !self.shared.news.latest().outputs.iter().any(|o| o.id == id) {
             return Err(DeviceError::UnknownChannel(id.into()));
         }
         if !value.is_finite() {
@@ -254,11 +304,11 @@ impl OutputBus for GuardedBus {
 
 impl InputBus for GuardedBus {
     fn inputs(&mut self) -> Result<Vec<InputInfo>, DeviceError> {
-        Ok(self.shared.latest().inputs.clone())
+        Ok(self.shared.news.latest().inputs.clone())
     }
 
     fn read_input(&mut self, id: &str) -> Result<Reading, DeviceError> {
-        let latest = self.shared.latest();
+        let latest = self.shared.news.latest();
         if let Some(reason) = &latest.lost {
             return Err(DeviceError::Lost(reason.clone()));
         }

@@ -1,10 +1,12 @@
 //! Decides whether a joint turns or slides.
 //!
-//! One screw motion describes both. A slide is the simpler one: it is a turn about an axis
-//! that is infinitely far away. So a turn nearly always fits a little better, and it must
-//! win clearly. A slide is only certain when an axis near the machine is clearly worse.
-//! When neither is clear, the kind of the joint is not known. The idea of one screw with a
-//! charge for the richer form is from the MoMa-SG paper (2026).
+//! What goes in: an answer, and a list of the joints that may slide (`straight` finds them).
+//! What comes out: the answer with the better kind for each of them, or a note that the kind is
+//! not clear. The machine is calculated with the joint as a turn and as a slide, and the errors
+//! are compared. A slide is the same as a turn about an axis that is infinitely far away. So a
+//! turn nearly always fits a little better, and it must win clearly. A slide is certain only
+//! when an axis near the machine is clearly worse. The idea of one screw for both kinds, with a
+//! charge for the more flexible one, is from the MoMa-SG paper (2026).
 
 use crate::{
     Fit, Observations, Screw,
@@ -16,17 +18,18 @@ use crate::{
 use mechanism::JointKind;
 use nalgebra::{Point3, Unit, Vector3};
 
-/// An axis farther away than this many times the size of the machine is no part of it.
+/// An axis farther away than this many times the size of the machine cannot be part of it.
 const FAR: f64 = 5.0;
-/// The better kind must win by this many squared standard deviations.
+/// The better kind must win by this many squared standard deviations of the pixel error.
 const CLEAR_WIN: f64 = 12.0;
-/// It must also lower the whole error by this share, because real tracks also have errors
-/// that are not random.
+/// It must also lower the whole error by this share, because the errors of real tracks are not
+/// all random.
 const CLEAR_SHARE: f64 = 0.005;
-/// Directions around a slide in which a far axis is tried.
+/// A far axis is tried in this many directions around a slide.
 const AROUND: usize = 8;
 
-/// Checks each joint that may slide against its other kind.
+/// Compares each joint in `may_slide` with its other kind, and returns the answer with the
+/// better one. `unclear_kind` is set when neither kind wins clearly.
 pub(crate) fn settle_kinds(
     mut fit: Fit,
     seen: &Observations,
@@ -69,14 +72,14 @@ pub(crate) fn settle_kinds(
         let clear = (CLEAR_WIN * noise).max(CLEAR_SHARE * slide_cost.min(turn_cost));
         let turns = turn_cost + clear < slide_cost;
         let slides = !turns && slide_cost + clear < far_cost;
-        // The error does not say which kind an unclear joint has. The simpler one stays.
+        // The error does not show which kind an unclear joint has, so the simpler one stays.
         fit = if turns { turn } else { slide };
         fit.unclear_kind[motor] = !turns && !slides;
     }
     fit
 }
 
-/// The middle of all points that the joint carries.
+/// Returns the mean place of all points that the joint moves, or `None` when there are none.
 fn middle_of(fit: &Fit, motor: usize) -> Option<Point3<f64>> {
     let carried = (0..fit.points.len()).filter(|&track| {
         fit.uses(track)
@@ -90,7 +93,8 @@ fn middle_of(fit: &Fit, motor: usize) -> Option<Point3<f64>> {
     (!places.is_empty()).then(|| (sum / places.len() as f64).into())
 }
 
-/// The joint slides the way that it moved the middle of its points at the start.
+/// Returns the answer with the joint as a slide, in the direction and at the speed in which it
+/// moved the middle of its points at the reference pose.
 fn as_slide(fit: &Fit, motor: usize, middle: &Point3<f64>) -> Fit {
     let velocity = fit.screws[motor].velocity(middle) * fit.ratios[motor];
     let mut slide = Fit {
@@ -109,8 +113,10 @@ fn as_slide(fit: &Fit, motor: usize, middle: &Point3<f64>) -> Fit {
     slide
 }
 
-/// The joint turns slowly about an axis as far away as an axis may be, so that its points
-/// move as in the slide. The speed of the turn is held.
+/// Returns the answer with the joint as a slow turn about an axis at the largest distance that
+/// counts as part of the machine. The points move nearly as in the slide. `angle` says on which
+/// side of the slide the axis is. The speed of the turn is held, so that the axis stays about
+/// that far away.
 fn about_far_axis(slide: &Fit, motor: usize, middle: &Point3<f64>, angle: f64) -> Fit {
     let [a, b] = slide.screws[motor].sideways();
     let axis = a * angle.cos() + b * angle.sin();
@@ -130,7 +136,8 @@ fn about_far_axis(slide: &Fit, motor: usize, middle: &Point3<f64>, angle: f64) -
     turn
 }
 
-/// The same turn at a free speed, or at the speed of the motor.
+/// Returns the same turn with a free gear ratio, or, when `geared` is false, with the ratio
+/// one.
 fn with_gear(fit: &Fit, motor: usize, geared: bool) -> Fit {
     let mut turn = fit.clone();
     turn.geared[motor] = geared;

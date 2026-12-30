@@ -8,6 +8,7 @@ use safety::GuardedBus;
 use sim::{SimCamera, SimWorld, WebcamFaults, design_by_name, webcam, webcam_around};
 use std::{net::UdpSocket, path::Path, process::Command};
 
+/// The devices that the start options name, ready to use.
 pub struct Devices {
     pub motors: GuardedBus,
     pub cameras: Vec<Box<dyn Camera>>,
@@ -29,6 +30,7 @@ pub struct Choice<'a> {
     pub sim_shape: Option<&'a str>,
 }
 
+/// Starts the safety process, which opens the motors, and opens the cameras.
 pub fn open(choice: Choice) -> anyhow::Result<Devices> {
     let motors = choice.motors;
     let mut safety = Command::new(safety_program()?);
@@ -77,6 +79,7 @@ fn safety_program() -> anyhow::Result<std::path::PathBuf> {
     beside_this_program()
 }
 
+/// Path of the safety process in the folder of this program. Fails when it is not built.
 #[cfg(not(test))]
 fn beside_this_program() -> anyhow::Result<std::path::PathBuf> {
     let mut path = std::env::current_exe()?;
@@ -93,6 +96,7 @@ fn beside_this_program() -> anyhow::Result<std::path::PathBuf> {
 #[cfg(test)]
 mod safety_build;
 
+/// Opens one camera from its start option, for example "sim:front-poor".
 fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Box<dyn Camera>> {
     let (backend, detail) = name.split_once(':').unwrap_or((name, ""));
     match backend {

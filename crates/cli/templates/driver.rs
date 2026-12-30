@@ -11,6 +11,7 @@ use device::{
 use plugins::serve_driver;
 use std::{io, time::Duration};
 
+/// The state of the pretend devices: one motor, one lamp and one light sensor.
 #[derive(Default)]
 struct Devices {
     position: f64,
@@ -18,6 +19,7 @@ struct Devices {
     reads: u64,
 }
 
+/// Refuses a motor other than "1", the only one here.
 fn known(id: &MotorId) -> Result<(), DeviceError> {
     (id.0 == "1")
         .then_some(())

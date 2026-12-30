@@ -9,6 +9,7 @@ use std::{
     time::Duration,
 };
 
+/// A recorded session: all entries in memory, pictures read when asked.
 #[derive(Debug)]
 pub struct SessionReader {
     entries: Vec<Entry>,
@@ -16,7 +17,9 @@ pub struct SessionReader {
 }
 
 impl SessionReader {
-    /// A last line that was cut off, for example by a power loss, is left out.
+    /// Reads the session in `folder`. A last line that was cut off, for example by a power loss, is
+    /// left out. Fails for a missing file, a damaged line, a missing start entry or another format
+    /// version.
     pub fn open(folder: &Path) -> Result<Self, LogError> {
         let mut file = BufReader::new(File::open(folder.join("entries.jsonl"))?);
         let mut entries: Vec<Entry> = vec![];
@@ -41,11 +44,13 @@ impl SessionReader {
         Ok(Self { entries, pictures })
     }
 
+    /// Returns all entries, in the order in which they were written.
     pub fn entries(&self) -> &[Entry] {
         &self.entries
     }
 
-    /// The pixels that a picture entry points at.
+    /// Returns the pixels that a picture entry points at. Fails with `LogError::MissingPicture` for
+    /// another entry or missing pixels.
     pub fn picture(&self, entry: &Entry) -> Result<Frame, LogError> {
         let Event::Picture {
             width,
@@ -78,7 +83,8 @@ impl SessionReader {
         })
     }
 
-    /// Entries up to and including `time`, as a program would have seen them.
+    /// Returns the entries up to and including `time`, as a program would have seen them then. It
+    /// expects the entries to be in time order.
     pub fn until(&self, time: Duration) -> &[Entry] {
         let end = self.entries.partition_point(|entry| entry.time <= time);
         &self.entries[..end]

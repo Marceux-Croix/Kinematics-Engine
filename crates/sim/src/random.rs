@@ -1,4 +1,4 @@
-//! Random serial arms with known answers.
+//! Random serial arms (one chain of joints) with known answers.
 
 use crate::arm::{ArmDesign, Segment, chain};
 use nalgebra::{Isometry3, Translation3, UnitQuaternion, Vector3};

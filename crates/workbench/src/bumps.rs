@@ -15,11 +15,14 @@ use std::{
 };
 use vision::{Gray, Steady, average};
 
+/// Time between two looks.
 const EVERY: Duration = Duration::from_secs(2);
+/// Pictures averaged for one look.
 const PICTURES: usize = 3;
 /// Looks in a row that must show the bump. A person may walk through the picture.
 const LOOKS: u32 = 2;
 
+/// A thread that watches the cameras, and the search for the new place of one.
 pub struct BumpWatch {
     cameras: Vec<SharedCamera>,
     steady: Arc<Mutex<Vec<Steady>>>,
@@ -35,6 +38,7 @@ pub struct BumpWatch {
 pub type Found = Result<Vec<(usize, CameraModel)>, String>;
 
 impl BumpWatch {
+    /// Starts the watching thread. It looks only after `watch(true)`.
     pub fn start(cameras: Vec<SharedCamera>) -> std::io::Result<Self> {
         let steady = Arc::<Mutex<Vec<Steady>>>::default();
         let on = Arc::<AtomicBool>::default();
@@ -87,6 +91,7 @@ impl BumpWatch {
         })
     }
 
+    /// Takes the first pictures of a learning run, to compare with.
     pub fn learned(&self, steady: Vec<Steady>) {
         *self.steady.lock().expect("no panic while locked") = steady;
     }
@@ -96,6 +101,7 @@ impl BumpWatch {
         self.steady.clone()
     }
 
+    /// Turns the watching on or off. Off also ends the present rest of the arm.
     pub fn watch(&self, on: bool) {
         self.on.store(on, Ordering::SeqCst);
         if !on {
@@ -128,10 +134,12 @@ impl BumpWatch {
         self.found = Some(found);
     }
 
+    /// Whether a search for a new place runs.
     pub fn is_looking(&self) -> bool {
         self.found.is_some()
     }
 
+    /// The result of the search, once.
     pub fn found(&mut self) -> Option<Found> {
         let found = self.found.as_ref()?.try_recv().ok()?;
         self.found = None;
@@ -139,6 +147,7 @@ impl BumpWatch {
     }
 }
 
+/// The average of some pictures of one camera. `None` when it gives no picture.
 fn look(camera: &mut SharedCamera) -> Option<Gray> {
     let frames: Result<Vec<_>, _> = (0..PICTURES).map(|_| camera.capture()).collect();
     frames.ok().map(|frames| average(&frames))

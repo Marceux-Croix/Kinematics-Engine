@@ -12,6 +12,7 @@ use std::{
 /// Readings are kept this often. The control loop itself runs faster.
 const EVERY: Duration = Duration::from_millis(100);
 
+/// Writes the record of one session, or nothing.
 pub struct Recorder {
     writer: Option<SessionWriter>,
     started: Instant,
@@ -43,6 +44,7 @@ impl Recorder {
         }
     }
 
+    /// Records a goal that is sent to a motor.
     pub fn goal(&mut self, motor: &MotorId, position: f64) {
         self.add(Event::Goal {
             motor: motor.clone(),
@@ -50,6 +52,7 @@ impl Recorder {
         });
     }
 
+    /// Records the motor readings, at most one set in `EVERY`.
     pub fn readings(&mut self, states: &[MotorState]) {
         let now = self.started.elapsed();
         if self.last_reading.is_none_or(|last| now - last >= EVERY) {
@@ -60,12 +63,14 @@ impl Recorder {
         }
     }
 
+    /// Records a stop with its reason.
     pub fn stopped(&mut self, reason: &str) {
         self.add(Event::Stopped {
             reason: reason.into(),
         });
     }
 
+    /// Records a model that `module` made.
     pub fn model(&mut self, module: &str, model: &Mechanism) {
         let value = serde_json::to_value(model).unwrap_or_default();
         self.add(Event::Result {
@@ -82,11 +87,13 @@ impl Recorder {
         });
     }
 
+    /// Records one camera picture.
     pub fn picture(&mut self, camera: usize, frame: &Frame) {
         let time = self.started.elapsed();
         self.write(|writer| writer.add_picture(time, camera, frame));
     }
 
+    /// Adds one event with the present time.
     fn add(&mut self, event: Event) {
         let time = self.started.elapsed();
         self.write(|writer| writer.add(time, event));

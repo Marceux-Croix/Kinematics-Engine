@@ -1,4 +1,5 @@
-//! The mechanism graph: links joined by joints, the motors that drive them and
+//! The description of a machine, as a graph: links (rigid parts) connected by joints
+//! (places where two parts move against each other), the motors that drive the joints and
 //! the cameras that watch them. Every learned value carries its uncertainty.
 
 mod actuation;

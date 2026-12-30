@@ -4,6 +4,7 @@
 import { sentence } from "./jointFacts";
 import type { Mechanism } from "./protocol";
 
+/** Joins the notes of all motors into one text. Empty when there are none. */
 export function motorNotes(model: Mechanism | null): string {
   const notes = Object.entries(model?.motor_notes ?? {});
   return notes.map(([motor, note]) => `Motor ${motor}: ${sentence(note)}`).join(" ");

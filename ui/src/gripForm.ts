@@ -1,14 +1,17 @@
-/** Lets the user name the joint that opens and closes, if there is one. */
+/** Lets the user name the joint that opens and closes the gripper, if there is one. */
 
 import { button, make, numberField } from "./elements";
 import type { Hello, Send } from "./protocol";
 import { jointUnit, scaleOf, type Unit } from "./units";
 
+/** The "Grip" drawer on the Model screen. */
 export class GripForm {
   readonly element = make("div", { className: "drawer" });
 
+  /** `send` passes a command to the program. */
   constructor(private readonly send: Send) {}
 
+  /** Builds the form again from the model. */
   hello({ model }: Hello): void {
     const joints = model?.joints ?? [];
     const now = model?.gripper;
@@ -50,6 +53,8 @@ export class GripForm {
     );
   }
 
+  /** Makes the field for one end of the grip. `read` gives the typed number in units of the
+   * model. */
   private end(label: string, value: number, unit: Unit) {
     const digits = 10 ** (unit.digits + 1);
     const shown = Math.round(value * unit.factor * digits) / digits;

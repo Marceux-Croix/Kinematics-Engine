@@ -18,6 +18,7 @@ fn unit(model: Option<&Mechanism>, joint: usize) -> (f64, &'static str) {
     }
 }
 
+/// A joint position of the model as text with its unit, for example "30.0 deg".
 pub fn shown(model: Option<&Mechanism>, joint: usize, position: f64) -> String {
     let (factor, name) = unit(model, joint);
     let digits = if name == "units" { 4 } else { 1 };

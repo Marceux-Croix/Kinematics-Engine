@@ -21,24 +21,30 @@ import type { Joint, Mechanism } from "./protocol";
 const RING = 0.17;
 /** A ring is at least this many times as wide as the parts at its joint. */
 const CLEAR_OF_PART = 1.3;
+/** Thickness of the ring and radius of the dot, as shares of the size of the machine. */
 const THICK = 0.005;
 const DOT = 0.016;
 /** On a screen where the user moves the machine, only the held joint is clear. */
 const QUIET = 0.28;
+/** Opacity of a ring that must be seen. */
 const CLEAR = 0.95;
 const FULL = 2 * Math.PI;
 
+/** The drawing of the range of one joint. */
 interface Ring {
   joint: number;
   group: Group;
   dot: Mesh;
+  /** Returns where the dot is at a joint position, in the frame of the joint. */
   place(position: number): Vector3;
 }
 
+/** The rings and lines of all joints of a model. */
 export class RangeRings {
   readonly group = new Group();
   private readonly rings: Ring[];
 
+  /** `size` is the radius of the machine, which sets the size of the drawings. */
   constructor(
     private readonly model: Mechanism,
     size: number,
@@ -53,6 +59,7 @@ export class RangeRings {
     for (const { group } of this.rings) this.group.add(group);
   }
 
+  /** Moves each ring with its parent link, and each dot to its joint position. */
   place(positions: number[]): void {
     const poses = linkPoses(this.model, positions);
     for (const { joint, group, dot, place } of this.rings) {
@@ -78,6 +85,7 @@ export class RangeRings {
     }
   }
 
+  /** Frees the graphics memory and removes the rings from the scene. */
   dispose(): void {
     this.group.traverse((each) => {
       if (!(each instanceof Mesh)) return;
@@ -87,6 +95,7 @@ export class RangeRings {
     this.group.removeFromParent();
   }
 
+  /** Makes the drawing of one joint. */
   private ring(joint: Joint, index: number, size: number): Ring {
     const axis = new Vector3(...joint.axis.value).normalize();
     const [low, high] = joint.range.value;
@@ -112,14 +121,15 @@ export class RangeRings {
     return { joint: index, group, dot, place };
   }
 
+  /** Returns the radius of a ring, wide enough to clear the parts at the joint. */
   private ringRadius({ parent, child }: Joint, size: number): number {
     const parts = [parent, child].flatMap((link) => this.model.links[link]?.shape ?? []);
     const thickest = Math.max(0, ...parts.map(([, , radius]) => radius));
     return Math.max(size * RING, thickest * CLEAR_OF_PART);
   }
 
-  /** At right angles to the axis, to the far end of the link that the joint moves, so
-   * that the dot is beside the link. */
+  /** Returns a vector of length 1 at right angles to the axis, toward the farthest point of the
+   * link that the joint moves, so that the dot is beside the link. */
   private towardLink(joint: Joint, axis: Vector3): Vector3 {
     const far = new Vector3();
     for (const [start, end] of this.model.links[joint.child]?.shape ?? []) {

@@ -13,6 +13,7 @@ import { SizeForm } from "../sizeForm";
 import { scaleOf } from "../units";
 import type { MainAction, Panel } from "./panel";
 
+/** The Model screen. */
 export class ModelPanel implements Panel {
   readonly name = "Model";
   readonly needsModel = true;
@@ -21,6 +22,7 @@ export class ModelPanel implements Panel {
   readonly element = make("div");
   private readonly size: SizeForm;
   private readonly facts = new FactList();
+  /** The notes about motors that the model does not explain. */
   private readonly motors = make("p", { className: "reason" });
   private readonly grip: GripForm;
   private readonly boxes: BoxForm;
@@ -30,6 +32,7 @@ export class ModelPanel implements Panel {
     location.assign("/api/model.mjcf"),
   );
 
+  /** `send` passes a command to the program. */
   constructor(send: Send) {
     this.size = new SizeForm(send);
     this.grip = new GripForm(send);
@@ -49,14 +52,16 @@ export class ModelPanel implements Panel {
     );
   }
 
+  /** Returns the title and text, which asks for a measurement when no size is set. */
   head(_: ArmState, { model }: Hello) {
     const known = model ? summary(model) : "";
     const lead = scaleOf(model)
       ? known
-      : `${known} A camera cannot see how large the machine is. Measure one distance on it.`;
-    return { title: "What the program knows", lead };
+      : `${known} The cameras do not show the real size. Measure one distance on the machine and enter it below.`;
+    return { title: "Learned model", lead };
   }
 
+  /** Shows the newest model, and allows saving when there is one. */
   hello(message: Hello): void {
     const { model, plugins } = message;
     this.exporters.hello(message);
@@ -70,11 +75,14 @@ export class ModelPanel implements Panel {
     this.boxes.hello(message);
   }
 
+  /** Keeps the tip place for new boxes and moves the dials. */
   state({ tip, joints }: ArmState): void {
     this.boxes.tip = tip;
     this.facts.update(joints);
   }
 
+  /** Offers to set the size, or to save the model once it has one. Null before the machine
+   * learned. */
   action(_: ArmState, { model, learned }: Hello): MainAction | null {
     if (!learned) return null;
     if (scaleOf(model)) {

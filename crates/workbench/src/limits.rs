@@ -15,6 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// What the search for the limits needs.
 pub struct Limits {
     pub bus: Cancellable,
     pub motors: Vec<MotorInfo>,
@@ -42,13 +43,15 @@ fn why_open(ends: &[End; 2], kind: JointKind) -> Option<&'static str> {
         ends.iter().any(open)
     };
     if is(Open::InTheWay) {
-        Some("something is in the way before the end of its travel")
+        Some("something blocks it before its end stop")
     } else if is(Open::NoLoad) {
-        Some("the motor cannot feel an end, so it keeps to the places that it has visited")
+        Some(
+            "the motor does not report its load, so the limits are the farthest positions that it has reached",
+        )
     } else if is(Open::TurnsFar) && kind == JointKind::Sliding {
-        Some("no end within the size of the machine, so it keeps to that")
+        Some("no end stop within one machine length, so that length is the limit")
     } else if is(Open::TurnsFar) {
-        Some("no end within half a turn, so it keeps to that")
+        Some("no end stop within half a turn, so half a turn is the limit")
     } else {
         None
     }
@@ -181,6 +184,8 @@ impl Limits {
         Ok(None)
     }
 
+    /// Waits until the machine is ready again after a stop. Returns the error when the run
+    /// is cancelled or nobody comes.
     fn wait_for_person(&self, error: learner::LearnError) -> anyhow::Result<()> {
         let since = Instant::now();
         while self.bus.check().is_err() {

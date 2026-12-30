@@ -1,20 +1,26 @@
 //! Finds places where two parts are pinned together, from how each of them moves.
 //!
-//! A pin is a place that both parts carry the same way in every pose. This is a linear
-//! equation, also when the size of one of the parts is not known yet.
+//! What goes in: the turn and shift of two parts in each pose. What comes out: the place of the
+//! pin, the size of the second part compared with the first, and how well the two stay together
+//! there. A pin is a place that both parts carry the same way in every pose. This is a linear
+//! equation, also when the size of one part is not known yet. One camera does not show that
+//! size, so the pin has to give it.
 
 use nalgebra::{DMatrix, DVector, Matrix2, Point2, Rotation2, Vector2};
 
 /// Motion in one plane: a turn about the origin, then a shift, pose by pose.
 #[derive(Clone)]
 pub(crate) struct PlaneMotion {
+    /// The turn in each pose, in radians.
     pub turns: Vec<f64>,
+    /// The shift in each pose.
     pub shifts: Vec<Vector2<f64>>,
 }
 
 /// A place that two parts share at the reference pose.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SharedPlace {
+    /// The place in the plane, in the size of the first part.
     pub place: Point2<f64>,
     /// The factor that brings the second part to the size of the first.
     pub size: f64,
@@ -23,7 +29,7 @@ pub(crate) struct SharedPlace {
 }
 
 impl PlaneMotion {
-    /// The motion of a part that turns about a fixed place.
+    /// Returns the motion of a part that turns about a fixed place.
     pub fn about(center: &Point2<f64>, turns: Vec<f64>) -> Self {
         let shift = |turn: &f64| center.coords - Rotation2::new(*turn) * center.coords;
         Self {
@@ -32,16 +38,19 @@ impl PlaneMotion {
         }
     }
 
+    /// Returns the turn of a pose as a matrix.
     fn matrix(&self, pose: usize) -> Matrix2<f64> {
         Rotation2::new(self.turns[pose]).into_inner()
     }
 
+    /// Returns the same motion for a part that is `size` times as large.
     pub fn resized(mut self, size: f64) -> Self {
         self.shifts.iter_mut().for_each(|shift| *shift *= size);
         self
     }
 
-    /// The place about which the part turns, when one place never moves.
+    /// Returns the place about which the part turns, if there is one. It always gives the best
+    /// place: only when `apart` is small does the place really stand still.
     pub fn fixed_place(&self) -> Option<SharedPlace> {
         let (effect, target) = self.rows(2, |pose, row, effect| {
             let still = Matrix2::identity() - self.matrix(pose);
@@ -56,10 +65,12 @@ impl PlaneMotion {
         })
     }
 
-    /// The place where this part, whose size is known, is pinned to another one.
+    /// Returns the place where this part, whose size is known, is pinned to another one. Also
+    /// here, the pin is real only when `apart` is small. `None` when the size of the other part
+    /// would not be positive.
     ///
     /// A part that hardly turns hides its size: a small part on a short crank then moves as a
-    /// large one on a long crank does. It is taken to be as large as it looks.
+    /// large one on a long crank does. Such a part keeps the size in which it was found.
     pub fn pinned_to(&self, other: &Self) -> Option<SharedPlace> {
         let (effect, target) = self.rows(3, |pose, row, effect| {
             let apart = self.matrix(pose) - other.matrix(pose);
@@ -83,6 +94,8 @@ impl PlaneMotion {
         })
     }
 
+    /// Builds a linear system with two equations for each pose. `fill` writes the factors of
+    /// the unknowns from the given row on, and returns the right side.
     fn rows(
         &self,
         unknowns: usize,
@@ -99,8 +112,10 @@ impl PlaneMotion {
     }
 }
 
-/// Whether nearly the same motion comes from another size at another place.
+/// Returns whether nearly the same motion comes from another size at another place, so that the
+/// system does not show the size.
 fn hides_size(effect: &DMatrix<f64>) -> bool {
+    /// Smallest singular value, as a share of the largest one, that still shows the size.
     const HARDLY: f64 = 0.05;
     let mut even = effect.clone();
     for mut column in even.column_iter_mut() {
@@ -111,10 +126,12 @@ fn hides_size(effect: &DMatrix<f64>) -> bool {
     sizes.min() < HARDLY * sizes.max()
 }
 
+/// Solves a linear system by least squares.
 fn solve(effect: &DMatrix<f64>, target: &DVector<f64>) -> Option<DVector<f64>> {
     effect.clone().svd(true, true).solve(target, 1e-9).ok()
 }
 
+/// Returns the middle length of the errors, which come in pairs (x, y).
 fn usual(errors: &DVector<f64>) -> f64 {
     let mut apart: Vec<f64> = (0..errors.len() / 2)
         .map(|pose| errors[2 * pose].hypot(errors[2 * pose + 1]))

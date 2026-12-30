@@ -7,6 +7,7 @@ use crate::{
 };
 use thiserror::Error;
 
+/// The error for a name that no simulated machine has.
 #[derive(Debug, Error, PartialEq)]
 #[error(
     "there is no simulated arm named {0:?}; try \"desktop\", \"so101\", \"cr10\", \"tm12\", \"random:7:5\", \"fourbar:7\", \"unit-7\" or \"leap\""
@@ -62,6 +63,7 @@ pub fn design_by_name(name: &str) -> Result<ArmDesign, UnknownArm> {
     }
 }
 
+/// Puts stickers on the true shape of a design. A design without a shape gets none.
 fn stickered(mut design: ArmDesign) -> ArmDesign {
     let mesh = design.mesh.as_ref();
     design.stickers = mesh.map_or(vec![], |mesh| place_stickers(mesh, design.reach(), 1));

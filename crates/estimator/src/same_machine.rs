@@ -1,9 +1,13 @@
 //! Tells whether two answers are the same machine with its joints in another order.
+//!
+//! A search can find one machine twice with other numbers for its joints. Without this test,
+//! the second one would count as another possible machine and put the answer in doubt.
 
 use crate::Fit;
 
-/// Whether each part of `one` holds mostly the points of one part of `other`, on a joint of the
-/// same kind that the partner of its carrier carries.
+/// Returns whether the two answers have the same parts and connections. Each part of `one` must
+/// have a partner in `other` that holds most of its points. Partners must have carriers that
+/// are partners too, and either both have a motor or neither has one.
 pub(crate) fn is_same_machine(one: &Fit, other: &Fit) -> bool {
     if one.screws.len() != other.screws.len() || one.pins.len() != other.pins.len() {
         return false;

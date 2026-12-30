@@ -1,8 +1,8 @@
-//! Starts again from a usual lens when one camera sees the arm from far away.
+//! Starts again from a usual lens when only one camera sees the machine.
 //!
-//! From far away, a long lens at a large distance shows nearly the same as a usual lens
-//! close by, and an arm shows nearly the same as its mirror image. A solution that has
-//! gone to a long lens can then not come back on its own.
+//! From far away, a long lens shows nearly the same as a usual lens close by, and a machine
+//! shows nearly the same as its mirror image. A solution that has gone to a long lens cannot
+//! come back in small steps, so it is solved again from a usual lens, as it is and mirrored.
 
 use crate::{
     Fit, Observations,
@@ -14,10 +14,11 @@ use crate::{
 };
 
 /// Focal length of a usual webcam, as a multiple of the picture width.
-const USUAL: f64 = 0.95;
+pub(crate) const USUAL: f64 = 0.95;
 
-/// The best of the answer, the answer from a usual lens, and its mirror image from a
-/// usual lens. With several cameras, their places already fix the distance.
+/// Returns the best of up to three answers: the given one, the same solved again from a usual
+/// lens, and its mirror image solved from a usual lens. With several cameras it returns the
+/// answer unchanged, because their places already show the distance.
 pub(crate) fn try_usual_lens(
     fit: Fit,
     seen: &Observations,
@@ -48,8 +49,9 @@ pub(crate) fn try_usual_lens(
         .expect("there is at least the answer itself")
 }
 
-/// Moves the arm along the line of sight to where a usual lens shows it in the same size.
-fn with_usual_lens(fit: &Fit) -> Fit {
+/// Moves the machine along the line of sight to the distance at which a usual lens shows it in
+/// the same size.
+pub(crate) fn with_usual_lens(fit: &Fit) -> Fit {
     let lens = &fit.lenses[0];
     dolly(fit, USUAL * 2.0 * lens.center[0] / lens.focal)
 }

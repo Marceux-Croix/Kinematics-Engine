@@ -4,6 +4,8 @@
 use super::*;
 
 impl Arm {
+    /// Takes over a finished plan: shows it as the ghost, and runs it unless it was only
+    /// checked or the machine has moved since it was asked for.
     pub(super) fn follow_planner(&mut self) {
         let Some(plan) = self.planner.finished() else {
             return;
@@ -63,6 +65,8 @@ impl Arm {
         self.running = Some(purpose);
     }
 
+    /// Takes over the news of a running learning: progress, drafts, the model and its
+    /// limits.
     pub(super) fn follow_learning(&mut self) {
         let Some((learning, _)) = &self.learning else {
             return;
@@ -112,6 +116,7 @@ impl Arm {
         }
     }
 
+    /// Replaces the model and forgets the goals of the old one.
     pub(super) fn set_model(&mut self, model: Mechanism) {
         let count = model.joints.len();
         self.goals = vec![None; count];
@@ -120,6 +125,7 @@ impl Arm {
         self.changed = true;
     }
 
+    /// Notes cameras that were moved, and takes over their new places.
     pub(super) fn follow_cameras(&mut self) {
         let resting = self.mover.is_resting() && self.mode != Mode::Guiding;
         let idle = resting && self.learning.is_none() && !self.watch.is_looking();
@@ -157,12 +163,13 @@ fn doubts(model: &Mechanism) -> Option<String> {
         .map(|joint| {
             let Learned { reason, .. } = &joint.axis;
             let reason = reason.as_deref().unwrap_or("no reason was given");
-            format!("I am not sure of {}: {reason}.", joint.name)
+            format!("The program is not sure of {}: {reason}.", joint.name)
         })
         .collect();
     (!words.is_empty()).then(|| words.join(" "))
 }
 
+/// The same words with a capital first letter.
 fn capital(words: &str) -> String {
     let mut letters = words.chars();
     let first = letters.next().into_iter().flat_map(char::to_uppercase);

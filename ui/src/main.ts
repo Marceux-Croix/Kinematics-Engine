@@ -21,11 +21,17 @@ import { TipChoice } from "./tipChoice";
 import { connectStop } from "./stopControl";
 import { describeState, NO_CONNECTION } from "./words";
 
+/** Returns the page element with this id. The page is known to have it. */
 const element = (id: string) => document.getElementById(id)!;
+/** The newest hello message: model, cameras, sequence and so on. Null before the first one. */
 let hello: Hello | null = null;
+/** The newest state report. Null without a connection. */
 let state: ArmState | null = null;
+/** Why the program refused the last command, or an empty string. */
 let refusal = "";
+/** Whether the connection broke and no state report has come since. */
 let isLost = false;
+/** The draft model of a learning run, while there is one. */
 let drafted: Mechanism | null = null;
 
 // A new command makes the last refusal old.
@@ -42,6 +48,7 @@ const panels: Panel[] = [
   new ModelPanel(send),
   new SequencePanel(send, refresh),
 ];
+/** The screen that is open now. */
 let panel = panels[0]!;
 
 const lead = new Lead((action: MainAction) => {
@@ -51,10 +58,13 @@ const lead = new Lead((action: MainAction) => {
 element("side").prepend(lead.element);
 
 const view = new ArmView(element("model"), {
+  /** While a hand guides a simulated arm, a drag acts as that hand; else it commands the joint. */
   drag(joint, position) {
     if (state?.mode === "guiding") send({ type: "simulated_hand", joint, position });
     else send({ type: "set_joint", joint, position });
   },
+  /** Marks the held joint on the Drive screen, and ends the pull of the simulated hand on
+   * release. */
   hold(joint, before) {
     drive.hold(joint);
     if (joint === null && before !== null && state?.mode === "guiding") {
@@ -67,12 +77,15 @@ const pictures = new Pictures(
   (camera, at) => send({ type: "click", camera, at, tip: choice.named(tipCount()) }),
   choice,
 );
+/** The number of tips: the free ends of the machine that a user can move. */
 const tipCount = () => state?.tips.length ?? 0;
 const motors = new MotorList();
 const rest = new RestWatch();
 const stage = new Stage(element("views"), element("model"), motors.element);
 const tabs = new ScreenTabs(element("screens"), panels.map(({ name }) => name), show);
 
+/** The connection to the program. It hands each message to the views and screens, and gives back
+ * the function that sends a command. */
 const transmit = connect({
   hello(message) {
     hello = message;
@@ -128,6 +141,7 @@ function showNotes(): void {
   motors.setNotes(deviceNotes(drafted ?? hello?.model ?? null, hello?.outputs ?? [], hello?.inputs ?? []));
 }
 
+/** Opens the screen with this name in the side column. */
 function show(name: string): void {
   panel = panels.find((each) => each.name === name) ?? panel;
   element("panel").replaceChildren(panel.element);
@@ -138,6 +152,8 @@ function show(name: string): void {
   refresh();
 }
 
+/** Draws the status, the head of the side column and the clickable state again from the newest
+ * data. Without a connection it says so and hides the screen. */
 function refresh(): void {
   const isLive = state !== null && hello !== null;
   element("workspace").classList.toggle("is-lost", !isLive);
@@ -159,6 +175,7 @@ function refresh(): void {
   pictures.setClickable(hello.learned && isFree && !state.draft);
 }
 
+/** Stops the machine, after it lets go of anything that the pointer holds. */
 function stop(): void {
   view.release();
   send({ type: "stop" });

@@ -9,6 +9,7 @@ use std::{
         Arc,
         atomic::{AtomicU64, Ordering},
     },
+    thread,
     time::{Duration, Instant},
 };
 
@@ -27,6 +28,40 @@ impl Spent {
 
     pub fn time(&self) -> Duration {
         Duration::from_nanos(self.0.load(Ordering::Relaxed))
+    }
+}
+
+/// Lets a simulated machine need as long for its moves as a real one, so that the whole run
+/// takes the time that a person would wait. The time for drawing pictures is taken back
+/// from the next waits, because a real camera draws nothing.
+pub struct RealTime {
+    drawing: Spent,
+    drawn: Duration,
+    /// Drawing time that no wait has made up for yet.
+    debt: Duration,
+}
+
+impl RealTime {
+    pub fn new(drawing: Spent) -> Self {
+        Self {
+            drawing,
+            drawn: Duration::ZERO,
+            debt: Duration::ZERO,
+        }
+    }
+
+    pub fn wait(&mut self, time: Duration) {
+        let drawn = self.drawing.time();
+        self.debt += drawn - self.drawn;
+        self.drawn = drawn;
+        let left = time.saturating_sub(self.debt);
+        self.debt = self.debt.saturating_sub(time);
+        thread::sleep(left);
+    }
+
+    /// Drawing time that is still part of the run.
+    pub fn debt(&self) -> Duration {
+        self.debt
     }
 }
 

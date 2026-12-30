@@ -9,10 +9,12 @@ import {
 } from "three";
 import { GROUND, PAGE } from "./colors";
 
+/** Number of rings, of spokes (lines from the middle) and of straight pieces per ring. */
 const RINGS = 7;
 const SPOKES = 12;
 const SEGMENTS = 96;
 
+/** Returns the lines of the ground in the x and y plane, out to `radius`. */
 export function floorRings(radius: number): LineSegments {
   const places: number[] = [];
   const colors: number[] = [];

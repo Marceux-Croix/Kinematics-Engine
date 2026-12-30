@@ -9,6 +9,7 @@ import type { TipChoice } from "../tipChoice";
 import { directions, upOf } from "../upright";
 import { LOOK_AGAIN, type MainAction, type Panel } from "./panel";
 
+/** The Drive screen. */
 export class DrivePanel implements Panel {
   readonly name = "Drive";
   readonly needsModel = true;
@@ -19,10 +20,13 @@ export class DrivePanel implements Panel {
   private readonly joints: JointList;
   private readonly channels: ChannelList;
   private readonly others: HTMLDetailsElement;
+  /** The vector of each named direction, for the buttons that move the tip. */
   private ways = directions(upOf(null));
 
+  /** Number of tips in the last state report. */
   private tipCount = 0;
 
+  /** `send` passes a command to the program; `choice` is the tip that the buttons move. */
   constructor(send: Send, choice: TipChoice) {
     const letGo = () => send({ type: "end_jog" });
     this.joints = new JointList({
@@ -41,7 +45,7 @@ export class DrivePanel implements Panel {
         button("Close", () => send({ type: "gripper", open: false })),
       ),
     );
-    // Closed until asked for: the ball on the picture is the way to move the machine.
+    // Closed until asked for: the balls are the main way to move the machine.
     // The element stays, so it remembers whether the user opened it.
     this.element.append(
       drawer(
@@ -64,13 +68,15 @@ export class DrivePanel implements Panel {
     );
   }
 
+  /** Returns the title and text of the screen. */
   head() {
     return {
       title: "Move the machine",
-      lead: "Drag a ball, or click a place in a picture. A pale copy shows the way first.",
+      lead: "Drag a ball, or click a place in a picture. A transparent copy shows the move first.",
     };
   }
 
+  /** Marks the row of the joint that is dragged in the 3D view. */
   hold(joint: number | null): void {
     this.joints.hold(joint);
   }
@@ -90,6 +96,7 @@ export class DrivePanel implements Panel {
     this.channels.update(outputs, readings);
   }
 
+  /** Offers "Look again" after a camera was moved, else nothing. */
   action({ bumped }: ArmState): MainAction | null {
     return bumped.length > 0 ? LOOK_AGAIN : null;
   }

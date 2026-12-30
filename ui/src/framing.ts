@@ -5,15 +5,18 @@ import { Box3, Vector3 } from "three";
 import { linkPoses } from "./kinematics";
 import type { Mechanism } from "./protocol";
 
+/** Where the machine is and how large it is, in the units of the model. */
 export interface Frame {
+  /** Middle of the box around the machine. */
   center: Vector3;
   /** Half of the diagonal of a box around the machine. */
   radius: number;
-  /** Along the direction that is up. */
+  /** Height of the lowest place, measured along the direction that is up. */
   lowest: number;
 }
 
-/** The frame around all the given poses of the machine together. */
+/** Returns the frame around all the given poses of the machine together. A pose is one position
+ * per joint. Gives a default size for a machine without shapes. */
 export function frameOf(model: Mechanism, up: Vector3, ...all: number[][]): Frame {
   const box = new Box3();
   let lowest = Infinity;
@@ -27,7 +30,7 @@ export function frameOf(model: Mechanism, up: Vector3, ...all: number[][]): Fram
   };
 }
 
-/** Adds one pose to the box, and returns its lowest place. */
+/** Adds one pose of the machine to the box, and returns its lowest height along `up`. */
 function include(box: Box3, model: Mechanism, up: Vector3, positions: number[]): number {
   let lowest = Infinity;
   const poses = linkPoses(model, positions);

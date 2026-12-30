@@ -1,25 +1,28 @@
 //! Tells which pose would settle the question when several machines explain the pictures.
 //!
-//! Each answer that is still possible predicts where every point goes. The best pose is the
-//! one in which the predictions differ the most (Bongard, Zykov and Lipson, 2006).
+//! What goes in: an answer with the other answers that are still possible, and a list of
+//! possible poses. What comes out: the pose in which their predictions differ the most
+//! (Bongard, Zykov and Lipson, 2006). A picture from there shows which answer is right.
 
 use crate::{Fit, Observations, drives::moved_by, next_pose::imagine, parallel::side_by_side};
 
-/// A point counts at most this many times the noise, so that one wild point does not
-/// decide.
+/// The difference for one point counts at most this many times the noise, so that one point far
+/// off does not decide.
 const MOST: f64 = 30.0;
 
+/// The pose on which the possible answers differ the most.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TellingPose {
-    /// The best candidate.
+    /// The number of the candidate in the list.
     pub index: usize,
-    /// How far apart the answers put a point there, as a usual number of times the noise.
+    /// How far apart the answers put a point in that pose, as a multiple of the noise (root
+    /// mean square over the points, mean over the other answers).
     pub apart: f64,
 }
 
-/// The candidate on which `fit` and its `others` disagree the most. `candidates` are motor
-/// positions, and `noise` is the usual tracking error in pixels. `None` when no other answer
-/// is possible.
+/// Returns the candidate on which `fit` and its `others` disagree the most. `candidates` are
+/// motor positions, and `noise` is the usual tracking error in pixels. `None` when no other
+/// answer is possible. Nothing moves.
 pub fn most_telling(
     fit: &Fit,
     seen: &Observations,
@@ -42,7 +45,8 @@ pub fn most_telling(
         .max_by(|a, b| a.apart.total_cmp(&b.apart))
 }
 
-/// Where an answer expects each point.
+/// Returns the pixel where an answer expects each point, when the motors are at `motors`.
+/// `None` for a point that would not be seen.
 fn places(fit: &Fit, seen: &Observations, motors: &[f64]) -> Vec<Option<[f64; 2]>> {
     let seen = fit.structure.as_joints(seen);
     let imagined = imagine(fit, &seen, &moved_by(motors, &fit.structure.drives));
@@ -52,6 +56,8 @@ fn places(fit: &Fit, seen: &Observations, motors: &[f64]) -> Vec<Option<[f64; 2]
         .collect()
 }
 
+/// Returns the root mean square distance between the predicted pixels of two answers, as a
+/// multiple of the noise. Points that one of them does not predict do not count.
 fn usual_distance(one: &[Option<[f64; 2]>], other: &[Option<[f64; 2]>], noise: f64) -> f64 {
     let both = one.iter().zip(other);
     let squares: Vec<f64> = both

@@ -8,6 +8,7 @@ import { PluginList } from "../pluginList";
 import type { ArmState, Hello, Send } from "../protocol";
 import { LOOK_AGAIN, type MainAction, type Panel } from "./panel";
 
+/** The Learn screen. */
 export class LearnPanel implements Panel {
   readonly name = "Learn";
   readonly needsModel = false;
@@ -16,6 +17,7 @@ export class LearnPanel implements Panel {
   readonly element = make("div");
   private readonly wait = new LearningView();
   private readonly facts = new FactList();
+  /** The hint to print stickers, shown when a joint stayed unknown. */
   private readonly help = make(
     "p",
     { className: "help", hidden: true },
@@ -24,9 +26,11 @@ export class LearnPanel implements Panel {
     ", put them on and learn again.",
   );
   private readonly again: HTMLElement;
+  /** Whether the program learned a model by itself. */
   private hasModel = false;
   private readonly plugins: PluginList[];
 
+  /** `send` passes a command to the program; `go` opens another screen. */
   constructor(
     send: Send,
     private readonly go: (screen: string) => void,
@@ -48,28 +52,30 @@ export class LearnPanel implements Panel {
     this.element.append(this.wait.element, this.facts.element, this.help, this.again);
   }
 
+  /** Returns the title and text, for before, during and after the learning. */
   head({ learning }: ArmState, { learned, model }: Hello) {
     if (learning !== null) {
       const lead = learned
-        ? "The joints are known. The lines on the pictures show them."
+        ? "The joints are learned. Blue lines show them on the camera pictures."
         : this.wait.isLong
-          ? "This takes longer than usual. The machine still works on it."
-          : "This usually takes 5 to 12 minutes. You can watch every motor below the picture.";
-      return { title: "The machine learns itself", lead };
+          ? "Learning takes longer than usual. It is still running."
+          : "An arm usually takes 8 to 15 minutes. The positions of all motors are below the picture.";
+      return { title: "Learning", lead };
     }
     if (learned && model) {
       const took = this.wait.took;
       return {
-        title: "The machine knows itself",
+        title: "Learning is complete",
         lead: `${summary(model)}${took ? ` The learning took ${took} minutes.` : ""}`,
       };
     }
     return {
-      title: "Let the machine learn itself",
-      lead: "It moves each motor a little, watches itself and works out how it is built.",
+      title: "Learn the machine",
+      lead: "The program moves each motor a little, watches through the cameras and calculates the shape of the machine.",
     };
   }
 
+  /** Shows the learned joints and the plugins of the newest message. */
   hello(message: Hello): void {
     const { learned, model } = message;
     this.plugins.forEach((list) => list.hello(message));
@@ -79,6 +85,7 @@ export class LearnPanel implements Panel {
     this.help.hidden = !(learned && isUnsure);
   }
 
+  /** Shows the progress of the learning and the positions of the joints. */
   state({ learning, motors, joints }: ArmState): void {
     this.wait.update(learning, joints.length || motors.length);
     this.facts.element.hidden = !this.hasModel || learning !== null;
@@ -86,6 +93,7 @@ export class LearnPanel implements Panel {
     this.again.hidden = learning !== null;
   }
 
+  /** Returns the main button: none while it learns. */
   action({ learning, bumped }: ArmState, { learned }: Hello): MainAction | null {
     if (learning !== null) return null;
     if (bumped.length > 0) return LOOK_AGAIN;
@@ -93,7 +101,7 @@ export class LearnPanel implements Panel {
     return {
       label: "Learn this machine",
       command: { type: "learn" },
-      cost: "Every motor moves. This usually takes 5 to 12 minutes.",
+      cost: "Every motor moves. An arm usually takes 8 to 15 minutes.",
     };
   }
 }

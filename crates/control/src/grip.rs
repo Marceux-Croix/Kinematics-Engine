@@ -1,21 +1,26 @@
-//! Closes or opens the gripper until it arrives or holds something.
+//! Closes or opens the gripper (the part that holds things) until it arrives or holds something.
 
-/// The goal runs this far ahead of the motor, in radians. All numbers here are motor
-/// radians. The safety process takes
-/// a larger distance for a blocked motor.
+/// The goal runs this far ahead of the motor, in motor radians (as are all numbers here). The
+/// safety process takes a larger distance for a blocked motor.
 const LEAD: f64 = 0.04;
+/// Smallest movement, in motor radians, that counts as progress.
 const PROGRESS: f64 = 0.002;
 /// Cycles without progress that mean that the gripper holds something.
 const HELD_CYCLES: u32 = 15;
 
+/// The state of one closing or opening.
 #[derive(Clone, Debug)]
 pub struct Grip {
+    /// Where the gripper should end.
     position: f64,
+    /// Smallest distance to `position` so far.
     farthest: Option<f64>,
+    /// Cycles without progress.
     still: u32,
 }
 
 impl Grip {
+    /// Starts to move the gripper to `position`, in motor radians.
     pub fn new(position: f64) -> Self {
         Self {
             position,

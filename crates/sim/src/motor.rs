@@ -12,14 +12,19 @@ const SLIP: f64 = 4.0;
 /// Fraction of rated torque lost to friction while turning.
 const FRICTION: f64 = 0.06;
 
+/// The state of one simulated servo (a motor that goes to a commanded position). Angles
+/// are in radians.
 #[derive(Clone, Debug)]
 pub struct Servo {
     pub position: f64,
     pub velocity: f64,
     pub goal: f64,
+    /// Present effort as a fraction of rated torque (the turning force that it can hold).
     pub load: f64,
     pub temperature: f64,
+    /// Most speed that it may use, in radians per second.
     pub speed_cap: f64,
+    /// Most torque that it may use, as a fraction of rated torque.
     pub torque_cap: f64,
     pub torque_on: bool,
     /// Push of a hand, as a fraction of rated torque.
@@ -27,6 +32,7 @@ pub struct Servo {
 }
 
 impl Servo {
+    /// Makes a servo at rest at `position`, with torque on.
     pub fn at(position: f64) -> Self {
         Self {
             position,
@@ -80,6 +86,8 @@ impl Servo {
         self.cool(dt);
     }
 
+    /// Changes the temperature for `dt` seconds: load heats it, and it cools toward 25
+    /// degrees Celsius.
     fn cool(&mut self, dt: f64) {
         let heating = 1.5 * self.load * self.load;
         self.temperature += dt * (heating - 0.02 * (self.temperature - 25.0));

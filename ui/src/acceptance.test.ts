@@ -87,7 +87,7 @@ test("U1: from plugged in to learned takes at most five clicks", () => {
   expect(primaries()).toEqual([]);
   tell(learned);
   tell(moving);
-  expect(document.querySelector("#side h1")?.textContent).toBe("The machine knows itself");
+  expect(document.querySelector("#side h1")?.textContent).toBe("Learning is complete");
   expect(clicks).toBeLessThanOrEqual(5);
 });
 

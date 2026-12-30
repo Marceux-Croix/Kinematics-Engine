@@ -32,44 +32,60 @@ import { upOf } from "./upright";
 const GHOST_FROM = 0.02;
 /** From where the user first sees the machine. */
 const VIEW_FROM = new Vector3(0.6, -0.66, 0.42).normalize();
+/** Vertical angle that the 3D camera sees, in degrees. */
 const FIELD_OF_VIEW = 32;
 
-/** What the user does in the view. */
+/** The callbacks for what the user does in the view. */
 interface Listeners {
-  /** Turns a joint while the user drags it. */
+  /** Called while the user drags a joint, with its new position. */
   drag(joint: number, position: number): void;
-  /** The held joint, or null after it was let go. */
+  /** Called when a joint is taken hold of (`joint`), and when it is let go (`joint` is null and
+   * `before` is the joint that was held). */
   hold(joint: number | null, before: number | null): void;
+  /** Called when the user drops the ball of tip `tip` at `place`. */
   tip(place: Triple, tip: number): void;
 }
 
+/** The 3D view and all that is in it. */
 export class ArmView {
   private readonly renderer = new WebGLRenderer({ antialias: true });
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.01, 20);
   private orbit: OrbitControls;
+  /** The direction that is up, in the program's frame. */
   private up = new Vector3(0, 0, 1);
+  /** Finds what lies under the pointer, by a ray from the viewer. */
   private readonly raycaster = new Raycaster();
   private model: Mechanism | null = null;
+  /** Chooses between the learned model and the draft. */
   private readonly shown = new ShownModel();
   private isDraft = false;
   /** The first draft of a learning run. Later drafts are placed where it stands. */
   private firstDraft: Mechanism | null = null;
+  /** The floor and boxes from the newest hello message. */
   private surrounding: Pick<Hello, "floor" | "boxes"> = { floor: null, boxes: [] };
+  /** The drawn machine, or null without a model. */
   private machine: MachineMesh | null = null;
+  /** Center and size of the machine, to place the view and the lights. */
   private frame: Frame | null = null;
   private readonly sun = new DirectionalLight(0xffffff, 2.4);
+  /** Whether the view must be fitted to the machine again at the next state report. */
   private mustTurn = false;
   private showsRanges = true;
   private readonly sky = new HemisphereLight(0xffffff, 0xb9bfcc, 2);
+  /** The joint positions that are drawn now. */
   private positions: number[] = [];
+  /** The joint that the user holds, or null. */
   private grab: Grab | null = null;
+  /** The joint positions that the drag asks for. */
   private dragged: number[] = [];
   private busy = false;
+  /** Plays planned motions with the ghost. */
   private readonly preview = new Ghost();
   private readonly tips: TipHandles;
   private readonly surroundings = new SurroundingsMesh();
 
+  /** `container` is the element that the view fills, `on` receives the user's actions. */
   constructor(
     private readonly container: HTMLElement,
     private readonly on: Listeners,
@@ -110,6 +126,7 @@ export class ArmView {
     return orbit;
   }
 
+  /** Takes a new model, floor and boxes from the program. */
   hello({ model, floor, boxes }: Hello): void {
     this.surrounding = { floor, boxes };
     // Only a new model may end a drag.
@@ -126,11 +143,13 @@ export class ArmView {
     this.draw();
   }
 
+  /** Draws the ground and the boxes again, to fit the present machine. */
   private showSurroundings(): void {
     const { lowest, radius } = this.frame ?? { lowest: 0, radius: 0.3 };
     this.surroundings.show(this.surrounding, this.up, lowest, radius);
   }
 
+  /** Puts the chosen model or draft on screen. */
   private show(change: Shown | null): void {
     if (!change) return;
     this.isDraft = change.isDraft;
@@ -144,6 +163,7 @@ export class ArmView {
     this.preview.play(preview, performance.now());
   }
 
+  /** Replaces the drawn machine. `mayTurn` allows a new measurement, which can turn the view. */
   private setModel(model: Mechanism | null, mayTurn: boolean): void {
     this.release();
     this.machine?.dispose();
@@ -214,6 +234,7 @@ export class ArmView {
     shadow.camera.updateProjectionMatrix();
   }
 
+  /** Draws the newest state: the machine, the ghost and the balls at the tips. */
   update({ joints, goals, tips, mode, learning, busy, draft }: ArmState): void {
     const present = this.isDraft ? (draft?.joints ?? []) : joints;
     const positions = present.map((position) => position ?? 0);
@@ -250,6 +271,7 @@ export class ArmView {
     this.on.hold(null, joint);
   }
 
+  /** Takes hold of the ball or the part under the pointer. */
   private press(event: PointerEvent): void {
     this.raycaster.setFromCamera(this.pointer(event), this.camera);
     if (this.tips.grab(this.raycaster, this.camera)) {
@@ -273,6 +295,7 @@ export class ArmView {
     this.on.hold(joint, null);
   }
 
+  /** Drags what is held. With nothing held, shows with the cursor what can be grabbed. */
   private move(event: PointerEvent): void {
     if (this.tips.isHeld) {
       this.raycaster.setFromCamera(this.pointer(event), this.camera);
@@ -299,11 +322,14 @@ export class ArmView {
     this.on.drag(joint, this.dragged[joint]);
   }
 
+  /** Returns whether the pointer is over a ball at a tip. */
   private isOnTip(event: PointerEvent): boolean {
     this.raycaster.setFromCamera(this.pointer(event), this.camera);
     return this.tips.at(this.raycaster) !== null;
   }
 
+  /** Returns the link of the machine under the pointer and the point that was hit, or null. A link
+   * is one rigid part. */
   private pick(event: PointerEvent) {
     const arm = this.machine?.arm;
     if (!arm) return null;
@@ -313,6 +339,7 @@ export class ArmView {
     return hit && link !== null ? { link, point: hit.point } : null;
   }
 
+  /** Returns the pointer place in normalized screen units: -1 to 1, with y upward. */
   private pointer(event: PointerEvent): Vector2 {
     const box = this.renderer.domElement.getBoundingClientRect();
     return new Vector2(
@@ -321,6 +348,7 @@ export class ArmView {
     );
   }
 
+  /** Fits the drawing to the size of its element. */
   private resize(): void {
     const { clientWidth, clientHeight } = this.container;
     if (clientWidth === 0 || clientHeight === 0) return;
@@ -331,6 +359,7 @@ export class ArmView {
     this.draw();
   }
 
+  /** Renders the scene once. Nothing redraws by itself. */
   private draw(): void {
     this.tips.resize(this.camera);
     this.renderer.render(this.scene, this.camera);

@@ -1,8 +1,11 @@
 /** A button that repeats its command while it is held, and tells when it is let
  * go. The program also stops the machine when the repeats stop. */
 
+/** Time between two repeats while a button is held, in milliseconds. */
 const EVERY_MS = 100;
 
+/** Makes a button that calls `onHold` at once and then again and again while it is held (pointer or
+ * Enter key), and `onRelease` once at the end. */
 export function heldButton(label: string, onHold: () => void, onRelease: () => void) {
   const button = document.createElement("button");
   button.type = "button";

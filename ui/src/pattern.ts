@@ -1,7 +1,7 @@
 /** Random black and white cells, which a camera can follow well from any side. No two
  * places look alike, so the pattern needs no code in it. */
 
-/** Rows of cells; true is black. The same seed always gives the same pattern. */
+/** Returns rows of cells; true is black. The same seed always gives the same pattern. */
 export function pattern(seed: number, columns: number, rows: number): boolean[][] {
   let state = (seed * 2654435761) >>> 0 || 1;
   const next = () => {

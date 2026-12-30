@@ -1,30 +1,36 @@
 //! Separates what each motor does to each point when several motors move at once.
 //!
-//! Close to the reference pose, the shift of a point in the picture is a smooth sum: a
-//! part for each motor and a part for each pair of motors. These parts are fitted for
-//! each point. The part of one motor then tells where the point would be if only that
-//! motor had moved.
+//! What goes in: observations in which motors may move together. What comes out: the same data,
+//! with made poses in which only one motor moves. Close to the reference pose, the shift of a
+//! point in the picture is a smooth sum: a share for each motor and a share for each pair of
+//! motors. These shares are fitted for each point. The share of one motor then tells where the
+//! point would be if only that motor had moved. The step is needed because the search for the
+//! order of the joints uses single moves.
 
 use crate::{Observations, Track};
 use nalgebra::{DMatrix, DVector, Vector2};
 
-/// With this many poses of a motor alone, nothing has to be separated.
+/// With this many poses in which a motor moves alone, nothing has to be separated for it.
 const ENOUGH: usize = 4;
-/// Poses that are made for a motor, as shares of its largest move.
+/// The poses that are made for a motor, as shares of its largest move.
 const PARTS: [f64; 6] = [-0.9, -0.6, -0.3, 0.3, 0.6, 0.9];
-/// How far one motor usually shifts a point at its largest move, as a share of the
-/// picture width.
+/// How far one motor usually shifts a point at its largest move, as a share of the picture
+/// width.
 const USUAL: f64 = 0.25;
-/// The usual size of the squared and the cubed part, as shares of the whole effect.
+/// The usual size of the squared and of the cubed term, as shares of the whole effect of the
+/// motor.
 const BENDS: [f64; 2] = [0.5, 0.25];
-/// An effect counts when it is this many times its usual error.
+/// A motor moves a point when its effect is more than this many times the usual error of the
+/// effect.
 const CLEAR: f64 = 4.0;
-/// A point whose place is less certain than this many times the noise is not used.
+/// A made place whose error is more than this many times the noise is not used.
 const UNSURE: f64 = 8.0;
+/// Rounds of the fit. After each one, wrong places count less.
 const ROUNDS: usize = 6;
 
-/// The same data, with poses added for each motor that did not move alone often enough.
-/// In an added pose every other motor stands at the reference.
+/// Returns the same data, with poses added for each motor that did not move alone often enough.
+/// In an added pose every other motor stands at the reference. `noise` is the usual tracking
+/// error in pixels.
 pub(crate) fn with_single_moves(seen: &Observations, noise: f64) -> Observations {
     let mut result = seen.clone();
     let reach = largest_moves(seen);
@@ -57,6 +63,7 @@ pub(crate) fn with_single_moves(seen: &Observations, noise: f64) -> Observations
     result
 }
 
+/// Returns, for each motor, its largest distance from the reference pose.
 pub(crate) fn largest_moves(seen: &Observations) -> Vec<f64> {
     let largest = |motor: usize| {
         let moves = (0..seen.motors.len()).map(|pose| seen.moved(pose, motor).abs());
@@ -65,8 +72,9 @@ pub(crate) fn largest_moves(seen: &Observations) -> Vec<f64> {
     (0..seen.motor_count()).map(largest).collect()
 }
 
-/// Three powers for each motor, then the product of each pair. Moves count as shares of
-/// the largest one, so the unit of the motor does not matter.
+/// Returns the terms of the smooth sum for a pose: three powers of the move of each motor, then
+/// the product of the moves of each pair. Moves count as shares of the largest one, so the unit
+/// of the motor does not matter.
 fn features(seen: &Observations, pose: usize, reach: &[f64]) -> DVector<f64> {
     let share = |motor: usize| seen.moved(pose, motor) / reach[motor].max(f64::MIN_POSITIVE);
     let moves: Vec<f64> = (0..reach.len()).map(share).collect();
@@ -78,16 +86,20 @@ fn features(seen: &Observations, pose: usize, reach: &[f64]) -> DVector<f64> {
     DVector::from_vec(all)
 }
 
-/// The fitted parts of one point.
+/// The fitted shares of one point.
 struct Effects {
+    /// The pixel in the reference pose.
     start: [f64; 2],
-    /// For each feature, the shift in pixels.
+    /// For each term, the shift in pixels (x, y).
     shifts: DMatrix<f64>,
-    /// Covariance of the features, for one direction in the picture.
+    /// Covariance of the shifts (how uncertain they are), for one direction in the picture.
     spread: DMatrix<f64>,
 }
 
 impl Effects {
+    /// Fits the shares of all motors to the places of one track. `features` holds the terms for
+    /// each pose, and `width` is that of the picture. `None` when the point was not seen in the
+    /// reference pose, or too seldom.
     fn new(
         track: &Track,
         features: &[DVector<f64>],
@@ -106,7 +118,7 @@ impl Effects {
             return None;
         }
         let count = features[0].len();
-        // Until the first round, every motor may move the point far.
+        // At the start, every motor may move the point far.
         let mut sizes = vec![USUAL * width; motors];
         let mut weights = vec![1.0; seen.len()];
         let mut error = noise;
@@ -142,7 +154,9 @@ impl Effects {
         answer
     }
 
-    /// Where the point is when only `motor` has moved, by a share of its largest move.
+    /// Returns the pixel where the point is when only `motor` has moved, by the share `part` of
+    /// its largest move. `None` when the place is too uncertain. When the motor has no clear
+    /// effect, the point stays at its start.
     fn place(&self, motor: usize, part: f64, noise: f64) -> Option<[f64; 2]> {
         let mut feature = DVector::zeros(self.spread.nrows());
         for (index, power) in [part, part * part, part * part * part]
@@ -163,20 +177,22 @@ impl Effects {
         ])
     }
 
-    /// Whether the motor moves the point by more than the errors can explain.
+    /// Returns whether the motor moves the point by more than the errors can explain.
     fn is_clear(&self, motor: usize) -> bool {
         let block = self.spread.view((3 * motor, 3 * motor), (3, 3));
         let shifts = self.shifts.rows(3 * motor, 3).into_owned();
         let Some(inverse) = block.into_owned().try_inverse() else {
             return false;
         };
-        // Three numbers in two directions: the sum of six squares.
+        // Three terms in two directions: for pure noise, this sum of six squares is about 6.
         (shifts.transpose() * inverse * &shifts).trace() > 6.0 * CLEAR * CLEAR
     }
 }
 
-/// How large each feature usually is, from how far each motor shifts the point. Two
-/// motors cannot do more together than the weaker one does alone.
+/// Returns how large each term usually is, from how far each motor shifts the point. The first
+/// power gets `most` for every motor, so that it is hardly held back. For a pair it is the
+/// smaller of the two shifts, because two motors together cannot add more than the weaker one
+/// does alone.
 fn usual_parts(sizes: &[f64], most: f64) -> DVector<f64> {
     let powers = sizes
         .iter()
@@ -185,7 +201,8 @@ fn usual_parts(sizes: &[f64], most: f64) -> DVector<f64> {
     DVector::from_vec(powers.chain(pairs).collect())
 }
 
-/// The standard deviation of the errors in one direction, from their middle size.
+/// Returns the standard deviation of the errors in one direction, from the middle of their
+/// lengths.
 fn usual_miss(misses: &[f64]) -> f64 {
     let mut sorted = misses.to_vec();
     sorted.sort_by(f64::total_cmp);

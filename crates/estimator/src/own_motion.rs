@@ -1,9 +1,11 @@
-//! How well the turns of each part that a machine expects agree with those that the pictures
-//! show when nothing is known of the joints of the part.
+//! Checks a linkage by the turn of each part: does the part turn in the pictures as the machine
+//! says?
 //!
-//! A wrong crank, a wrong pin or a part taken for another one can still miss the pictures by
-//! little, because the other parts, the axis and the lens give way. The turn that a part then
-//! shows on its own is not the one that the machine gives it.
+//! What goes in: a finished machine and the pictures of one camera. What comes out: for a part,
+//! the difference between the turn that the machine expects and the turn that the pictures show
+//! when nothing is known of the joints of the part. A wrong crank, a wrong pin or a part taken
+//! for another one can still have a small pixel error, because the other parts, the axis and
+//! the lens give way. The turn of the part on its own then shows the fault.
 
 use crate::{
     Fit, Observations,
@@ -12,27 +14,27 @@ use crate::{
 };
 use nalgebra::{DMatrix, DVector, Point3, Vector3};
 
-/// The turn that a part shows on its own may differ from the expected one by this much, in
-/// radians.
+/// The two turns may always differ by this much (radians, 1.5 degrees).
 const FAR: f64 = 0.026;
-/// Points cannot show a turn better than their usual error over the way that a turn moves them in
-/// the picture. The turn may differ by this many times that. In tracks of real pictures, right cranks differed by up to 3.9
-/// times and most wrong ones by more than 5.
+/// Points cannot show a turn better than their usual error divided by the way that a turn moves
+/// them in the picture. The turns may differ by this many times that. In tracks of real
+/// pictures, right cranks differed by up to 3.9 times and most wrong ones by more than 5.
 const UNSURE: f64 = 4.0;
 
 /// How a part turns on its own, compared with what the machine expects.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Strayed {
-    /// The usual difference of the turns, in radians. Only the smooth course of the difference
-    /// over the turn of the motor counts: the noise of single pictures says nothing about the
-    /// machine.
+    /// The size of the difference of the turns, in radians (root mean square). Only its smooth
+    /// course over the movement of the motor counts, because the noise of single pictures says
+    /// nothing about the machine.
     pub by: f64,
-    /// The difference that the errors of the points can explain.
+    /// The difference in radians that the errors of the points can explain.
     pub allowed: f64,
 }
 
-/// `None` when the part has too few points to show its turn. `data` holds the pictures of `scene`
-/// with a column for each joint of the answer.
+/// Compares the turn of a link with the one that its points show alone, in the pictures of the
+/// first camera of `scene`. `data` holds the same pictures with a column for each joint of the
+/// answer. `None` when the part has too few points to show its turn.
 pub(crate) fn strayed(
     fit: &Fit,
     data: &Observations,
@@ -66,8 +68,8 @@ pub(crate) fn strayed(
     })
 }
 
-/// How many pixels the points usually go for one radian of a turn about their middle. Seen from
-/// the edge of the plane of the machine, they hardly move.
+/// Returns how many pixels the points go for one radian of turn about their middle (root mean
+/// square). When the camera sees the plane of the machine from its edge, this is small.
 fn shift_by_turn(fit: &Fit, scene: &Scene, points: &[Point3<f64>]) -> f64 {
     let along = fit.screws[scene.joint].direction;
     let count = points.len().max(1) as f64;
@@ -85,7 +87,8 @@ fn shift_by_turn(fit: &Fit, scene: &Scene, points: &[Point3<f64>]) -> f64 {
         .max(1e-9)
 }
 
-/// The usual size of a smooth curve through `values`, which is zero where `at` is zero.
+/// Returns the root mean square of a smooth curve through `values`. The curve has three powers
+/// of `at`, and is zero where `at` is zero. `None` when it cannot be calculated.
 fn smooth_size(at: &[f64], values: &[f64]) -> Option<f64> {
     let powers = DMatrix::from_fn(at.len(), 3, |row, power| at[row].powi(power as i32 + 1));
     let values = DVector::from_column_slice(values);

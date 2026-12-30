@@ -1,12 +1,14 @@
-//! Gives a path its timing, with limits on speed, acceleration and jerk.
+//! Gives a path its timing, with limits on speed, acceleration and jerk (how fast the
+//! acceleration changes).
 //!
-//! The arm comes to rest at each corner of the path, and each straight part uses
-//! one smooth curve for all joints, so the arm stays on the checked line.
+//! The machine comes to rest at each corner of the path, and each straight part uses one
+//! smooth curve for all joints, so the machine stays on the checked line.
 
 use crate::curve::Curve;
 use mechanism::MotorDrives;
 use std::time::Duration;
 
+/// Limits on how fast a motion may change.
 #[derive(Clone, Copy, Debug)]
 pub struct Pace {
     /// Motor radians per second, per second squared and per second cubed.
@@ -25,17 +27,20 @@ impl Default for Pace {
     }
 }
 
+/// A path with its timing: where each joint is at each moment.
 #[derive(Clone, Debug)]
 pub struct Trajectory {
     parts: Vec<Part>,
 }
 
+/// One stretch of a motion and the time that it takes.
 #[derive(Clone, Debug)]
 struct Part {
     way: Way,
     seconds: f64,
 }
 
+/// The line that a stretch follows.
 #[derive(Clone, Debug)]
 enum Way {
     Straight { from: Vec<f64>, to: Vec<f64> },
@@ -66,7 +71,8 @@ impl Trajectory {
         Self::through(path, pace, &|change| drives.motor_span(change))
     }
 
-    /// `span` tells how far the fastest mover goes for a change of the path.
+    /// Builds a motion with a rest at each point. `span` gives the largest movement (of
+    /// any joint or motor) for one change between two poses.
     fn through(path: &[Vec<f64>], pace: &Pace, span: &dyn Fn(&[f64]) -> f64) -> Self {
         let parts = path.windows(2).map(|pair| {
             let moves: Vec<f64> = pair[0].iter().zip(&pair[1]).map(|(a, b)| b - a).collect();
@@ -99,9 +105,11 @@ impl Trajectory {
         Self::near(points, seconds, pace, &|change| drives.motor_span(change))
     }
 
+    /// Builds one smooth motion along a curve near the points, slow enough for `pace`.
     fn near(points: &[Vec<f64>], seconds: f64, pace: &Pace, span: &dyn Fn(&[f64]) -> f64) -> Self {
         let way = Way::Curve(Curve::near(points));
-        // The derivatives of a motion of one second tell how long it must take.
+        // The speed, acceleration and jerk of a one-second version show how long the
+        // motion must take.
         const LOOKS: usize = 2000;
         let step = 1.0 / LOOKS as f64;
         let looks: Vec<Vec<f64>> = (0..=LOOKS)
@@ -128,6 +136,7 @@ impl Trajectory {
             .collect()
     }
 
+    /// Returns the time that the whole motion takes.
     pub fn duration(&self) -> Duration {
         Duration::from_secs_f64(self.parts.iter().map(|part| part.seconds).sum())
     }
@@ -145,6 +154,7 @@ impl Trajectory {
     }
 }
 
+/// Returns the largest absolute value of the changes.
 fn largest(change: &[f64]) -> f64 {
     change.iter().fold(0.0, |most, value| most.max(value.abs()))
 }
@@ -166,13 +176,15 @@ fn largest_changes(looks: &[Vec<f64>], step: f64, span: &dyn Fn(&[f64]) -> f64) 
     })
 }
 
-/// From 0 to 1 with no speed and no acceleration at either end. Its highest
-/// speed is 35/16, acceleration 7.51 and jerk 52.5, for a move of one in one
-/// second.
+/// Maps 0..1 to 0..1 with no speed and no acceleration at either end. For a move of
+/// length one in one second, the highest speed is 35/16, the highest acceleration 7.51
+/// and the highest jerk 52.5.
 fn smooth(t: f64) -> f64 {
     t.powi(4) * (35.0 - 84.0 * t + 70.0 * t * t - 20.0 * t.powi(3))
 }
 
+/// Returns the shortest time, in seconds, for a straight move of `length` that stays
+/// within all three limits of `pace`.
 fn duration(length: f64, pace: &Pace) -> f64 {
     let by_speed = length * 35.0 / 16.0 / pace.speed;
     let by_acceleration = (length * 7.514 / pace.acceleration).sqrt();

@@ -20,6 +20,8 @@ pub enum Surface {
     Stickered,
 }
 
+/// The full true description of one simulated machine: its joints, its weight, its look
+/// and what is around it.
 #[derive(Clone, Debug)]
 pub struct ArmDesign {
     /// Joint positions at the start: a free pose, as a person would place the arm.
@@ -106,6 +108,8 @@ pub(crate) struct Segment {
     pub offset: f64,
 }
 
+/// Builds a chain of rotating joints on a base, one motor for each joint. `base` is the
+/// length and radius of the base, in meters.
 pub(crate) fn chain(base: (f64, f64), segments: Vec<Segment>) -> ArmDesign {
     let link = |name: String, length: f64, radius: f64| Link {
         name,

@@ -1,6 +1,6 @@
-//! Finds joint positions that bring several tips to their points at once (damped
-//! least squares). Joints that carry more than one of them are solved for all of
-//! them together.
+//! Inverse kinematics for several tips (far ends of the machine) at once, by damped
+//! least squares (repeated small corrections, held back a little so that they stay
+//! stable). Joints that carry more than one of them are solved for all of them together.
 
 use crate::{
     Tip,
@@ -10,6 +10,7 @@ use mechanism::{Mechanism, solve_passive};
 use nalgebra::{DMatrix, DVector, Point3};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 
+/// Result of a search for several tips.
 #[derive(Clone, Debug)]
 pub struct ReachedMany {
     pub positions: Vec<f64>,
@@ -18,15 +19,18 @@ pub struct ReachedMany {
 }
 
 impl ReachedMany {
+    /// Returns the largest of the distances that remain.
     pub fn worst(&self) -> f64 {
         self.misses.iter().copied().fold(0.0, f64::max)
     }
 
+    /// Returns the sum of the distances that remain.
     fn total(&self) -> f64 {
         self.misses.iter().sum()
     }
 }
 
+/// Most corrections in one search.
 const STEPS: usize = 60;
 /// Largest change of one motor in one step.
 const LARGEST: f64 = 0.25;
@@ -34,6 +38,7 @@ const LARGEST: f64 = 0.25;
 const OTHER_STARTS: usize = 60;
 /// A step must shrink the miss by this share, or the search is stuck.
 const SLOW: f64 = 0.999;
+/// Number of steps without progress after which a search stops.
 const PATIENCE: usize = 8;
 
 /// Moves only joints that carry one of the tips. Starts at the present pose, and
@@ -60,7 +65,8 @@ pub fn reach_points(
         let found = search(mechanism, &motors, targets, &start, near)?;
         let arrived = found.worst() <= near;
         let allowed = accept(&found.positions);
-        // A tip that cannot get there must not cost another one its place.
+        // Allowed poses rank first, then the number of tips that arrived, then the total
+        // miss. So a tip that cannot get there does not spoil the others.
         let rank = |allowed: bool, reached: &ReachedMany| {
             let there = reached.misses.iter().filter(|miss| **miss <= near).count();
             (allowed, there, -reached.total())
@@ -104,6 +110,8 @@ fn carriers(mechanism: &Mechanism, tip: &Tip) -> Vec<bool> {
     carried
 }
 
+/// One search from `start` for all targets together. Returns the pose with the smallest
+/// total miss that was seen.
 fn search(
     mechanism: &Mechanism,
     motors: &Motors,

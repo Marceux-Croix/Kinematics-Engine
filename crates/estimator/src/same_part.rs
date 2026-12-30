@@ -1,7 +1,8 @@
 //! Joins groups of points that are one rigid part.
 //!
 //! A sample of points close to each other shows the motion of its part poorly, and then
-//! collects only some of the points. The rest come back as a second group.
+//! collects only some of its points. The rest come back as a second group. Without this step,
+//! one part would count as two.
 
 use crate::{
     Fit,
@@ -10,9 +11,11 @@ use crate::{
 };
 use nalgebra::Point3;
 
-/// Groups are one part when one motion explains this share of all their points.
+/// Two groups are one part when one motion explains at least this share of all their points.
 const MOST_POINTS: f64 = 0.9;
 
+/// Joins pairs of groups until no two are one part. Returns the groups, the one with the most
+/// points first.
 pub(crate) fn join_same_parts(crank: &Fit, scene: &Scene, mut parts: Vec<Group>) -> Vec<Group> {
     while let Some((one, other, joined)) = first_same(crank, scene, &parts) {
         parts.remove(other);
@@ -22,6 +25,8 @@ pub(crate) fn join_same_parts(crank: &Fit, scene: &Scene, mut parts: Vec<Group>)
     parts
 }
 
+/// Returns the first pair of groups that are one part: their places in the list, and the joined
+/// group.
 fn first_same(crank: &Fit, scene: &Scene, parts: &[Group]) -> Option<(usize, usize, Group)> {
     let pairs = (0..parts.len()).flat_map(|a| (a + 1..parts.len()).map(move |b| (a, b)));
     pairs.into_iter().find_map(|(one, other)| {
@@ -30,7 +35,8 @@ fn first_same(crank: &Fit, scene: &Scene, parts: &[Group]) -> Option<(usize, usi
     })
 }
 
-/// Starts from what either group knows, and afresh.
+/// Returns one group for both, or `None` when no single motion explains nearly all points. It
+/// starts from the motion of either group, and once without any motion.
 fn joined(crank: &Fit, scene: &Scene, one: &Group, other: &Group) -> Option<Group> {
     let every: Vec<usize> = (0..scene.poses.len()).collect();
     let amounts = scene.amounts(1.0);
@@ -48,7 +54,7 @@ fn joined(crank: &Fit, scene: &Scene, one: &Group, other: &Group) -> Option<Grou
             let found = scene
                 .part(crank, &amounts, &looks)
                 .place_point(motion, start);
-            // A bad place is a start only. All points are solved again.
+            // A bad place does no harm here, because all points are solved again.
             found.map_or(start, |(place, _)| place)
         };
         PartMotion {

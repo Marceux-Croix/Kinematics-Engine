@@ -1,7 +1,10 @@
 //! Learns a linkage with one camera or with several.
 //!
-//! Each camera first learns the machine alone. Then the answers are joined, and each kind of
-//! machine is solved with all that the cameras saw.
+//! What goes in: the observations, and the points that one motor moves. What comes out:
+//! machines with a closed ring or with gears, the best first, in the frame of the first camera.
+//! Each camera first learns the machine alone. Then each camera leads once, the others join its
+//! answer, and the machine is solved with the points of all cameras. A camera whose points the
+//! machine does not explain is left out.
 
 use crate::{
     Fit, Observations, Structure,
@@ -17,19 +20,27 @@ use crate::{
     settle_linkage::with_columns,
 };
 
-/// What there is to see for one camera, which comes first in the data.
+/// The data as one camera needs it. In `seen`, `few` and `few_single` this camera is the first
+/// one.
 pub(crate) struct Eye {
+    /// The number of this camera in the original data.
     camera: usize,
+    /// The joint whose motor moves the linkage.
     joint: usize,
+    /// All poses.
     seen: Observations,
-    /// Few poses are enough to find the parts and the first machines.
+    /// A few poses, which are enough to find the first machines.
     few: Observations,
+    /// A few poses from the data in which each motor moves alone. They are enough to find the
+    /// parts.
     few_single: Observations,
     /// The points that this camera saw and the motor moves.
     own: Vec<usize>,
 }
 
 impl Eye {
+    /// Prepares the data for one camera. `single` has poses in which each joint moves alone,
+    /// and `own` are the points of all cameras that the motor moves.
     pub fn new(
         [seen, single]: [&Observations; 2],
         camera: usize,
@@ -66,8 +77,10 @@ struct Machine {
     cameras: Vec<usize>,
 }
 
-/// The machines with their errors, best first, in the frame of the first camera. With them come
-/// the parts that each camera shows. All machines explain the points of the same cameras.
+/// Returns the machines with their errors, best first, in the frame of the first camera, and
+/// the parts that each camera shows. All returned machines explain the points of the same
+/// cameras, so their errors can be compared. `blank` holds what is known of the lens and of the
+/// other joints.
 pub(crate) fn machines<'a>(
     eyes: &'a [Eye],
     structure: &Structure,
@@ -93,7 +106,8 @@ pub(crate) fn machines<'a>(
     };
     let most = machines.iter().map(|machine| machine.cameras.len()).max();
     if most.is_none_or(|most| most < 2) {
-        // Without a joint answer, the camera counts whose answer explains the most points.
+        // When no machine explains the points of two cameras, the answer of one camera counts:
+        // the one that explains the most points.
         let explained = |learned: &&&Learned| {
             let fit = &learned.answers[0].fit;
             let own = learned.eye.own.iter();
@@ -126,7 +140,7 @@ pub(crate) fn machines<'a>(
     (machines.collect(), looks.collect())
 }
 
-/// The best answer of each kind.
+/// Returns the best answer with a closed ring and the best one with gears.
 fn best_of_kinds<'a, 'b>(answers: &'b [Answer<'a>]) -> impl Iterator<Item = &'b Answer<'a>> {
     let kind = |closed: bool| {
         let mut answers = answers.iter();
@@ -135,9 +149,10 @@ fn best_of_kinds<'a, 'b>(answers: &'b [Answer<'a>]) -> impl Iterator<Item = &'b 
     [true, false].into_iter().filter_map(kind)
 }
 
-/// Each camera leads once with each kind of machine, and the others join it. A camera joins only
-/// when the machine explains most of its points and suits the turns of its parts. One that sees the plane of the machine from
-/// its edge may have parts so poor that nothing fits them.
+/// Lets each camera lead once with each kind of machine, and lets the others join it. A camera
+/// joins only when the machine explains most of its points and suits the turns of its parts.
+/// One that sees the plane of the machine from its edge may show the parts so poorly that
+/// nothing fits them.
 fn joined(found: &[&Learned], noise: f64) -> Vec<Machine> {
     let of_lead = |lead: usize| best_of_kinds(&found[lead].answers).map(move |a| (lead, a));
     let starts: Vec<(usize, &Answer)> = (0..found.len()).flat_map(of_lead).collect();
@@ -185,8 +200,8 @@ fn joined(found: &[&Learned], noise: f64) -> Vec<Machine> {
     side_by_side(&starts, with_others)
 }
 
-/// Every way in which a camera sees the parts: in its answers, also with near and far swapped, and
-/// as the parts were found.
+/// Returns every way in which a camera sees the parts: in its answers, in these with near and
+/// far swapped, and as the parts were first found.
 fn views(learned: &Learned) -> Vec<Shown> {
     let eye = learned.eye;
     let in_answers = best_of_kinds(&learned.answers).flat_map(|answer| {
@@ -202,7 +217,8 @@ fn views(learned: &Learned) -> Vec<Shown> {
     in_answers.chain(as_found).collect()
 }
 
-/// The parts of an answer, as the camera of `eye` sees them.
+/// Returns the parts of an answer as the camera of `eye` sees them. `links` are the joints of
+/// the linkage.
 fn shown(fit: &Fit, eye: &Eye, links: &[usize], parts: &Parts) -> Shown {
     let data = with_columns(&eye.few_single, fit);
     let poses = &parts.scene.poses;

@@ -4,6 +4,7 @@ use crate::{JointId, JointKind, Learned, Mechanism, kinematics::link_poses};
 use nalgebra::{Point3, Vector3};
 use thiserror::Error;
 
+/// Why a measured length cannot set the size of the machine.
 #[derive(Debug, Error, PartialEq)]
 pub enum ScaleError {
     #[error("the length must be more than zero")]

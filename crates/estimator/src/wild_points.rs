@@ -2,37 +2,41 @@
 //!
 //! A track that hardly moves, or that was seen in few pictures, says little about its distance.
 //! Its point can then end up a hundred times as far away as the machine. It says nothing about
-//! the joints, but every middle and every size that is taken from the points is wrong with it.
+//! the joints, but it would make every mean place and every size wrong that is taken from the
+//! points.
 
 use crate::Fit;
 use nalgebra::Point3;
 
-/// A point is far away at this many times the usual distance from the middle.
+/// A point is far away when its distance from the middle is more than this many times the usual
+/// one.
 const FAR: f64 = 8.0;
 
-/// The usual place of the points: the middle value of each coordinate.
+/// Returns the usual place of the points: the middle value of each coordinate. `None` without
+/// points.
 pub(crate) fn usual_place(points: &[Point3<f64>]) -> Option<Point3<f64>> {
     let along = |axis: usize| usual(points.iter().map(|point| point[axis]).collect());
     Some(Point3::new(along(0)?, along(1)?, along(2)?))
 }
 
-/// The size of a machine: about how far its farthest point lies from its middle. One wild point
-/// must not make the machine look large.
+/// Returns the size of a machine: about how far its farthest point lies from its middle. It
+/// comes from the usual distance, so that one point far away does not make the machine look
+/// large.
 pub(crate) fn usual_size(points: &[Point3<f64>]) -> Option<f64> {
-    /// The farthest point is usually this many times as far away as the usual one.
+    /// The farthest point is usually about this many times as far away as the usual one.
     const FARTHEST: f64 = 2.0;
     let middle = usual_place(points)?;
     let away = points.iter().map(|point| (point - middle).norm());
     Some(FARTHEST * usual(away.collect())?)
 }
 
-/// The points that the answer uses.
+/// Returns the places of all points that the answer uses.
 pub(crate) fn used_points(fit: &Fit) -> Vec<Point3<f64>> {
     let used = (0..fit.points.len()).filter(|&track| fit.uses(track));
     used.filter_map(|track| fit.points[track]).collect()
 }
 
-/// The same answer without the points that are far away.
+/// Returns the same answer without the points that are far away.
 pub(crate) fn without_wild_points(mut fit: Fit) -> Fit {
     let Some(place) = usual_place(&used_points(&fit)) else {
         return fit;
@@ -47,7 +51,7 @@ pub(crate) fn without_wild_points(mut fit: Fit) -> Fit {
     fit
 }
 
-/// The points of one link without those far away from the others, in the same order.
+/// Returns the points of one link without those far away from the others, in the same order.
 pub(crate) fn near_points(mut points: Vec<Point3<f64>>) -> Vec<Point3<f64>> {
     let Some(place) = usual_place(&points) else {
         return points;
@@ -59,7 +63,7 @@ pub(crate) fn near_points(mut points: Vec<Point3<f64>>) -> Vec<Point3<f64>> {
     points
 }
 
-/// The middle one of the values.
+/// Returns the middle value, or `None` for an empty list.
 pub(crate) fn usual(mut values: Vec<f64>) -> Option<f64> {
     if values.is_empty() {
         return None;

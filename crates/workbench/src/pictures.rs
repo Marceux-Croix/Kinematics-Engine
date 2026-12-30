@@ -12,11 +12,14 @@ use std::{
 };
 use tokio::sync::watch;
 
+/// Time between two pictures for the window.
 const CYCLE: Duration = Duration::from_millis(100);
 
+/// The cameras, as the window and the learning share them.
 #[derive(Clone)]
 pub struct Pictures {
     pub cameras: Vec<CameraInfo>,
+    /// For each camera, the newest packed picture.
     pub newest: Vec<watch::Receiver<Bytes>>,
     pub shared: Vec<SharedCamera>,
     watching: Arc<AtomicUsize>,
@@ -30,6 +33,7 @@ pub struct SharedCamera {
 }
 
 impl SharedCamera {
+    /// Wraps a camera for shared use.
     fn new(camera: Box<dyn Camera>) -> Self {
         Self {
             camera: Arc::new(Mutex::new(camera)),
@@ -48,6 +52,7 @@ impl SharedCamera {
     }
 }
 
+/// A picture younger than this is shown again, without a new capture.
 const FRESH: Duration = Duration::from_millis(1500);
 
 impl Camera for SharedCamera {
@@ -71,6 +76,7 @@ impl Camera for SharedCamera {
 pub struct Viewer(Arc<AtomicUsize>);
 
 impl Pictures {
+    /// Counts one more window that looks. The count drops with the `Viewer`.
     pub fn watch(&self) -> Viewer {
         self.watching.fetch_add(1, Ordering::SeqCst);
         Viewer(self.watching.clone())
@@ -83,6 +89,7 @@ impl Drop for Viewer {
     }
 }
 
+/// Starts one thread per camera that packs pictures while a window looks.
 pub fn start(cameras: Vec<Box<dyn Camera>>) -> Pictures {
     let watching = Arc::new(AtomicUsize::new(0));
     let infos = cameras.iter().map(|camera| camera.info()).collect();

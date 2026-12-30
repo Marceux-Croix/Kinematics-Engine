@@ -53,6 +53,7 @@ impl Mesh {
     }
 }
 
+/// Reads one triangle: 18 bytes of corner coordinates and one byte for the color.
 fn facet(bytes: &[u8], colors: &[[f32; 3]]) -> Facet {
     let number = |index: usize| {
         let value = i16::from_le_bytes([bytes[2 * index], bytes[2 * index + 1]]);
@@ -70,6 +71,7 @@ fn facet(bytes: &[u8], colors: &[[f32; 3]]) -> Facet {
     }
 }
 
+/// Returns the direction that stands at a right angle on a flat triangle.
 fn flat_normal([a, b, c]: &[Point3<f32>; 3]) -> Vector3<f32> {
     let normal = (b - a).cross(&(c - a));
     normal.try_normalize(1e-12).unwrap_or_else(Vector3::z)

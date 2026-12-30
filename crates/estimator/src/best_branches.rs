@@ -1,7 +1,8 @@
-//! Puts one answer together from the best branches of several.
+//! Puts one answer together from the best branches of several answers.
 //!
-//! Every branch of a machine can settle at a wrong place on its own. With several branches,
-//! hardly one start is right for all of them, but most branches are right in some start.
+//! A branch is a joint on the base with all that it carries, for example a finger. Every branch
+//! can settle at a wrong place on its own. With several branches, hardly any start is right for
+//! all of them, but for most branches some start is right.
 
 use crate::{
     Fit, Observations,
@@ -9,10 +10,12 @@ use crate::{
     solver::{Options, fair_cost, solve, track_cost},
 };
 
-/// A branch of another answer is tried when its error is this many times lower.
+/// A branch of another answer is tried when its error is lower than this share of the present
+/// one.
 const CLEARLY_LOWER: f64 = 0.8;
 
-/// `answers` hold the same tracks and come with their errors.
+/// Returns the best answer, with branches from the others where they lower the total error.
+/// `answers` come with their errors and hold the same tracks. `None` when the list is empty.
 pub(crate) fn combine(
     mut answers: Vec<(f64, Fit)>,
     seen: &Observations,
@@ -46,12 +49,14 @@ pub(crate) fn combine(
     Some(best)
 }
 
-/// The joints on the branch that starts at `base`.
+/// Returns the joints on the branch that starts at joint `base`.
 fn members(fit: &Fit, base: usize) -> Vec<usize> {
     let on_branch = |&joint: &usize| fit.structure.chain(joint)[0] == base;
     (0..fit.screws.len()).filter(on_branch).collect()
 }
 
+/// Returns the pixel error of all points on a branch. A point that the answer does not use
+/// costs as much as a bad one.
 fn branch_cost(fit: &Fit, seen: &Observations, base: usize, options: &Options) -> f64 {
     let motions = Motions::new(fit, seen);
     let on_branch = |&track: &usize| {
@@ -70,7 +75,7 @@ fn branch_cost(fit: &Fit, seen: &Observations, base: usize, options: &Options) -
         .sum()
 }
 
-/// The answer with one branch taken from another answer for the same points.
+/// Returns the answer with one branch taken from another answer for the same points.
 pub(crate) fn with_branch(fit: &Fit, other: &Fit, base: usize) -> Fit {
     let near = members(fit, base);
     let mut mixed = Fit {

@@ -15,6 +15,7 @@ use std::{
     thread,
 };
 
+/// The plugins folder and the plugins in use, shared between threads.
 #[derive(Clone)]
 pub struct PluginDesk {
     shelf: Arc<Shelf>,
@@ -25,6 +26,7 @@ pub struct PluginDesk {
     changed: Arc<AtomicBool>,
 }
 
+/// What changes while the program runs.
 #[derive(Default)]
 struct InUse {
     slots: HashMap<PluginKind, SharedSlot>,
@@ -34,9 +36,12 @@ struct InUse {
 
 /// Recorded calls that a new version must answer.
 const REHEARSAL: usize = 8;
+/// Newest sessions that are searched for recorded calls.
 const SESSIONS_TO_SEARCH: usize = 5;
 
 impl PluginDesk {
+    /// `folder` holds the plugins, `sessions` the records, and `allowed` names the approved
+    /// programs.
     pub fn new(folder: &Path, sessions: PathBuf, allowed: Vec<String>) -> Self {
         Self {
             shelf: Arc::new(Shelf::new(folder)),
@@ -47,6 +52,7 @@ impl PluginDesk {
         }
     }
 
+    /// The state behind its lock.
     fn lock(&self) -> MutexGuard<'_, InUse> {
         self.in_use.lock().expect("no panic while locked")
     }
@@ -56,10 +62,12 @@ impl PluginDesk {
         self.changed.swap(false, Ordering::SeqCst)
     }
 
+    /// The plugin in use for this part.
     pub fn slot(&self, kind: PluginKind) -> Option<SharedSlot> {
         self.lock().slots.get(&kind).cloned()
     }
 
+    /// All plugins of the folder, for the window.
     pub fn list(&self) -> Vec<PluginInfo> {
         let in_use = self.lock();
         let shelf = self.shelf.list().into_iter();
@@ -82,6 +90,7 @@ impl PluginDesk {
             .collect()
     }
 
+    /// Stops using the plugin of this part.
     pub fn put_away(&self, kind: PluginKind) {
         self.lock().slots.remove(&kind);
         self.changed.store(true, Ordering::SeqCst);
@@ -118,6 +127,7 @@ impl PluginDesk {
         })
     }
 
+    /// Sets a control of the plugin in use. Fails when the plugin is busy.
     pub fn set(&self, kind: PluginKind, control: &str, value: f64) -> Result<(), String> {
         let slot = self.slot(kind).ok_or("No plugin is in use there.")?;
         // The control loop must not wait for a plugin that is at work.
@@ -131,6 +141,7 @@ impl PluginDesk {
         Ok(())
     }
 
+    /// Runs a loading job on a thread, one at a time, and keeps its error for `list`.
     fn work(
         &self,
         name: String,
@@ -186,6 +197,7 @@ fn shown(kind: Kind) -> Option<PluginKind> {
     }
 }
 
+/// What the window shows of one plugin.
 fn describe(manifest: &Manifest, kind: PluginKind, in_use: &InUse) -> PluginInfo {
     let slot = in_use
         .slots

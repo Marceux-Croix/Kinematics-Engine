@@ -22,14 +22,17 @@ pub enum Purpose {
     Correct,
 }
 
+/// What the planner needs for one plan.
 pub struct Job {
     pub purpose: Purpose,
     pub sequence: Sequence,
     pub model: Mechanism,
     pub surroundings: Surroundings,
+    /// Joint positions from which the plan starts.
     pub present: Vec<f64>,
 }
 
+/// The planner's answer to a job.
 pub struct Plan {
     pub purpose: Purpose,
     /// The pose that the plan starts from.
@@ -37,6 +40,7 @@ pub struct Plan {
     pub result: Result<(Vec<Leg>, Preview), Problem>,
 }
 
+/// A thread that plans, and the count of its unfinished jobs.
 pub struct Planner {
     jobs: mpsc::Sender<Job>,
     plans: mpsc::Receiver<Plan>,
@@ -44,6 +48,7 @@ pub struct Planner {
 }
 
 impl Planner {
+    /// Starts the planning thread.
     pub fn start() -> std::io::Result<Self> {
         let (jobs, received) = mpsc::channel::<Job>();
         let (answer, plans) = mpsc::channel();
@@ -63,16 +68,19 @@ impl Planner {
         })
     }
 
+    /// Queues a job.
     pub fn ask(&mut self, job: Job) {
         if self.jobs.send(job).is_ok() {
             self.waiting += 1;
         }
     }
 
+    /// Whether a plan is still to come.
     pub fn is_busy(&self) -> bool {
         self.waiting > 0
     }
 
+    /// The next finished plan, without waiting.
     pub fn finished(&mut self) -> Option<Plan> {
         let plan = self.plans.try_recv().ok()?;
         self.waiting = self.waiting.saturating_sub(1);
@@ -87,6 +95,7 @@ impl Planner {
     }
 }
 
+/// Plans one job and makes the ghost motion for it.
 fn work(job: Job) -> Plan {
     let checker = ContactChecker::new(&job.model, &job.surroundings, clearance(&job.model));
     let stage = Stage {
@@ -111,9 +120,12 @@ fn work(job: Job) -> Plan {
 
 /// The ghost arm shows a plan this many times faster than the arm runs it.
 const FASTER: f64 = 3.0;
+/// Poses per second of ghost motion.
 const LOOKS_PER_SECOND: f64 = 15.0;
+/// Most poses in one ghost motion.
 const MOST_LOOKS: usize = 900;
 
+/// The poses of a plan for the ghost arm.
 fn preview(legs: &[Leg], start: &[f64]) -> Preview {
     let mut poses = vec![start.to_vec()];
     let mut total = Duration::ZERO;

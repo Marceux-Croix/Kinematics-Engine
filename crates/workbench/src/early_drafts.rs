@@ -11,6 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Makes drafts from the learner's observations, on a thread of its own.
 pub struct EarlyDrafts {
     motors: Vec<MotorAddress>,
     /// Pixel error of the tracker.
@@ -21,6 +22,7 @@ pub struct EarlyDrafts {
 }
 
 impl EarlyDrafts {
+    /// `motors` are the addresses of the motors that the observations list.
     pub fn new(motors: Vec<MotorAddress>, noise: f64) -> Self {
         Self {
             motors,
@@ -45,6 +47,7 @@ impl EarlyDrafts {
         found
     }
 
+    /// The model from the solver thread, when it has finished.
     fn found(&mut self) -> Option<Mechanism> {
         let (answer, since) = self.solving.as_ref()?;
         let answer = answer.try_recv();
@@ -57,6 +60,7 @@ impl EarlyDrafts {
         answer.ok()
     }
 
+    /// Starts a thread that solves what was seen so far.
     fn solve(&mut self, seen: Observations, views: Vec<usize>) {
         let (tell, answer) = mpsc::channel();
         let (motors, noise) = (self.motors.clone(), self.noise);

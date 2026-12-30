@@ -4,6 +4,7 @@ use super::{tips::tips_here, *};
 use device::OutputBus;
 
 impl Arm {
+    /// Does one command. The error is the reason for the user. It can move motors.
     pub fn obey(&mut self, command: Command) -> Done {
         match command {
             Command::AreaIsClear => {
@@ -131,6 +132,7 @@ impl Arm {
         }
     }
 
+    /// Refuses a change while the sequence runs.
     pub(super) fn not_running(&self) -> Done {
         if self.running == Some(Purpose::Run) {
             return Err("Stop the sequence before you change it.".into());
@@ -138,6 +140,7 @@ impl Arm {
         Ok(())
     }
 
+    /// Ends every motion and the learning, and tells the safety process to stop.
     pub(super) fn stop(&mut self) -> Done {
         self.halt();
         self.desk.drop_recording();
@@ -163,6 +166,7 @@ impl Arm {
         self.plan(Purpose::Move, sequence)
     }
 
+    /// Asks the planner for a plan from the present pose. `follow_planner` takes the answer.
     pub(super) fn plan(&mut self, purpose: Purpose, sequence: Sequence) -> Done {
         if self.planner.is_busy() || self.running == Some(Purpose::Run) {
             return Err("The machine is still busy with the last command.".into());
@@ -180,6 +184,7 @@ impl Arm {
         Ok(())
     }
 
+    /// Starts or renews the motion of a held button.
     pub(super) fn jog(&mut self, wanted: Jog) -> Done {
         self.may_move()?;
         if self.running.is_some() {
@@ -193,6 +198,7 @@ impl Arm {
         Ok(())
     }
 
+    /// Makes the present position the goal of every joint.
     pub(super) fn hold_here(&mut self) {
         self.goals.clone_from(&self.joints);
         let goals = self.goals.clone();
@@ -200,6 +206,7 @@ impl Arm {
         self.note(sent);
     }
 
+    /// Stores which joint is the gripper, with its open and closed positions.
     pub(super) fn set_gripper(&mut self, joint: Option<usize>, open: f64, closed: f64) -> Done {
         self.not_running()?;
         let model = self.knowledge.model.as_mut().ok_or(NOT_LEARNED)?;
@@ -224,6 +231,7 @@ impl Arm {
         Ok(())
     }
 
+    /// Adds the present pose, or the places of the tips, to the sequence.
     pub(super) fn add_step(&mut self, name: Option<String>, tip: bool) -> Done {
         self.not_running()?;
         let model = self.knowledge.model.as_ref().ok_or(NOT_LEARNED)?;
@@ -241,6 +249,7 @@ impl Arm {
         self.desk.add(name, action, &model)
     }
 
+    /// Lets a person move the arm by hand and starts to record the motor positions.
     pub(super) fn guide(&mut self) -> Done {
         self.may_move()?;
         if !self.mover.is_resting() || self.planner.is_busy() {
@@ -252,6 +261,7 @@ impl Arm {
         self.bus.guide().map_err(|error| error.to_string())
     }
 
+    /// Ends the hand guiding and adds the recording to the sequence.
     pub(super) fn end_guide(&mut self) -> Done {
         if !self.desk.is_recording() {
             return Err("Nobody guides the machine.".into());
@@ -263,6 +273,7 @@ impl Arm {
         self.desk.end_recording(&model.unwrap_or_default())
     }
 
+    /// Starts a learning run beside the control loop. It moves motors.
     pub(super) fn learn(&mut self) -> Done {
         self.may_move()?;
         self.halt();
@@ -290,6 +301,8 @@ impl Arm {
         Ok(())
     }
 
+    /// Plans the move to the pose of the first pictures. There the moved cameras are looked
+    /// for.
     pub(super) fn look_again(&mut self) -> Done {
         self.may_move()?;
         if self.bumped.is_empty() {

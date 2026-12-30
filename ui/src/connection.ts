@@ -11,6 +11,7 @@ import {
   type Send,
 } from "./protocol";
 
+/** One callback for each kind of message from the program. */
 interface Listeners {
   hello(message: Hello): void;
   state(message: ArmState): void;
@@ -18,11 +19,15 @@ interface Listeners {
   draft(message: Draft): void;
   refused(message: Refused): void;
   picture(picture: Picture): void;
+  /** Called when the connection closes. */
   lost(): void;
 }
 
+/** Wait before the next try to connect, in milliseconds. */
 const RETRY_MS = 1000;
 
+/** Opens the live connection (a WebSocket) to the program and returns the function that sends a
+ * command. A command sent while there is no connection is dropped. */
 export function connect(listeners: Listeners): Send {
   let socket: WebSocket;
 

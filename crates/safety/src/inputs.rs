@@ -1,22 +1,28 @@
-//! Reads the inputs no faster than they give new values, and watches that each
-//! reading stays in its safe range.
+//! Reads the inputs no faster than they give new values, and watches that each reading stays in its
+//! safe range.
 
 use device::{DeviceError, InputBus, InputInfo, Reading};
 use std::time::Duration;
 
+/// The sensors of the machine and their newest readings.
 pub(crate) struct Inputs {
     bus: Box<dyn InputBus>,
     watched: Vec<Input>,
 }
 
+/// One sensor and what the guard remembers about it.
 struct Input {
     info: InputInfo,
+    /// The newest reading.
     reading: Option<Reading>,
+    /// When it was last read, as time since the process started.
     read_at: Option<Duration>,
+    /// Bad readings in a row.
     bad: u32,
 }
 
 impl Inputs {
+    /// Takes the list of inputs from the device. Fails when the list cannot be had.
     pub fn new(mut bus: Box<dyn InputBus>) -> Result<Self, DeviceError> {
         let watched = bus.inputs()?.into_iter().map(|info| Input {
             info,
@@ -30,6 +36,7 @@ impl Inputs {
         })
     }
 
+    /// Returns the facts of every input.
     pub fn infos(&self) -> Vec<InputInfo> {
         self.watched
             .iter()
@@ -37,6 +44,7 @@ impl Inputs {
             .collect()
     }
 
+    /// Returns the newest reading of each input that was read.
     pub fn readings(&self) -> Vec<Reading> {
         self.watched
             .iter()
@@ -44,8 +52,8 @@ impl Inputs {
             .collect()
     }
 
-    /// Reads what is due. Returns why the machine must stop, after `strikes` bad
-    /// readings of one input in a row.
+    /// Reads the inputs that are due. Returns why the machine must stop when one input was bad
+    /// `strikes` times in a row: outside its safe range, without a value, or not readable.
     pub fn read(&mut self, now: Duration, strikes: u32) -> Option<String> {
         let mut trouble = None;
         for input in &mut self.watched {

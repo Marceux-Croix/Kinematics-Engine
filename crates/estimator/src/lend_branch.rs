@@ -1,8 +1,10 @@
-//! Settles each branch of a machine after two cameras were joined.
+//! Corrects each branch of a machine after the answers of two cameras were joined.
 //!
-//! Each camera learned every branch alone, and one of them can be wrong about a branch, for
-//! example with a mirror image. The other camera's answer for that branch then explains
-//! both: its axes stay, and the points of the wrong camera are placed anew on them.
+//! What goes in: the joined answer. What comes out: the same answer, with wrong branches
+//! replaced. Each camera learned every branch (for example a finger) alone, and one of them can
+//! be wrong about it, for example with a mirror image. The answer of the other camera for that
+//! branch then explains both pictures: its axes stay, and the points of the wrong camera get
+//! new places on them.
 
 use crate::{
     Fit, Observations, init::on_ray, parallel::side_by_side, residuals::Motions, solver::track_cost,
@@ -13,13 +15,16 @@ use nalgebra::Isometry3;
 const LIMIT: f64 = 8.0;
 /// Sizes to try for a branch, because one camera cannot tell its size.
 const SIZES: [f64; 9] = [0.6, 0.7, 0.8, 0.9, 1.0, 1.12, 1.25, 1.43, 1.67];
-/// A point is tried at this many depths, from half to twice as far as the branch.
+/// A point is tried at this many distances, from half to twice as far as the first joint of the
+/// branch.
 const DEPTHS: usize = 25;
-/// A new answer for a branch must have an error this many times lower.
+/// The error of a new answer for a branch must be below this share of the old one.
 const CLEARLY_LOWER: f64 = 0.8;
 
-/// `joined` has the axes of the cameras before `camera` and the points of all. `theirs` is
-/// the same with the axes that `camera` learned.
+/// Replaces each branch for which the axes from one side explain the pictures of both sides
+/// clearly better. `joined` has the axes of the cameras before `camera` and the points of all.
+/// `theirs` is the same with the axes that `camera` learned. A machine with one branch or with
+/// closed rings comes back unchanged.
 pub(crate) fn settle_branches(
     mut joined: Fit,
     theirs: &Fit,
@@ -50,8 +55,9 @@ pub(crate) fn settle_branches(
     joined
 }
 
-/// Keeps the axes of a branch that `lender` learned, in the size that suits the points of
-/// the `borrowers` best. Returns the error of the branch too.
+/// Keeps the axes of a branch that the camera `lender` learned, and gives new places to the
+/// points of the cameras for which `borrows` is true. Tries several sizes of the branch, and
+/// returns the error of the best one with its answer.
 fn lend(
     fit: &Fit,
     seen: &Observations,
@@ -75,7 +81,8 @@ fn lend(
         .expect("there are sizes")
 }
 
-/// Makes a branch larger or smaller about a camera, which does not change its pictures.
+/// Makes a branch larger or smaller about a camera, which does not change the pictures of that
+/// camera. `own` holds the tracks of the branch.
 fn resize(fit: &mut Fit, base: usize, own: &[usize], camera: usize, size: f64) {
     let eye = fit.to_camera[camera].inverse().translation;
     let to = |place: &mut nalgebra::Point3<f64>| {
@@ -94,7 +101,8 @@ fn resize(fit: &mut Fit, base: usize, own: &[usize], camera: usize, size: f64) {
     }
 }
 
-/// Puts a point at the best depth on its line of sight.
+/// Puts a point at the best depth on its line of sight. A track without a pixel in the
+/// reference pose does not change.
 fn place(fit: &mut Fit, seen: &Observations, motions: &Motions, track: usize, base: usize) {
     let camera = seen.tracks[track].camera;
     let Some(pixel) = seen.tracks[track].pixels[0] else {
@@ -115,6 +123,7 @@ fn place(fit: &mut Fit, seen: &Observations, motions: &Motions, track: usize, ba
     fit.points[track] = best.1;
 }
 
+/// Returns the tracks on the links of a branch.
 fn tracks_of(fit: &Fit, base: usize) -> Vec<usize> {
     let links = fit.structure.link_of_track.iter().enumerate();
     let on_branch = links.filter_map(|(track, link)| Some((track, (*link)?)));
@@ -124,12 +133,13 @@ fn tracks_of(fit: &Fit, base: usize) -> Vec<usize> {
         .collect()
 }
 
-/// The error of all branches.
+/// Returns the pixel error of all branches.
 pub(crate) fn whole_cost(fit: &Fit, seen: &Observations) -> f64 {
     let bases = (0..fit.screws.len()).filter(|&joint| fit.structure.parent[joint].is_none());
     bases.map(|base| branch_cost(fit, seen, base)).sum()
 }
 
+/// Returns the pixel error of the points of a branch. A point without a place costs nothing.
 fn branch_cost(fit: &Fit, seen: &Observations, base: usize) -> f64 {
     let motions = Motions::new(fit, seen);
     let own = tracks_of(fit, base).into_iter();

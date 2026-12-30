@@ -1,6 +1,7 @@
-//! Writes a mechanism as a MuJoCo model (MJCF). Lengths are meters. Unlike a URDF
-//! robot file it can hold closed loops and motors that move more than one joint.
-//! Contact is off, because the shapes of a learned machine are rough.
+//! Writes a machine description as a MuJoCo model (MJCF, the file format of the MuJoCo
+//! physics simulator). Lengths are meters. Unlike a URDF robot file it can hold closed
+//! loops and motors that move more than one joint. Contact is off, because the shapes of
+//! a learned machine are rough.
 
 mod drive;
 
@@ -9,6 +10,7 @@ use nalgebra::{Isometry3, Translation3, Vector3};
 use std::fmt::Write;
 use thiserror::Error;
 
+/// Why a model file cannot be written.
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
 pub enum MjcfError {
     #[error("Give one length of the machine first. A model file needs real sizes.")]
@@ -18,6 +20,8 @@ pub enum MjcfError {
 /// Distance between the two points that hold a hinge closure in line, in meters.
 const HINGE: f64 = 0.02;
 
+/// Returns the machine as the text of a MuJoCo model file. Fails with `NoScale` when
+/// the real size is not set yet.
 pub fn to_mjcf(mechanism: &Mechanism) -> Result<String, MjcfError> {
     let scale = mechanism.millimeters_per_unit.as_ref();
     let scale = scale.ok_or(MjcfError::NoScale)?.value / 1000.0;
@@ -43,12 +47,15 @@ pub fn to_mjcf(mechanism: &Mechanism) -> Result<String, MjcfError> {
     Ok(text)
 }
 
+/// What all parts of the XML need: the machine and the meters in one length unit.
 struct Writer<'a> {
     mechanism: &'a Mechanism,
     scale: f64,
 }
 
 impl Writer<'_> {
+    /// Writes one link as an XML body, then, nested inside it, every link that hangs on it.
+    /// `joint` is the joint to the parent, or `None` for a link without a parent.
     fn body(&self, text: &mut String, link: LinkId, joint: Option<&Joint>, depth: usize) {
         let body = &self.mechanism.links[link.0];
         let indent = "  ".repeat(depth);
@@ -73,6 +80,8 @@ impl Writer<'_> {
         let _ = writeln!(text, "{indent}</body>");
     }
 
+    /// Writes the XML of one joint, with a comment for each value that is not known.
+    /// A fixed joint writes no element.
     fn joint(&self, text: &mut String, joint: &Joint, indent: &str) {
         unknown(text, indent, "kind", &joint.kind);
         unknown(text, indent, "place", &joint.origin);
@@ -107,6 +116,8 @@ impl Writer<'_> {
         }
     }
 
+    /// Writes the capsules of a link as XML geoms (shapes). A moving link with no usable
+    /// shape gets a very small mass instead, because MuJoCo needs a mass to move a body.
     fn shapes(&self, text: &mut String, link: LinkId, body: &Link, moves: bool, indent: &str) {
         let mut solid = false;
         for (start, end, radius) in &body.shape {
@@ -174,6 +185,8 @@ impl Writer<'_> {
         }
     }
 
+    /// Writes the constraints that MuJoCo must hold: the loop closures and the ties of
+    /// joints to motors. Writes nothing when there are none.
     fn equalities(&self, text: &mut String) {
         let loops = &self.mechanism.loops;
         let ties = drive::ties(self.mechanism, self.scale);
@@ -198,6 +211,8 @@ impl Writer<'_> {
         text.push_str("  </equality>\n");
     }
 
+    /// Returns the XML attributes for a pose: position in meters and the rotation as a
+    /// quaternion (four numbers that give an orientation), w first.
     fn place(&self, pose: &Isometry3<f64>) -> String {
         let t = pose.translation.vector * self.scale;
         let q = pose.rotation;
@@ -209,6 +224,7 @@ impl Writer<'_> {
     }
 }
 
+/// Writes an XML comment with the reason when a value is not known.
 fn unknown<T>(text: &mut String, indent: &str, what: &str, value: &Learned<T>) {
     if !value.is_known() {
         let reason = value.reason.as_deref().unwrap_or("not learned");
@@ -240,11 +256,13 @@ fn link_name(mechanism: &Mechanism, link: LinkId) -> String {
     }
 }
 
+/// Joins the numbers with spaces, with 9 digits after the point.
 fn numbers(values: &[f64]) -> String {
     let words: Vec<String> = values.iter().map(|value| format!("{value:.9}")).collect();
     words.join(" ")
 }
 
+/// Replaces the characters that have a special meaning in XML.
 fn escape(name: &str) -> String {
     name.replace('&', "&amp;")
         .replace('<', "&lt;")

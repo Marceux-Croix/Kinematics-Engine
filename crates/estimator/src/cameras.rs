@@ -1,4 +1,10 @@
-//! Joins the answers of several cameras, and chooses which one leads.
+//! Joins the answers of several cameras to one answer, and chooses which camera leads.
+//!
+//! What goes in: one `Fit` for each camera, which it learned alone, in its own frame and its
+//! own size. What comes out: one `Fit` with all cameras and all points. No point is followed by
+//! two cameras, but all cameras watch the same joints. So the axes of the joints that both know
+//! show how one answer lies on the other. The step is needed because a second camera sees parts
+//! that the first cannot see, and because it sees motion toward the first one.
 
 use crate::{
     Fit, Observations, Screw,
@@ -9,7 +15,8 @@ use crate::{
 };
 use nalgebra::{Isometry3, Point3, Unit};
 
-/// The camera that saw the most. The answer starts from it.
+/// Returns the camera with the most sightings, the first one when several are equal. The answer
+/// starts from it.
 pub(crate) fn fullest(seen: &Observations) -> usize {
     let mut sightings = vec![0; seen.picture_sizes.len()];
     for track in &seen.tracks {
@@ -22,7 +29,8 @@ pub(crate) fn fullest(seen: &Observations) -> usize {
         .unwrap_or(0)
 }
 
-/// The same data with camera `other` in the first place and the first in its place.
+/// Returns the same data with camera `other` and camera 0 in each other's place. All steps use
+/// the frame of camera 0, so this makes `other` the leader.
 pub(crate) fn with_first(seen: &Observations, other: usize) -> Observations {
     let mut seen = seen.clone();
     seen.picture_sizes.swap(0, other);
@@ -32,7 +40,7 @@ pub(crate) fn with_first(seen: &Observations, other: usize) -> Observations {
     seen
 }
 
-/// The number of a camera in the data of `with_first`.
+/// Returns the number that a camera has in the data of `with_first`.
 pub(crate) fn swapped(camera: usize, other: usize) -> usize {
     match camera {
         0 => other,
@@ -41,8 +49,8 @@ pub(crate) fn swapped(camera: usize, other: usize) -> usize {
     }
 }
 
-/// Undoes `with_first` on an answer, and expresses it in the frame of the camera
-/// that is first again.
+/// Undoes `with_first` on an answer: gives the cameras their own numbers again, and expresses
+/// the whole machine in the frame of the camera that is camera 0 again.
 pub(crate) fn put_back(mut fit: Fit, other: usize) -> Fit {
     fit.lenses.swap(0, other);
     fit.to_camera.swap(0, other);
@@ -64,8 +72,9 @@ pub(crate) fn put_back(mut fit: Fit, other: usize) -> Fit {
     fit
 }
 
-/// Adds the answer of another camera to the first. A joint that only the other
-/// camera saw comes from there.
+/// Adds the answer that `camera` learned alone (`other`) to the answer of the cameras before it
+/// (`first`). A joint that only `other` knows is taken from there. When the two know fewer than
+/// two joints in common, their places cannot be compared, and `first` comes back unchanged.
 pub(crate) fn join(first: Fit, mut other: Fit, seen: &Observations, camera: usize) -> Fit {
     const FEWEST_SHARED: usize = 2;
     let both: Vec<usize> = (0..first.solved.len())
@@ -74,7 +83,8 @@ pub(crate) fn join(first: Fit, mut other: Fit, seen: &Observations, camera: usiz
     if both.len() < FEWEST_SHARED {
         return first;
     }
-    // The solution for the other camera alone may have moved that camera with the machine.
+    // The solution for the other camera alone may also have moved that camera. Afterwards,
+    // `other` is in the frame of its own camera.
     let own = other.to_camera[camera];
     other = seen_from(other, &own);
     let had_one_camera = camera == 1;
@@ -84,8 +94,9 @@ pub(crate) fn join(first: Fit, mut other: Fit, seen: &Observations, camera: usiz
         let (ours, theirs) = put_together(first, &other, &both, seen, camera, &place);
         Some(settle_branches(ours, &theirs, seen, camera))
     };
-    // Either camera can be wrong about most branches. One that both have right is enough to
-    // place the cameras, and then the others show which one it was.
+    // Either camera can be wrong about most branches. One branch that both have right is enough
+    // to find how the cameras are placed. So each branch is tried as the one to trust, then all
+    // of them together, and the lowest error over all points decides.
     let bases = both
         .iter()
         .filter(|&&joint| first.structure.parent[joint].is_none());
@@ -103,8 +114,9 @@ pub(crate) fn join(first: Fit, mut other: Fit, seen: &Observations, camera: usiz
     put_together(first, &other, &both, seen, camera, &place).0
 }
 
-/// One answer from two that lie on each other after the other one is moved by `place`. The
-/// second result has the axes of the other camera where both know them.
+/// Makes one answer from two. `place` moves the other answer onto the first. Returns two
+/// versions with the same cameras and points: the first has the axes of `first` for the joints
+/// in `both`, the second has those of `other`.
 fn put_together(
     mut first: Fit,
     other: &Fit,
@@ -136,7 +148,8 @@ fn put_together(
     (first, theirs)
 }
 
-/// Gives the whole other machine one size, and returns the place that moves it onto the first.
+/// Lays the whole other machine on the first with one size factor for all of it. It changes the
+/// size of `other` and returns the place that moves it onto the first.
 fn lay_whole(first: &Fit, other: &mut Fit, both: &[usize]) -> Isometry3<f64> {
     let shared = |fit: &Fit| -> Vec<(Screw, f64)> {
         let joint = |&joint: &usize| (fit.screws[joint], fit.ratios[joint]);
@@ -147,7 +160,8 @@ fn lay_whole(first: &Fit, other: &mut Fit, both: &[usize]) -> Isometry3<f64> {
     place
 }
 
-/// The machine of an answer in another frame. The cameras stay as they are.
+/// Returns the machine of an answer in another frame, moved by `place`. The camera places in it
+/// do not change.
 fn seen_from(mut fit: Fit, place: &Isometry3<f64>) -> Fit {
     for screw in &mut fit.screws {
         *screw = moved(screw, place);
@@ -161,6 +175,7 @@ fn seen_from(mut fit: Fit, place: &Isometry3<f64>) -> Fit {
     fit
 }
 
+/// Returns an axis moved by `place`.
 fn moved(screw: &Screw, place: &Isometry3<f64>) -> Screw {
     Screw {
         direction: Unit::new_normalize(place * screw.direction.into_inner()),

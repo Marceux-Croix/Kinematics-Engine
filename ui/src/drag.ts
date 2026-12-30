@@ -4,17 +4,23 @@ import { Vector2, Vector3, type Camera } from "three";
 import { linkPoses } from "./kinematics";
 import type { Mechanism } from "./protocol";
 
+/** A part that the user holds with the pointer. */
 export interface Grab {
+  /** The joint that the drag turns or slides. */
   joint: number;
   /** The grabbed point in the frame of the joint's child link. */
   point: Vector3;
 }
 
+/** Small change of the joint, to find how the point moves on screen. */
 const NUDGE = 1e-4;
+/** Largest change of the joint in one step, in radians or units of length. */
 const LARGEST_STEP = 0.2;
+/** Number of steps of the search. */
 const ITERATIONS = 12;
 
-/** `pointer` is in normalized screen units, from -1 to 1. */
+/** Returns the joint position, within its range, that brings the grabbed point nearest to the
+ * pointer on screen. `pointer` is in normalized screen units, from -1 to 1. */
 export function dragJoint(
   model: Mechanism,
   positions: number[],

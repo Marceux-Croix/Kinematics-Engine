@@ -1,8 +1,10 @@
-//! Solves the passive joints of closed loops from the driven ones.
+//! Calculates the passive joints of closed loops (joints that no motor drives) from the
+//! driven ones.
 //!
-//! The answer is found by following the loop from the zero pose, where the model is
-//! built closed, to the wanted driven positions in small steps. So it depends only on
-//! the driven positions, and never flips to the other way of closing.
+//! The solver starts at the zero pose, where the model is built closed, and moves the
+//! driven joints to the wanted positions in small steps. So the answer depends only on
+//! the driven positions, and does not jump to the other way of closing the loop (for
+//! example elbow up instead of elbow down).
 
 use crate::{Drive, JointKind, Mechanism, link_poses, loop_errors};
 use nalgebra::{DMatrix, DVector};
@@ -10,8 +12,11 @@ use nalgebra::{DMatrix, DVector};
 /// Largest change of a driven joint between two solved poses, in radians or length
 /// units.
 const STRIDE: f64 = 0.1;
+/// Most steps from the zero pose to the wanted positions.
 const MOST_STRIDES: usize = 400;
+/// Most correction rounds in each step.
 const ITERATIONS: usize = 30;
+/// Small change of a joint used to measure how it changes the loop errors.
 const DIFFERENCE: f64 = 1e-6;
 
 /// The joints that no motor drives and that a loop can move.
@@ -57,7 +62,7 @@ pub fn solve_passive(mechanism: &Mechanism, positions: &[f64]) -> Vec<f64> {
         for &joint in &driven {
             solved[joint] = share * positions[joint];
         }
-        // The passive joints go on as they went in the last stride.
+        // Each passive joint starts from a guess that repeats its change in the last step.
         for (&joint, last) in free.iter().zip(&mut before) {
             let here = solved[joint];
             if stride > 1 {
@@ -72,7 +77,9 @@ pub fn solve_passive(mechanism: &Mechanism, positions: &[f64]) -> Vec<f64> {
     solved
 }
 
-/// Damped least squares on the loop errors.
+/// Changes the free joints until the loops close as nearly as possible (damped least
+/// squares: repeated small corrections, held back a little so that they stay stable).
+/// Returns `None` when the errors cannot be calculated or solved.
 fn close(mechanism: &Mechanism, free: &[usize], positions: &mut [f64]) -> Option<()> {
     let errors = |positions: &[f64]| -> Option<DVector<f64>> {
         let poses = link_poses(mechanism, positions).ok()?;

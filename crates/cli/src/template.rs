@@ -10,6 +10,8 @@ use std::{
     process::Command,
 };
 
+// The arguments of `arm new-plugin`. A plain comment, because clap can show a doc
+// comment as help text.
 #[derive(Args)]
 pub struct NewPlugin {
     /// What the plugin does.
@@ -27,21 +29,32 @@ pub struct NewPlugin {
     pub target_dir: Option<PathBuf>,
 }
 
+// The type of plugin to make.
 #[derive(Clone, Copy, ValueEnum)]
 pub enum Kind {
+    /// Writes the learned model as a file.
     Exporter,
+    /// Chooses the poses to look at while the machine is learned.
     Explorer,
+    /// Follows points from picture to picture.
     Tracker,
+    /// Talks to motors, outputs and inputs.
     Driver,
 }
 
+/// What differs between the templates of the plugin types.
 struct Template {
+    /// Name of the type, as it stands in `plugin.toml`.
     word: &'static str,
+    /// What the plugin asks to reach.
     permission: &'static str,
+    /// The text of `src/main.rs`.
     code: &'static str,
+    /// Recorded calls for the test of the plugin.
     sample: &'static str,
 }
 
+/// The template of a plugin type. The files are built into the program.
 fn template(kind: Kind) -> Template {
     macro_rules! of {
         ($word:literal, $permission:literal) => {
@@ -63,6 +76,8 @@ fn template(kind: Kind) -> Template {
 
 const TEST: &str = include_str!("../templates/test.rs");
 
+/// Writes the plugin folder, builds and tests it, and copies the program into the
+/// folder. It fails when the name is not allowed or the folder exists already.
 pub fn make(wanted: &NewPlugin) -> anyhow::Result<()> {
     let name = &wanted.name;
     let good = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_".contains(c);
@@ -104,6 +119,7 @@ pub fn make(wanted: &NewPlugin) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Writes the files of a new plugin project into `folder`.
 fn write(folder: &Path, sdk: &Path, name: &str, template: &Template) -> anyhow::Result<()> {
     for part in ["src", "tests", "sample"] {
         fs::create_dir_all(folder.join(part))?;
@@ -139,6 +155,7 @@ fn write(folder: &Path, sdk: &Path, name: &str, template: &Template) -> anyhow::
     Ok(())
 }
 
+/// Builds and tests the plugin with cargo in release mode, without the network.
 fn build(folder: &Path, target: &Path) -> anyhow::Result<()> {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)

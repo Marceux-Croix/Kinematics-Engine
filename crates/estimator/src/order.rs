@@ -1,8 +1,11 @@
-//! Corrects the order of the joints with poses in which several joints moved.
+//! Corrects which joint carries which, with poses in which several joints moved.
 //!
-//! Moving one joint at a time gives each axis but not always the order, because
-//! a joint that spins its own link hardly moves the points on it. When several
-//! joints move together, only the right order predicts the pictures.
+//! What goes in: a fit with known axes and all observations. What comes out: the same fit with
+//! the order of the joints that predicts the pictures best, and each point on its best link.
+//! The moves of single joints show each axis but not always the order, because a joint that
+//! spins its own link hardly moves the points on it. When several joints move together, only
+//! the right order predicts the pictures. The search changes the order in one place at a time,
+//! as long as this clearly lowers the error.
 
 use crate::{
     Fit, Observations, Structure,
@@ -12,13 +15,14 @@ use crate::{
     solver::{PENALTY_BEHIND, huber},
 };
 
-/// A new order must lower the error by at least this fraction.
+/// A new order must lower the error by at least this share.
 const CLEARLY_BETTER: f64 = 0.01;
 
-/// Tries changes of the order, one at a time, while they clearly help. A change may not
-/// contradict more of what the moves of single motors showed than the order before. Joint
-/// axes and points stay as they are. `single` has poses in which each motor moves alone.
-/// Returns the total error.
+/// Tries changes of the order, one at a time, while they clearly help. Then puts each point on
+/// the link that explains it best. Returns the total error. A change may not contradict more of
+/// what the moves of single motors showed (`Evidence`) than the present order does. The axes
+/// and the places of the points do not change. `single` has poses in which each motor moves
+/// alone.
 pub(crate) fn improve_order(
     fit: &mut Fit,
     seen: &Observations,
@@ -48,10 +52,12 @@ pub(crate) fn improve_order(
 
 /// How well each point fits on each link, for one order of the joints.
 ///
-/// A change of the order moves only the links whose way to the base it changes. For all
-/// other links the errors stay, which saves most of the work on a machine with branches.
+/// A change of the order moves only the links whose chain to the base changes. The errors on
+/// all other links stay the same, which saves most of the work on a machine with branches.
 struct Placement {
+    /// All points that have a link and a place.
     tracks: Vec<Place>,
+    /// For each link, the joints from the base to it.
     chains: Vec<Vec<usize>>,
     /// Sum of the lowest errors of all points.
     total: f64,
@@ -59,22 +65,25 @@ struct Placement {
     robust: f64,
 }
 
+/// The errors of one point.
 struct Place {
     track: usize,
-    /// Error on each link, infinite where the link cannot be used.
+    /// The error on each link. Infinite where a joint of the chain is not solved.
     costs: Vec<f64>,
-    /// A point that no link can use costs more than any point that is used, so an order
-    /// never wins by hiding points.
+    /// The error that counts when no link can be used. It is higher than that of any usual
+    /// point, so an order never wins because it hides points.
     most: f64,
 }
 
 impl Place {
+    /// Returns the error on the best link, at most `most`.
     fn lowest(&self) -> f64 {
         self.costs.iter().copied().fold(self.most, f64::min)
     }
 }
 
 impl Placement {
+    /// Calculates the error of every point on every link, for the order that `fit` has.
     fn new(fit: &Fit, seen: &Observations, robust: f64) -> Self {
         let motions = Motions::new(fit, seen);
         let links: Vec<usize> = (0..fit.solved.len()).collect();
@@ -101,7 +110,8 @@ impl Placement {
         }
     }
 
-    /// The total error with another order, or infinity as soon as it is over `limit`.
+    /// Returns the total error with another order (`parent`), or infinity as soon as it reaches
+    /// `limit`.
     fn cost_with(
         &self,
         fit: &Fit,
@@ -116,7 +126,7 @@ impl Placement {
         };
         trial.structure.parent = parent.to_vec();
         let motions = Motions::new(&trial, seen);
-        // Where loops close, every link can depend on the order of the others.
+        // With closed rings, the position of every link can depend on the order of the others.
         let has_moved = |link: &usize| {
             !fit.pins.is_empty() || trial.structure.chain(*link) != self.chains[*link]
         };
@@ -141,7 +151,8 @@ impl Placement {
         total
     }
 
-    /// Puts each point on the link that explains it best.
+    /// Puts each point on the link that explains it best. A point that no link explains stays
+    /// where it is.
     fn put_points(&self, fit: &mut Fit) {
         for place in &self.tracks {
             let lowest = place.lowest();
@@ -152,13 +163,12 @@ impl Placement {
     }
 }
 
-/// Whether every joint between the base and the link is solved.
+/// Returns whether every joint between the base and the link is solved, itself included.
 fn is_usable(fit: &Fit, structure: &Structure, link: usize) -> bool {
     structure.chain(link).iter().all(|&joint| fit.solved[joint])
 }
 
-/// The error of a point that is taken to be on a link, or infinity as soon as it is over
-/// `most`.
+/// Returns the error of a track on a link, or infinity as soon as it is over `most`.
 fn cost_on(
     fit: &Fit,
     seen: &Observations,
@@ -182,9 +192,9 @@ fn cost_on(
     total
 }
 
-/// Every tree that differs by one simple change: a joint moves to another
-/// carrier, goes in between a carrier and one of its joints, or changes places
-/// with its carrier.
+/// Returns every order that differs by one simple change: a joint moves to another carrier,
+/// goes in between a carrier and one of its joints, or changes places with its carrier.
+/// `parent` holds the carrier of each joint.
 fn changes(parent: &[Option<usize>]) -> Vec<Vec<Option<usize>>> {
     let tree = Structure {
         parent: parent.to_vec(),

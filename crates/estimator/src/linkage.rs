@@ -1,10 +1,12 @@
-//! Builds the machines that could move three or more parts with one motor: a closed loop
-//! of links, and a branch in which gears turn each part.
+//! Builds the machines that could move three or more parts with one motor: a closed ring of
+//! links, and a branch in which gears turn each part.
 //!
-//! One part, the crank, turns with the motor. The motion of every other part is found
-//! without a word about its joints. Then a pin shows as a place that two parts share. A part
-//! that has a pin to the crank and one to a part that turns about a fixed place closes a
-//! loop.
+//! What goes in: the part that turns with the motor (the crank), and the motions of the other
+//! parts (the followers), about whose joints nothing is known yet. What comes out: complete
+//! machines, as starts for the solver. A pin shows as a place that two parts share in every
+//! pose. A part that has a pin to the crank (the coupler), and another pin to a part that turns
+//! about a fixed place (the rocker), closes a ring. The step is needed because the solver can
+//! improve the numbers of a machine but not change how its parts are connected.
 
 use crate::{
     Fit, Pin, Screw,
@@ -15,18 +17,22 @@ use mechanism::JointKind;
 use nalgebra::{Point2, Point3, Unit};
 
 /// A pin or a fixed place counts as possible when the parts stay together within this many
-/// times the noise. The final choice is made later, with all the data.
+/// times the noise. The limit is wide, because the final choice is made later with all the
+/// data.
 const POSSIBLE: f64 = 12.0;
 
-/// The machines that could be, as starts for the solver.
+/// The possible machines, as starts for the solver.
 #[derive(Default)]
 pub(crate) struct Candidates {
+    /// Machines with a closed ring.
     pub closed: Vec<Fit>,
+    /// Machines in which gears turn each part.
     pub geared: Vec<Fit>,
 }
 
-/// `crank` is an answer in which `joint` carries its own points only, and `turns` are its
-/// turns. `followers` are the other parts that its motor moves.
+/// Builds all machines that are possible. `crank` is an answer in which `joint` carries its own
+/// points only, and `turns` are the turns of the crank in radians. `followers` are the other
+/// parts that the same motor moves. When the joint slides there are none.
 pub(crate) fn candidates(
     crank: &Fit,
     joint: usize,
@@ -36,7 +42,7 @@ pub(crate) fn candidates(
 ) -> Candidates {
     let axis = crank.screws[joint];
     if axis.slides() {
-        // The parts of such a linkage turn about axes that the slide does not show.
+        // The parts of such a linkage turn about axes whose direction the slide does not show.
         return Candidates::default();
     }
     let frame = Frame(axis);
@@ -82,8 +88,8 @@ pub(crate) fn candidates(
     candidates
 }
 
-/// Every follower turns through a gear. Each one may sit on the crank or beside it, and all
-/// ways that are possible come back.
+/// Returns the machines in which every follower turns through a gear. Each follower may sit on
+/// the crank or beside it, and all combinations come back.
 fn geared(
     crank: &Fit,
     joint: usize,
@@ -108,7 +114,8 @@ fn geared(
                 direction: Unit::new_normalize(direction),
                 through: frame.lift(&shared.place),
             };
-            // The gear starts from the drive of the crank, which may have a ratio itself.
+            // The motor drives the follower directly, so the ratio of the crank is part of the
+            // gear ratio.
             let ratio = (rate.abs() * crank.ratios[joint]).max(1e-3);
             let added = fit.screws.len();
             fit.add_joint(
@@ -130,12 +137,14 @@ fn geared(
     starts
 }
 
-/// The usual change of one turn with another.
+/// Returns how far one part turns for each radian of another one (least squares over the
+/// poses).
 fn rate(turns: &[f64], with: &[f64]) -> f64 {
     let both: f64 = turns.iter().zip(with).map(|(a, b)| a * b).sum();
     both / with.iter().map(|b| b * b).sum::<f64>()
 }
 
+/// Returns the motion of a part without its points.
 fn plane(group: &Group) -> PlaneMotion {
     PlaneMotion {
         turns: group.motion.turns.clone(),
@@ -143,20 +152,23 @@ fn plane(group: &Group) -> PlaneMotion {
     }
 }
 
+/// Returns the mean distance of all points from the first camera, along its line of view.
 fn middle_depth(fit: &Fit) -> f64 {
     let depths: Vec<f64> = fit.points.iter().flatten().map(|point| point.z).collect();
     depths.iter().sum::<f64>() / depths.len().max(1) as f64
 }
 
-/// The plane square to an axis, through its place.
+/// The plane at right angles to an axis, through the reference point of the axis.
 struct Frame(Screw);
 
 impl Frame {
+    /// Returns the two coordinates of a point in the plane.
     fn flat(&self, point: &Point3<f64>) -> Point2<f64> {
         let [a, b] = self.0.sideways();
         Point2::new(point.coords.dot(&a), point.coords.dot(&b))
     }
 
+    /// Returns the point in space for two coordinates in the plane.
     fn lift(&self, point: &Point2<f64>) -> Point3<f64> {
         let [a, b] = self.0.sideways();
         let along = self.0.direction.into_inner();

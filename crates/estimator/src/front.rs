@@ -1,4 +1,7 @@
 //! Brings points back that have fallen behind a camera.
+//!
+//! A step of the solver can put a point behind the camera, where it has no pixel and no
+//! derivative. No small step can then bring it back.
 
 use crate::{
     Fit, Observations,
@@ -7,8 +10,9 @@ use crate::{
 };
 use nalgebra::Point3;
 
-/// Puts each point that falls behind its camera in some pose back on its line of sight,
-/// as far away as the middle of the arm. No small step can bring such a point back.
+/// Puts each point that is behind its camera in some pose back on its line of sight, as far
+/// away as the middle of the machine. A point that has no pixel in the reference pose, or no
+/// sensible distance, is dropped.
 pub(crate) fn bring_to_front(fit: &mut Fit, seen: &Observations) {
     let motions = Motions::new(fit, seen);
     let middle = Point3::new(0.0, 0.0, mean_depth(fit));

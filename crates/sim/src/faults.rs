@@ -6,6 +6,7 @@ use device::Frame;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use std::thread;
 
+/// The faults of one simulated webcam and their present state.
 pub struct WebcamFaults {
     rng: StdRng,
     /// Brightness noise, in steps of 255.
@@ -44,6 +45,8 @@ impl WebcamFaults {
         }
     }
 
+    /// Changes a clean picture into a faulty one, in place. Sometimes puts the previous
+    /// picture there instead.
     pub fn spoil(&mut self, frame: &mut Frame) {
         if let Some(last) = &self.last
             && self.rng.random_bool(self.repeat)
@@ -123,6 +126,8 @@ fn zoom(plane: &mut [f32], [width, height]: [usize; 2], factor: f32) {
     }
 }
 
+/// Softens the picture: a Gaussian blur (a weighted average of neighbor pixels) with
+/// `radius` in pixels.
 fn blur(plane: &mut [f32], [width, height]: [usize; 2], radius: f32) {
     let weight = |offset: f32| (-offset * offset / (2.0 * radius * radius)).exp();
     let kernel = [weight(0.0), weight(1.0), weight(2.0), weight(3.0)];

@@ -1,6 +1,8 @@
-//! A smooth curve near a row of points: a uniform cubic B-spline. Its speed and
-//! acceleration have no jumps, and it begins and ends at the outer points.
+//! A smooth curve near a row of poses: a uniform cubic B-spline (a curve that is
+//! pulled toward evenly spaced guide points). Its speed and acceleration have no jumps,
+//! and it begins and ends at the outer points.
 
+/// The curve, held as its guide points.
 #[derive(Clone, Debug)]
 pub(crate) struct Curve {
     /// Evenly spaced along the way, with the outer points three times.
@@ -11,6 +13,7 @@ pub(crate) struct Curve {
 const SPACING: f64 = 0.015;
 
 impl Curve {
+    /// Builds the curve from a row of poses (one number per joint).
     pub fn near(points: &[Vec<f64>]) -> Self {
         let mut guides = rounded(spread_evenly(points));
         if let (Some(first), Some(last)) = (guides.first().cloned(), guides.last().cloned()) {

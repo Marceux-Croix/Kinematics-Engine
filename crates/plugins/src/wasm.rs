@@ -1,5 +1,5 @@
-//! Runs a WebAssembly component. It gets no imports, so it can only compute. A time
-//! limit ends an endless loop, and a memory limit stops it from eating the machine.
+//! Runs a WebAssembly component (a plugin in a portable format). It gets no imports, so it can only
+//! compute. A time limit ends an endless loop, and a memory limit stops it from eating the machine.
 
 use crate::{
     interface::{Answer, Call, Kind, driver, explorer, exporter, tracker},
@@ -16,16 +16,19 @@ use wasmtime::{
     component::{Component, Linker},
 };
 
+/// Most memory that one plugin may use, in bytes (512 MiB).
 const MOST_MEMORY: usize = 512 << 20;
 /// The clock that ends slow calls ticks this often.
 const TICK: Duration = Duration::from_millis(10);
 
+/// A loaded WebAssembly plugin.
 pub struct WasmRunner {
     store: Store<StoreLimits>,
     instance: Instance,
     patience: Duration,
 }
 
+/// The component, by plugin type.
 enum Instance {
     Exporter(exporter::ExporterPlugin),
     Explorer(explorer::ExplorerPlugin),
@@ -33,7 +36,7 @@ enum Instance {
     Driver(driver::DriverPlugin),
 }
 
-/// One engine for all plugins, with its clock.
+/// Returns the one engine for all plugins. The first call also starts the thread that counts ticks.
 fn engine() -> Result<&'static Engine, Fault> {
     static ENGINE: OnceLock<Result<Engine, String>> = OnceLock::new();
     let made = ENGINE.get_or_init(|| {
@@ -59,6 +62,8 @@ fn engine() -> Result<&'static Engine, Fault> {
 }
 
 impl WasmRunner {
+    /// Loads the component in `file` as a plugin of this `kind`, with `patience` as the time limit
+    /// of one call. Fails with `Fault::Load`, also when it asks for any access.
     pub fn load(file: &Path, kind: Kind, patience: Duration) -> Result<Self, Fault> {
         let engine = engine()?;
         let load = |error: wasmtime::Error| Fault::Load(format!("{error:#}"));
@@ -91,7 +96,7 @@ impl WasmRunner {
     }
 }
 
-/// `None` when the call is not one for a driver.
+/// Carries out a driver call. `None` when the call is not one for a driver.
 fn drive(
     plugin: &driver::DriverPlugin,
     store: &mut Store<StoreLimits>,
@@ -125,6 +130,7 @@ fn drive(
     })
 }
 
+/// Converts a time limit to clock ticks, rounded up.
 fn ticks(time: Duration) -> u64 {
     time.as_millis().div_ceil(TICK.as_millis()) as u64
 }

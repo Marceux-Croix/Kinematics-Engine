@@ -69,6 +69,7 @@ pub struct InformedExplorer {
 }
 
 impl InformedExplorer {
+    /// `noise` is the usual tracking error in pixels, and `seed` fixes the random poses.
     pub fn new(noise: f64, seed: u64) -> Self {
         Self {
             noise,
@@ -90,6 +91,7 @@ impl InformedExplorer {
         }
     }
 
+    /// A pose in which each motor is at most `reach` from `start`.
     fn random_pose(&mut self, start: &[f64], reach: f64) -> Vec<f64> {
         let rng = &mut self.rng;
         start
@@ -108,6 +110,7 @@ impl InformedExplorer {
         answer
     }
 
+    /// Keeps a copy of the answer for `answer` to hand out.
     fn keep_for_display(&mut self, answer: Option<&Fit>) {
         if let Some(answer) = answer {
             self.fresh = Some(answer.clone());

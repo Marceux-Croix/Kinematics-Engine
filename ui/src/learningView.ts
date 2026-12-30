@@ -5,13 +5,16 @@ import { LearningClock, minutes } from "./learningClock";
 import { learningParts } from "./learningParts";
 import { write } from "./lead";
 
-const USUAL_MS = 12 * 60_000;
+/** The longest time that the learning usually takes: 15 minutes. */
+const USUAL_MS = 15 * 60_000;
 
+/** The block on the Learn screen that shows the progress. */
 export class LearningView {
   readonly element = make("section", { className: "wait", hidden: true });
   private readonly share = make("span", { className: "share" });
   private readonly time = make("span", { className: "clock" });
   private readonly clock = new LearningClock();
+  /** One row for each of the three parts. */
   private readonly rows = learningParts(0, 0).map(({ title }) => {
     const words = make("span");
     const bar = make("progress", { max: 1, ariaLabel: title });
@@ -26,11 +29,12 @@ export class LearningView {
       make(
         "p",
         { className: "calm" },
-        "Stay near, so that you can press Stop. Long rests are normal: the machine then looks at its pictures.",
+        "Stay near the Stop button. The machine sometimes stands still while the program calculates.",
       ),
     );
   }
 
+  /** Shows the share that is done (0 to 1), or hides the block when the machine does not learn. */
   update(learning: number | null, joints: number): void {
     const now = performance.now();
     this.clock.update(learning !== null, now);

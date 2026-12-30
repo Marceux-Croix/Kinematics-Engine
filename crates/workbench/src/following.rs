@@ -17,6 +17,7 @@ pub struct Following {
 }
 
 impl Following {
+    /// `folder` holds the files of the neural tracker.
     pub fn new(folder: PathBuf) -> Self {
         Self {
             folder,
@@ -55,6 +56,7 @@ impl Following {
         self.model().ok()
     }
 
+    /// Loads the neural tracker once and returns it.
     fn model(&self) -> Result<Arc<Model>, String> {
         let mut loaded = self.model.lock().expect("no panic while locked");
         if let Some(model) = &*loaded {
@@ -65,6 +67,7 @@ impl Following {
     }
 }
 
+/// Loads the model files from `folder`. The error is words for the user.
 fn load(folder: &Path) -> Result<Model, String> {
     let files = TrackerFiles::in_folder(folder).ok_or_else(|| {
         let folder = folder.display();
@@ -73,6 +76,7 @@ fn load(folder: &Path) -> Result<Model, String> {
     Model::load(&files).map_err(|error| error.to_string())
 }
 
+/// The tracker chosen for one learning run.
 pub struct Chosen {
     kind: Kind,
     fault: Arc<Mutex<Option<String>>>,
@@ -80,6 +84,7 @@ pub struct Chosen {
     pub remark: Option<String>,
 }
 
+/// Which tracker it is.
 enum Kind {
     Plugin(SharedSlot),
     Neural(Arc<Model>),

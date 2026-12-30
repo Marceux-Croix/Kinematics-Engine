@@ -4,15 +4,18 @@
 import { SVG } from "./icons";
 import type { Joint } from "./protocol";
 
+/** Middle and radius of the ring, in the units of the 40 by 40 drawing. */
 const CENTER = 20;
 const RADIUS = 15;
 const FULL = 2 * Math.PI;
 
-/** A place on the ring. Zero is at the top, and positive angles go clockwise. */
+/** Returns the point of the ring at `angle` in radians. Zero is at the top, and positive angles
+ * go clockwise. */
 export function onRing(angle: number): [number, number] {
   return [CENTER + RADIUS * Math.sin(angle), CENTER - RADIUS * Math.cos(angle)];
 }
 
+/** Returns an SVG path that follows the ring from angle `low` to angle `high`, in radians. */
 export function arc(low: number, high: number): string {
   // A whole turn has equal ends, which SVG would not draw.
   const end = Math.min(high, low + FULL - 0.01);
@@ -23,15 +26,18 @@ export function arc(low: number, high: number): string {
   return `M${short(ax)} ${short(ay)}A${RADIUS} ${RADIUS} 0 ${isLong} 1 ${short(bx)} ${short(by)}`;
 }
 
-/** Where a position is between the two ends, from 0 to 1. */
+/** Returns where a position lies between the two ends, from 0 to 1. Gives 0.5 when the ends
+ * are equal. */
 export function shareOf(position: number, [low, high]: [number, number]): number {
   return high > low ? Math.min(1, Math.max(0, (position - low) / (high - low))) : 0.5;
 }
 
+/** The small drawing of one joint: a ring for a joint that turns, a line for one that slides. */
 export class Dial {
   readonly element = document.createElementNS(SVG, "svg");
   private readonly now = this.shape("circle", "now", { r: "3" });
 
+  /** Draws the range of the joint. A joint of unknown axis gets the class "unknown". */
   constructor(private readonly joint: Joint) {
     const { kind, range, axis } = joint;
     this.element.setAttribute("viewBox", "0 0 40 40");
@@ -48,6 +54,7 @@ export class Dial {
     this.show(null);
   }
 
+  /** Puts the dot at a joint position (radians or units of length). Null hides it. */
   show(position: number | null): void {
     this.now.style.display = position === null ? "none" : "";
     if (position === null) return;
@@ -59,6 +66,7 @@ export class Dial {
     this.now.setAttribute("cy", y.toFixed(2));
   }
 
+  /** Adds a circle or path with the given CSS class and attributes to the drawing. */
   private shape(tag: "circle" | "path", name: string, set: Record<string, string>): SVGElement {
     const shape = document.createElementNS(SVG, tag);
     shape.setAttribute("class", name);

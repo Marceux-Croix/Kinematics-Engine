@@ -10,23 +10,30 @@ use serde::{Deserialize, Serialize};
 /// Sent at the start and each time something in it changes.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Hello {
+    /// The model of the machine: its links, joints and cameras. `None` before it is
+    /// learned.
     pub model: Option<Mechanism>,
     /// Whether the program learned the model by itself.
     pub learned: bool,
     /// Whether the arm exists only in this computer.
     pub simulated: bool,
+    /// Name and picture size of each camera. A camera's number is its place in this list.
     pub cameras: Vec<CameraInfo>,
     /// Lengths that the user can measure to give the arm its size.
     pub measurable: Vec<Measurable>,
+    /// Boxes that the arm must not touch: two opposite corners each, in the root frame.
     pub boxes: Vec<[[f64; 3]; 2]>,
     /// Height below which the arm has never been. Plans stay above it.
     pub floor: Option<f64>,
+    /// The open sequence.
     pub sequence: Sequence,
     /// Names of the saved sequences.
     pub saved: Vec<String>,
+    /// The plugins in the plugins folder.
     pub plugins: Vec<PluginInfo>,
     /// The outputs and inputs of the machine besides motors and cameras.
     pub outputs: Vec<OutputInfo>,
+    /// The sensors of the machine besides cameras.
     pub inputs: Vec<InputInfo>,
     /// The step that the last check found not possible, with the reason.
     pub problem: Option<(usize, String)>,
@@ -35,7 +42,9 @@ pub struct Hello {
 /// A distance between two joint axes, in the units of the model.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Measurable {
+    /// The two joints, numbered from zero.
     pub joints: [usize; 2],
+    /// The present distance between their axes.
     pub distance: f64,
 }
 
@@ -48,15 +57,22 @@ pub struct Preview {
     pub seconds: f64,
 }
 
+/// One message from the workbench to the window. In JSON the field `type` names
+/// the variant, and the fields of its content lie beside it.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ToWindow {
+    /// What changes seldom: the model, the sequence, the plugins.
     Hello(Box<Hello>),
+    /// What the machine does now. Sent in every cycle of the control loop.
     State(Box<ArmState>),
+    /// A newly planned motion for the ghost arm. An empty one removes the ghost.
     Preview(Preview),
+    /// The unfinished model during learning.
     Draft(Draft),
     /// The last command was not accepted.
     Refused {
+        /// Why not, in words for the user.
         reason: String,
     },
 }
@@ -78,8 +94,10 @@ pub struct DraftPose {
     pub skeletons: Vec<Vec<DraftLine>>,
 }
 
+/// One link of the draft as it appears in a camera picture.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DraftLine {
+    /// The two ends, each from the left and from the top, as fractions of the picture.
     pub ends: [[f64; 2]; 2],
     /// Whether the joint that moves this link is known.
     pub known: bool,
@@ -90,9 +108,11 @@ pub struct DraftLine {
 pub struct Running {
     /// The present step of the sequence. `None` for a single move.
     pub step: Option<usize>,
+    /// Whether the motion is held.
     pub paused: bool,
 }
 
+/// What the machine does at this moment.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ArmState {
     /// Measured joint positions. `None` for a joint that no motor reports.
@@ -101,10 +121,13 @@ pub struct ArmState {
     pub goals: Vec<Option<f64>>,
     /// Place of the tip in the root frame.
     pub tip: Option<[f64; 3]>,
+    /// The last reading of each motor.
     pub motors: Vec<MotorState>,
+    /// The mode of the safety process: locked, ready, guiding or stopped.
     pub mode: Mode,
     /// Share of the learning that is done, while the arm learns.
     pub learning: Option<f64>,
+    /// The planned motion that runs, if any.
     pub running: Option<Running>,
     /// Whether the arm moves or is about to move because somebody asked.
     pub busy: bool,
@@ -120,15 +143,20 @@ pub struct ArmState {
     pub tips: Vec<TipMark>,
     /// What each output is set to.
     pub outputs: Vec<OutputValue>,
+    /// The last value of each input. An input that gave no reading is left out.
     pub readings: Vec<Reading>,
 }
 
+/// The present setting of one output.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OutputValue {
+    /// The `id` of the output, as in `Hello::outputs`.
     pub id: String,
+    /// In the unit of the output.
     pub value: f64,
 }
 
+/// Where one tip (end of a branch of the machine) is.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TipMark {
     /// In the root frame.

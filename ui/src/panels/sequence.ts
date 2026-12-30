@@ -7,6 +7,7 @@ import { add, change, describe, move, remove } from "../steps";
 import { SAFETY_CHECK } from "../words";
 import type { MainAction, Panel } from "./panel";
 
+/** The Sequence screen. */
 export class SequencePanel implements Panel {
   readonly name = "Sequence";
   readonly needsModel = true;
@@ -23,7 +24,9 @@ export class SequencePanel implements Panel {
   private readonly tipStep = button("Tip at this place", () =>
     this.send({ type: "add_step", name: null, tip: true }),
   );
+  /** Whether the screen asks if the area is clear before a run. */
   private isAsking = false;
+  /** The sequence as the program last sent it. */
   private sequence: Sequence = { name: "", model: "", steps: [] };
 
   constructor(
@@ -69,6 +72,7 @@ export class SequencePanel implements Panel {
     );
   }
 
+  /** Returns the title and text, for editing, running and guiding by hand. */
   head({ mode, running }: ArmState, { sequence }: Hello) {
     if (running && running.step !== null) {
       const count = sequence.steps.length;
@@ -91,6 +95,7 @@ export class SequencePanel implements Panel {
     };
   }
 
+  /** Draws the steps and the saved sequences again. */
   hello({ sequence, saved, problem, model }: Hello): void {
     this.sequence = sequence;
     if (document.activeElement !== this.title) this.title.value = sequence.name;
@@ -106,6 +111,7 @@ export class SequencePanel implements Panel {
     );
   }
 
+  /** Marks the running step and locks the buttons that are not possible now. */
   state(state: ArmState): void {
     const { running, mode } = state;
     this.tipStep.textContent = state.tips.length > 1 ? "Tips at this place" : "Tip at this place";
@@ -118,6 +124,7 @@ export class SequencePanel implements Panel {
     this.run.hidden = step !== null || this.isAsking;
   }
 
+  /** Returns the main button: pause, keep the motion, run, or add the present position. */
   action({ mode, busy, running }: ArmState, { model }: Hello): MainAction | null {
     if (running && running.step !== null) {
       const { paused } = running;
@@ -136,6 +143,7 @@ export class SequencePanel implements Panel {
     return { label: "Add this position", command: { type: "add_step", name: null, tip: false } };
   }
 
+  /** Makes the list item of one step. `problem` names a step that is not possible. */
   private row(step: Step, index: number, problem: Hello["problem"]): HTMLLIElement {
     const name = make("input", { type: "text", value: step.name, ariaLabel: `Name of step ${index + 1}` });
     name.addEventListener("change", () => {
@@ -189,15 +197,18 @@ export class SequencePanel implements Panel {
     return make("p", {}, describe(step));
   }
 
+  /** Sends the changed sequence to the program, which answers with a hello message. */
   private set(sequence: Sequence): void {
     this.send({ type: "set_sequence", sequence });
   }
 
+  /** Adds a step that repeats all the steps before it once. */
   private addRepeat(): void {
     const last = Math.max(1, this.sequence.steps.length);
     this.set(add(this.sequence, { name: "Again", do: "repeat", last, times: 1 }));
   }
 
+  /** Starts or ends the question before a run. */
   private setAsking(isAsking: boolean): void {
     this.isAsking = isAsking;
     this.run.hidden = isAsking;

@@ -1,4 +1,5 @@
-//! Plans every step of a sequence before the arm moves.
+//! Plans every step of a sequence before the arm moves, so that a step that is not possible is
+//! found first.
 
 use crate::{Action, Sequence, TipTarget, fingerprint};
 use mechanism::{JointId, Mechanism, MotorAddress, MotorDrives, passive_joints, solve_passive};
@@ -11,23 +12,30 @@ use thiserror::Error;
 
 /// The arm and what is around it.
 pub struct Stage<'a> {
+    /// The learned description of the machine.
     pub model: &'a Mechanism,
+    /// Tells whether a pose touches something.
     pub checker: &'a ContactChecker<'a>,
+    /// How fast the motions may be.
     pub pace: Pace,
 }
 
 /// One part of the plan, with the number of the step that it belongs to.
 #[derive(Clone, Debug)]
 pub struct Leg {
+    /// Index of the step in the sequence, from 0.
     pub step: usize,
+    /// What the arm does in this leg.
     pub action: Move,
     /// The places that the tips must have when this leg ends, for a step that names
     /// them. The arm may look there and correct what is left.
     pub aim: Vec<TipTarget>,
 }
 
+/// What one leg does.
 #[derive(Clone, Debug)]
 pub enum Move {
+    /// Follows a trajectory: joint positions over time.
     Follow(Trajectory),
     /// Moves one joint until it arrives or something is held.
     Grip {
@@ -41,15 +49,19 @@ pub enum Move {
 #[derive(Clone, Debug, Error, PartialEq)]
 #[error("step {} ({name}) is not possible: {reason}", .step + 1)]
 pub struct Problem {
+    /// Index of the step, from 0. The message counts from 1.
     pub step: usize,
+    /// Name of the step.
     pub name: String,
+    /// Why, in words for the user.
     pub reason: String,
 }
 
 /// A sequence may not grow beyond this many steps by repeating.
 const MOST_STEPS: usize = 5000;
 
-/// Plans the whole sequence from the joint positions `start`.
+/// Plans the whole sequence from the joint positions `start`. Moves nothing. Fails at the first
+/// step that is not possible.
 pub fn plan(sequence: &Sequence, stage: &Stage, start: &[f64]) -> Result<Vec<Leg>, Problem> {
     let mut order = vec![];
     for step in 0..sequence.steps.len() {
@@ -79,6 +91,7 @@ pub fn plan(sequence: &Sequence, stage: &Stage, start: &[f64]) -> Result<Vec<Leg
     Ok(legs)
 }
 
+/// Builds the `Problem` of one step.
 fn problem(sequence: &Sequence, step: usize, reason: String) -> Problem {
     Problem {
         step,
@@ -87,7 +100,7 @@ fn problem(sequence: &Sequence, step: usize, reason: String) -> Problem {
     }
 }
 
-/// The tips that a step names, with their places.
+/// Returns the tips that a step names, with their places. Empty for other steps.
 fn aim_of(model: &Mechanism, action: &Action) -> Vec<TipTarget> {
     match action {
         Action::Tip { place } => {
@@ -103,7 +116,8 @@ fn aim_of(model: &Mechanism, action: &Action) -> Vec<TipTarget> {
     }
 }
 
-/// Adds a step to the order, and the steps that it repeats.
+/// Adds a step to the order. A repeat step adds the steps that it repeats, so the order holds only
+/// other steps.
 fn unroll(sequence: &Sequence, step: usize, order: &mut Vec<usize>) -> Result<(), String> {
     if order.len() >= MOST_STEPS {
         return Err("the sequence repeats too often".into());
@@ -124,7 +138,9 @@ fn unroll(sequence: &Sequence, step: usize, order: &mut Vec<usize>) -> Result<()
 }
 
 impl Stage<'_> {
-    /// The moves of one step. `present` becomes the pose at its end.
+    /// Returns the moves of one step and sets `present` to the pose at its end. `same_model` is
+    /// false when the machine was learned again since the sequence was saved, which makes its
+    /// places invalid. The error is the reason for the user.
     fn carry_out(
         &self,
         action: &Action,
@@ -199,7 +215,9 @@ impl Stage<'_> {
         }
     }
 
-    /// Joint positions from motor positions. A motor that is not named stays.
+    /// Returns the joint positions for motor positions. A joint whose motors are not named stays. A
+    /// passive joint (one that only follows others, in a closed loop of parts) is calculated from
+    /// the others. Fails when a joint would leave its range.
     fn joints_at(
         &self,
         motor: impl Fn(&MotorAddress) -> Option<f64>,
@@ -230,6 +248,8 @@ impl Stage<'_> {
         Ok(solve_passive(self.model, &joints?))
     }
 
+    /// Returns a move to the pose `goal`, or to the nearest one that the motors can reach, on a
+    /// path that touches nothing. Sets `present` to it.
     fn go(&self, present: &mut Vec<f64>, goal: Vec<f64>) -> Result<Move, String> {
         let drives = MotorDrives::of(self.model);
         let goal = solve_passive(self.model, &drives.possible(present, &goal));

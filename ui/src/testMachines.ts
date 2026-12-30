@@ -4,21 +4,26 @@
 import type { Joint, Learned, Mechanism, Triple } from "./protocol";
 import { joint, known, model } from "./testMachine";
 
+/** The two-joint chain of testMachine.ts. */
 export const arm = model;
 
+/** One rigid part of a model. */
 type Link = Mechanism["links"][number];
 
+/** Makes a link drawn as one bar from its origin to `to`. */
 const bar = (name: string, to: Triple = [0, 0, 0.2]): Link => ({
   name,
   shape: [[[0, 0, 0], to, 0.02]],
 });
 
+/** Makes the joint that carries link `child` on link `parent`, at the place `at` in the parent. */
 const on = (parent: number, child: number, at: Triple, axis: Triple = [0, 1, 0]): Joint => ({
   ...joint(child - 1, axis),
   parent,
   origin: known({ rotation: [0, 0, 0, 1], translation: at }) as Learned<Joint["origin"]["value"]>,
 });
 
+/** Marks each point as learned and checked. */
 export const points = (all: Triple[]) => all.map((point) => known(point));
 
 /** Points of a grid in the x and y plane. */
@@ -46,6 +51,7 @@ export const hand: Mechanism = {
   ],
 };
 
+/** Makes a pose at a place, without a turn. */
 const at = (translation: Triple) => ({ rotation: [0, 0, 0, 1] as [number, number, number, number], translation });
 
 /** Two cranks and a coupler, whose far end is pinned to the second crank. */

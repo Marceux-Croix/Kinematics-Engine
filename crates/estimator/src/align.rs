@@ -1,12 +1,18 @@
-//! Finds where one answer lies relative to another by matching their joint axes.
-//! Two cameras never share tracked points, but both watch the same joints.
+//! Finds how one answer lies on another by matching the axes of their joints.
+//!
+//! What goes in: the axes of the same joints as two cameras learned them, each in its own frame
+//! and size. What comes out: the size factor, turn and shift that lay one answer on the other.
+//! Two cameras never share followed points, but both watch the same joints, so the axes are
+//! what they have in common.
 
 use crate::Screw;
 use nalgebra::{
     DMatrix, DVector, Isometry3, Matrix3, Rotation3, Translation3, Unit, UnitQuaternion, Vector3,
 };
 
-/// The turn that lays each direction on its partner as well as possible.
+/// Returns the turn that lays each direction in `from` on its partner in `to` as well as
+/// possible (least squares, by a singular value decomposition). The lists must have the same
+/// length.
 pub(crate) fn turn_between(
     from: &[Unit<Vector3<f64>>],
     to: &[Unit<Vector3<f64>>],
@@ -23,17 +29,16 @@ pub(crate) fn turn_between(
     Rotation3::from_matrix_unchecked(left * flip * right)
 }
 
-/// The size factor and the place that move `from` onto `to`. The size factor
-/// applies first. Each axis comes with the movement of its joint for each unit of motor
-/// movement.
+/// Returns the size factor and the place that move `from` onto `to`. The size factor applies
+/// first. Each axis comes with the movement of its joint for each unit of motor movement.
 pub(crate) fn same_frame(from: &[(Screw, f64)], to: &[(Screw, f64)]) -> (f64, Isometry3<f64>) {
     let axes =
         |side: &[(Screw, f64)]| -> Vec<_> { side.iter().map(|(s, _)| s.direction).collect() };
     let turn = turn_between(&axes(from), &axes(to));
 
-    // Each moved axis point must lie on its partner's line. A sliding joint has no line,
-    // but both answers must slide it equally far. Both are linear in the size factor
-    // and the shift.
+    // Each moved axis point must lie on the line of its partner. A sliding joint has no line,
+    // but in both answers it must slide equally far. Both rules are linear in the size factor
+    // and the shift, so one linear system gives them.
     let mut system = DMatrix::zeros(3 * from.len(), 4);
     let mut target = DVector::zeros(3 * from.len());
     for (index, ((a, travel), (b, goal))) in from.iter().zip(to).enumerate() {

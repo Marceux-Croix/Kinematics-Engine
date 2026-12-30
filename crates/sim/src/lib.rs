@@ -1,5 +1,6 @@
-//! A simulated arm on a table, seen by simulated webcams. The motors, the cameras, a
-//! heater and a thermometer are backends of the `device` interfaces.
+//! The simulator: robot arms and other machines on a table, seen by simulated webcams.
+//! The motors, the cameras, a heater and a thermometer are backends (versions) of the
+//! `device` interfaces.
 
 mod arm;
 mod bus;

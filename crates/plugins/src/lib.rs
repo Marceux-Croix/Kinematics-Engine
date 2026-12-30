@@ -1,11 +1,14 @@
-//! Runs plugins. A plugin gets data and gives an answer, and when it fails the
-//! program goes on. Only a driver reaches devices, and only the safety process calls
-//! one.
+//! Runs plugins (add-ons that extend the program). A plugin gets data and gives an answer, and when
+//! it fails the program goes on. Only a driver (a plugin that talks to devices) reaches devices,
+//! and only the safety process calls one.
+//!
+//! The interface is version 1 and stable, see `docs/PLUGINS.md`.
 
 mod adapters;
 mod driver;
 mod driver_serve;
 mod interface;
+mod lines;
 mod manifest;
 mod process;
 mod replay;

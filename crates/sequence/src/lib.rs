@@ -1,4 +1,8 @@
-//! Programmed motion: a file of steps, and the plan that carries it out.
+//! Programmed motion: a sequence (a file of steps that the arm carries out in order), steps that a
+//! person showed by hand, and the plan that carries a sequence out.
+//!
+//! A pose is one position for each motor or joint. A tip is the end of a chain of parts, such as
+//! the end of the arm.
 
 mod demonstration;
 mod file;

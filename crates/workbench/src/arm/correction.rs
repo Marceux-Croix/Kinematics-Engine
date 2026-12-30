@@ -14,16 +14,22 @@ use std::sync::mpsc;
 /// The arm stands this long before a look, so that nothing swings.
 const SETTLE: Duration = Duration::from_millis(400);
 
+/// The work on the tips of one move after it arrived.
 pub(super) struct Correction {
     correcting: Correcting,
     aim: Vec<TipTarget>,
     stage: Stage,
 }
 
+/// Where that work stands.
 enum Stage {
+    /// Waits since this time for the arm to stop swinging.
     Settling(Instant),
+    /// Waits for the cameras' answer about the tips.
     Looking(mpsc::Receiver<Vec<Option<Sighted>>>),
+    /// Waits for the planner.
     Planning,
+    /// The small correcting move runs.
     Moving,
 }
 
@@ -45,6 +51,7 @@ impl Arm {
         });
     }
 
+    /// Goes one step further in the correction, when the stage before is done.
     pub(super) fn follow_correction(&mut self) {
         // Another motion, or Stop, ends it.
         if !self.mover.is_planned() {
@@ -74,6 +81,7 @@ impl Arm {
         }
     }
 
+    /// Changes the stage of the present correction.
     fn set_stage(&mut self, stage: Stage) {
         if let Some(correction) = &mut self.correction {
             correction.stage = stage;
@@ -114,6 +122,7 @@ impl Arm {
         })
     }
 
+    /// Asks the planner for a correcting move, or keeps the pose, from what was seen.
     fn decide(&mut self, seen: &[Option<Sighted>]) {
         let around = self.knowledge.surroundings();
         let (Ok(present), Some(model)) = (self.present(), &self.knowledge.model) else {

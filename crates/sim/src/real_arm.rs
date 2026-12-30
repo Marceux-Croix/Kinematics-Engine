@@ -11,6 +11,7 @@ pub(crate) type JointRow = ([f64; 3], [f64; 3], [f64; 2]);
 /// Two ends and a radius of a rounded bar, in the frame of its link.
 pub(crate) type BarRow = ([f64; 3], [f64; 3], f64);
 
+/// The published data of one real arm.
 pub(crate) struct Data<'a> {
     pub joints: &'a [JointRow],
     /// A pose away from the table and from every stop.
@@ -25,6 +26,7 @@ pub(crate) struct Data<'a> {
     pub colors: &'a [[f32; 3]],
 }
 
+/// Makes a simulated arm from the data.
 pub(crate) fn build(data: &Data) -> ArmDesign {
     let segment = |(place, turn, range): &JointRow| Segment {
         axis: Vector3::z(),

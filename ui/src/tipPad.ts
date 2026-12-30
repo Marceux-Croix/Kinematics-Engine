@@ -5,6 +5,7 @@ import { heldButton } from "./held";
 import { icon, type IconName } from "./icons";
 import type { Direction } from "./upright";
 
+/** Label, icon and direction of each button. */
 const DIRECTIONS: [string, IconName, Direction][] = [
   ["Left", "left", "left"],
   ["Right", "right", "right"],
@@ -14,6 +15,8 @@ const DIRECTIONS: [string, IconName, Direction][] = [
   ["Down", "down", "down"],
 ];
 
+/** Makes the six buttons. `jog` is called again and again while a button is held ("jog": move a
+ * little for as long as the button is down), and `letGo` when it is released. */
 export function tipPad(jog: (direction: Direction) => void, letGo: () => void): HTMLElement {
   return make(
     "div",

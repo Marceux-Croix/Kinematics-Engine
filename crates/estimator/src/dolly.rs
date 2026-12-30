@@ -1,13 +1,16 @@
-//! The same machine farther away behind a longer lens, or nearer behind a wider one.
+//! Makes the same machine farther away behind a longer lens, or nearer behind a wider one.
 //!
 //! The two look nearly alike when the machine turns little. A solution can stay at the wrong
-//! distance, so it is started again from others.
+//! distance, so other modules start it again from the distances that this one makes. In film, a
+//! camera move with such a change of the lens is called a dolly zoom.
 
 use crate::{Fit, init::mean_depth};
 use nalgebra::{Translation3, Vector3};
 
-/// Each point keeps its line of sight at the middle depth, and its own relief. All parts go `factor` times as far from the first camera, and its lens gets longer by the
-/// same factor. The other cameras see the machine as before.
+/// Moves the whole machine along the line of view of the first camera, so that its mean
+/// distance is `factor` times as large, and makes the lens of that camera longer by the same
+/// factor. Points at the mean distance keep their pixels, and the others nearly do. The machine
+/// keeps its size and shape. The other cameras see it as before.
 pub(crate) fn dolly(fit: &Fit, factor: f64) -> Fit {
     let shift = Vector3::z() * mean_depth(fit) * (factor - 1.0);
     let mut fit = Fit {

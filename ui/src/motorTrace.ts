@@ -1,6 +1,7 @@
 /** The recent movement of each motor. Before the learning, this and the pictures are
  * all that the program has. */
 
+/** How long a sample is kept, in milliseconds. */
 const KEEP_MS = 60_000;
 /** A shorter record than this does not fill the width. */
 const SHORTEST_MS = 15_000;
@@ -9,15 +10,18 @@ const EVERY_MS = 250;
 /** A motor moves when its position changed by more than this share of all that it
  * moved, in the last moment. No unit is needed. */
 const MOVED_SHARE = 0.02;
+/** The "last moment" that decides whether a motor moves, in milliseconds. */
 const MOMENT_MS = 1500;
 /** Smaller changes are noise of the sensor. */
 const NOISE = 0.002;
 
+/** The positions of all motors at one time. */
 interface Sample {
   at: number;
   positions: (number | null)[];
 }
 
+/** Keeps the last minute of motor positions. */
 export class MotorTrace {
   private samples: Sample[] = [];
   /** Lowest and highest position of each motor since the window opened, so that a small
@@ -38,6 +42,7 @@ export class MotorTrace {
     return true;
   }
 
+  /** Returns whether the motor moved in the last moment. */
   isMoving(motor: number): boolean {
     const now = this.samples.at(-1);
     if (!now) return false;
@@ -70,10 +75,12 @@ export class MotorTrace {
     return path;
   }
 
+  /** Returns the positions of one motor in these samples, without the missing ones. */
   private of(motor: number, samples: Sample[]): number[] {
     return samples.map(({ positions }) => positions[motor] ?? null).filter((value) => value !== null);
   }
 }
 
+/** Returns the difference between the largest and the smallest value, or 0 for none. */
 const span = (values: number[]): number =>
   values.length === 0 ? 0 : Math.max(...values) - Math.min(...values);

@@ -1,5 +1,6 @@
 /** The icons of the window: a 16 px grid with a 1.5 px stroke. */
 
+/** The shape of each icon, as SVG path data. */
 const PATHS = {
   check: "M3 8.5l3 3 7-7",
   close: "M4 4l8 8M12 4l-8 8",
@@ -12,10 +13,13 @@ const PATHS = {
   right: "M3 8h10M9 4l4 4-4 4",
 };
 
+/** The name of one of the icons. */
 export type IconName = keyof typeof PATHS;
 
+/** The XML name space that SVG elements need. */
 export const SVG = "http://www.w3.org/2000/svg";
 
+/** Makes the drawing of an icon. It takes the color of the text. */
 export function icon(name: IconName): SVGSVGElement {
   const picture = document.createElementNS(SVG, "svg");
   picture.setAttribute("viewBox", "0 0 16 16");

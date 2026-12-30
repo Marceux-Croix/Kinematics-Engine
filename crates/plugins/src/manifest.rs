@@ -1,31 +1,39 @@
-//! The file `plugin.toml` that describes a plugin.
+//! The manifest: the file `plugin.toml` that describes a plugin.
 
 use crate::interface::{API_VERSION, Kind, Setting};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::Path};
 use thiserror::Error;
 
+/// The content of `plugin.toml`. An unknown key is a mistake.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
+    /// Name by which the user chooses and allows the plugin: ASCII letters, numbers, `-` and `_`.
     pub name: String,
+    /// Version of the plugin itself, in the words of its author.
     pub version: String,
+    /// What the plugin does (the key `type`).
     #[serde(rename = "type")]
     pub kind: Kind,
     /// Major version of the interface that the plugin was written for.
     pub api: String,
+    /// How the plugin runs.
     pub run: Run,
-    /// The WebAssembly component or the program, in the folder of the plugin.
+    /// The WebAssembly component or the program, as a path inside the folder of the plugin.
     pub file: String,
-    /// For a program only.
+    /// Command line arguments, for a program only.
     #[serde(default)]
     pub arguments: Vec<String>,
+    /// Must hold the permission that the type needs.
     #[serde(default)]
     pub permissions: Vec<Permission>,
+    /// Settings that the user can change, by name.
     #[serde(default)]
     pub controls: BTreeMap<String, Control>,
 }
 
+/// How a plugin runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Run {
@@ -35,7 +43,7 @@ pub enum Run {
     Process,
 }
 
-/// The data that a plugin asks for. It gets nothing else.
+/// A kind of data or access that a plugin asks for. It gets nothing else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Permission {
@@ -53,6 +61,7 @@ pub enum Permission {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Control {
+    /// A number from `min` to `max`.
     Slider {
         min: f64,
         max: f64,
@@ -60,6 +69,7 @@ pub enum Control {
         #[serde(default)]
         label: Option<String>,
     },
+    /// Off or on. The plugin gets 0 or 1.
     Switch {
         default: bool,
         #[serde(default)]
@@ -67,23 +77,31 @@ pub enum Control {
     },
 }
 
+/// Why a manifest was not taken. The text is shown to the user after the words about the plugin.
 #[derive(Debug, Error)]
 pub enum ManifestError {
+    /// The file cannot be read.
     #[error("its file plugin.toml cannot be read: {0}")]
     File(#[from] std::io::Error),
+    /// Not valid TOML, a missing or unknown key, or a wrong kind of value.
     #[error("its file plugin.toml has a mistake: {0}")]
     Toml(#[from] toml::de::Error),
+    /// Written for another interface version. Holds that version.
     #[error("it needs interface version {0}; this program has version {API_VERSION}")]
     Version(String),
+    /// The values are readable but not allowed. Holds the reason.
     #[error("{0}")]
     Wrong(String),
 }
 
 impl Manifest {
+    /// Reads and checks `plugin.toml` in a plugin folder.
     pub fn read(folder: &Path) -> Result<Self, ManifestError> {
         Self::parse(&fs::read_to_string(folder.join("plugin.toml"))?)
     }
 
+    /// Parses the text of a manifest and checks its version, permission, name, file path and slider
+    /// limits.
     pub fn parse(text: &str) -> Result<Self, ManifestError> {
         // The version comes first: a plugin for a newer one may have keys that this
         // program does not know, and the user should hear about the version.

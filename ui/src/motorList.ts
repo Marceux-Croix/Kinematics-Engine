@@ -5,27 +5,33 @@ import { SVG } from "./icons";
 import { MotorTrace } from "./motorTrace";
 import type { Motor } from "./protocol";
 
+/** Size of the small graph of each motor, in the units of its drawing. */
 const WIDTH = 200;
 const HEIGHT = 20;
 
+/** The elements of one motor's row. */
 interface Row {
   item: HTMLLIElement;
   path: SVGPathElement;
   heat: HTMLElement;
 }
 
+/** The list of motors with their graphs, beside the pictures. */
 export class MotorList {
   readonly element = make("section", { className: "motors", ariaLabel: "Motors" });
   private readonly list = make("ol");
   private readonly trace = new MotorTrace();
   private readonly notes = make("ul", { className: "notes", ariaLabel: "Also on this machine" });
   private rows: Row[] = [];
+  /** The motor names as text, to notice a change. */
   private shown = "";
 
   constructor() {
     this.element.append(make("h2", {}, "Motors in the last minute"), this.list, this.notes);
   }
 
+  /** Adds the newest positions (at time `now` in milliseconds) and draws the graphs and
+   * temperatures. */
   update(motors: Motor[], now: number): void {
     const names = motors.map(({ id }) => id).join("\n");
     if (names !== this.shown) this.setMotors(motors, names);
@@ -43,6 +49,7 @@ export class MotorList {
     this.notes.replaceChildren(...lines.map((line) => make("li", {}, line)));
   }
 
+  /** Makes one row per motor. */
   private setMotors(motors: Motor[], names: string): void {
     this.shown = names;
     this.rows = motors.map(({ id }) => {

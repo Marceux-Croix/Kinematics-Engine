@@ -5,15 +5,23 @@ import type { MainAction, Panel } from "./panels/panel";
 import type { ArmState, Hello } from "./protocol";
 import { describeState } from "./words";
 
+/** The head of the side column. */
 export interface Prompt {
+  /** The heading. */
   title: string;
+  /** The text below the heading. */
   lead: string;
+  /** A message in a box: its tone says whether it informs, asks or reports a problem. */
   notice: { text: string; tone: "plain" | "ask" | "problem" };
+  /** The main button, or null for none. */
   action: MainAction | null;
 }
 
+/** The parts of a screen that the head needs. */
 type Screen = Pick<Panel, "name" | "needsModel" | "head" | "action">;
 
+/** Builds the head for the open screen. `go` opens another screen. A refusal comes before the
+ * screen's question, and the question before the notice about the machine. */
 export function prompt(
   state: ArmState,
   hello: Hello,
@@ -24,9 +32,9 @@ export function prompt(
   const words = describeState(state);
   const isEmpty = screen.needsModel && !hello.model;
   const { title, lead } = isEmpty
-    ? { title: screen.head(state, hello).title, lead: "The machine must learn itself first. Then you can do this here." }
+    ? { title: screen.head(state, hello).title, lead: "Learn the machine first." }
     : screen.head(state, hello);
-  const toLearn = { label: state.learning === null ? "Go to Learn" : "See the learning", act: () => go("Learn") };
+  const toLearn = { label: state.learning === null ? "Go to Learn" : "Show learning", act: () => go("Learn") };
   const action = words.first ?? (isEmpty ? toLearn : screen.action(state, hello));
   const ask = words.first ? undefined : (action as MainAction | null)?.ask;
   if (refusal) return { title, lead, action, notice: { text: refusal, tone: "problem" } };

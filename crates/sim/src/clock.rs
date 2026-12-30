@@ -8,21 +8,27 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// The time source of the simulation.
 #[derive(Clone, Debug)]
 pub enum Clock {
+    /// Time since the given start, as the computer measures it.
     Real(Instant),
+    /// Nanoseconds that only `wait` moves forward.
     Manual(Arc<AtomicU64>),
 }
 
 impl Clock {
+    /// Returns a clock that follows real time.
     pub fn real() -> Self {
         Self::Real(Instant::now())
     }
 
+    /// Returns a clock for tests, which starts at zero.
     pub fn manual() -> Self {
         Self::Manual(Arc::default())
     }
 
+    /// Returns the time since the clock started.
     pub fn now(&self) -> Duration {
         match self {
             Self::Real(start) => start.elapsed(),

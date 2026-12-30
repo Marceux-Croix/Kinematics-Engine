@@ -13,6 +13,7 @@ use axum::{
 use plugins::save_with;
 use protocol::{ArmState, Command, Hello, PluginKind};
 
+/// The HTTP routes under `/api`. Every request passes `admit` first.
 pub fn routes(shared: &Shared) -> Router<Shared> {
     Router::new()
         .route("/api/command", post(command))
@@ -24,6 +25,7 @@ pub fn routes(shared: &Shared) -> Router<Shared> {
         .layer(middleware::from_fn_with_state(shared.clone(), admit))
 }
 
+/// Refuses a request with status 403 when it may come from a web page of someone else.
 async fn admit(State(shared): State<Shared>, request: Request, next: Next) -> Response {
     if may_ask(request.headers(), shared.port) {
         next.run(request).await
@@ -52,21 +54,25 @@ async fn command(State(shared): State<Shared>, Json(command): Json<Command>) -> 
     }
 }
 
+/// Answers with what the arm does now.
 async fn state(State(shared): State<Shared>) -> Json<ArmState> {
     Json(shared.control.state.borrow().clone())
 }
 
+/// Answers with the model, the sequence and the plugins.
 async fn hello(State(shared): State<Shared>) -> Json<Hello> {
     Json(shared.control.hello.borrow().clone())
 }
 
+/// The learned model as a URDF file to download.
 async fn urdf(State(shared): State<Shared>) -> Response {
     let model = shared.control.hello.borrow().model.clone();
     let text = model.as_ref().map(mechanism::to_urdf);
     model_file("machine.urdf", text)
 }
 
-/// The model for MuJoCo, which can hold closed loops.
+/// The learned model as a file for the MuJoCo simulator (MJCF), which can hold closed
+/// loops.
 async fn mjcf(State(shared): State<Shared>) -> Response {
     let model = shared.control.hello.borrow().model.clone();
     let text = model.as_ref().map(mechanism::to_mjcf);

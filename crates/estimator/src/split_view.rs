@@ -1,17 +1,18 @@
 //! Finds a branch of the machine on which two cameras contradict each other.
 //!
-//! Each camera can take a branch for its mirror image. When the answers of two cameras are
-//! joined, the points of one of them then fit nowhere and are dropped. What is left fits
-//! well, but it can be the wrong image.
+//! Each camera can take a branch (for example a finger) for its mirror image. When the answers
+//! of two cameras are joined, the points of one of them then fit nowhere and are dropped. The
+//! points that remain fit well, but the branch can still be the wrong image. So the dropped
+//! points are the sign to look for.
 
 use crate::{Fit, Observations};
 
-/// Fewer points of one camera on a branch can all have slipped.
+/// Fewer points of one camera on a branch than this can all have slipped.
 const FEWEST: usize = 4;
 
-/// Whether the points of one camera on the branch of `base`, or on one link of it, were
-/// mostly dropped, although another camera sees that part well and the same camera sees the
-/// other branches well.
+/// Returns whether two cameras contradict each other on the branch of the joint `base`, or on
+/// one link of it. This is so when most points of one camera there were dropped, although
+/// another camera sees that part well and the same camera sees the other branches well.
 pub(crate) fn cameras_disagree(fit: &Fit, seen: &Observations, base: usize) -> bool {
     let is_near = |link: usize| fit.structure.chain(link)[0] == base;
     let cameras = 0..seen.picture_sizes.len();
@@ -34,7 +35,17 @@ pub(crate) fn cameras_disagree(fit: &Fit, seen: &Observations, base: usize) -> b
     is_split(&is_near) || links.any(|link| is_split(&|other| other == link))
 }
 
-/// How many points a camera has on a part of the machine, and how many of them fit.
+/// Returns whether the fit uses less than half of all points of some camera. This is the check
+/// for a closed ring: it holds its parts together, so one part cannot be a mirror image alone.
+pub(crate) fn most_points_lost(fit: &Fit, seen: &Observations) -> bool {
+    (0..seen.picture_sizes.len()).any(|camera| {
+        let [all, used] = count(fit, seen, camera, &|_| true);
+        all >= FEWEST && 2 * used < all
+    })
+}
+
+/// Returns how many points a camera has on a part of the machine, and how many of them the fit
+/// uses. `is_part` tells which links belong to the part.
 fn count(
     fit: &Fit,
     seen: &Observations,
@@ -50,6 +61,7 @@ fn count(
     })
 }
 
+/// Returns whether a camera has enough points on a part and the fit uses at least half of them.
 fn mostly([all, used]: [usize; 2]) -> bool {
     all >= FEWEST && 2 * used >= all
 }

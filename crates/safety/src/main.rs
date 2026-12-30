@@ -1,5 +1,6 @@
-//! The safety process: opens the motors, obeys checked requests from its input
-//! and reports every cycle on its output. It holds the arm when the input ends.
+//! The safety process: opens the motors, outputs and inputs, obeys checked requests from its
+//! standard input and reports every cycle on its standard output. It stops and holds the arm when
+//! the core closes either of them.
 
 use anyhow::{Context, bail};
 use clap::Parser;
@@ -19,6 +20,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Time of one control cycle.
 const CYCLE: Duration = Duration::from_millis(20);
 
 /// Owns the motors and outputs. The main program starts it; do not start it by hand.
@@ -41,6 +43,7 @@ struct Options {
     allow_program: Vec<String>,
 }
 
+/// The three interfaces to the hardware. One backend can stand behind all of them.
 type Devices = (Box<dyn MotorBus>, Box<dyn OutputBus>, Box<dyn InputBus>);
 
 fn main() -> anyhow::Result<()> {
@@ -56,7 +59,8 @@ fn main() -> anyhow::Result<()> {
     }
 }
 
-/// The only place in the whole program that opens a motor or output backend.
+/// Opens the backend that `--motors` names: `sim:<design>` or `plugin:<driver name>`. This is the
+/// only place in the whole program that opens a motor or output backend.
 fn open_devices(options: &Options) -> anyhow::Result<Devices> {
     let name = &options.motors;
     let (backend, detail) = name.split_once(':').unwrap_or((name, ""));
@@ -94,6 +98,8 @@ fn open_devices(options: &Options) -> anyhow::Result<Devices> {
     }
 }
 
+/// Runs the control loop until the core is gone, then stops the arm. A thread reads the requests,
+/// so that a silent core does not hold up the cycles.
 fn run(mut guard: Guard) -> anyhow::Result<()> {
     let (forward, requests) = mpsc::channel::<Request>();
     thread::spawn(move || {
@@ -144,6 +150,7 @@ fn run(mut guard: Guard) -> anyhow::Result<()> {
     }
 }
 
+/// Writes one report as a JSON line and flushes it. Fails when the core is gone.
 fn tell(report: &Report) -> anyhow::Result<()> {
     let mut output = io::stdout().lock();
     serde_json::to_writer(&mut output, report)?;

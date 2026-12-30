@@ -17,15 +17,18 @@ fn range(world: &SimWorld, index: usize) -> [f64; 2] {
     }
 }
 
+/// The motors of a simulated world behind the `MotorBus` interface.
 pub struct SimMotorBus {
     world: SimWorld,
 }
 
 impl SimMotorBus {
+    /// Makes the motor interface of `world`.
     pub fn new(world: SimWorld) -> Self {
         Self { world }
     }
 
+    /// Returns the number of the motor with this id, or `UnknownMotor`.
     fn index(&self, id: &MotorId) -> Result<usize, DeviceError> {
         let index = self.world.servo_index(&id.0);
         index.ok_or_else(|| DeviceError::UnknownMotor(id.0.clone()))

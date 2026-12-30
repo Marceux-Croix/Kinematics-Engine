@@ -1,9 +1,11 @@
-//! Link poses from joint positions, for any graph.
+//! Kinematics: calculates where every link is from the joint positions. A "pose" is a
+//! position together with an orientation.
 
 use crate::graph::{GraphError, Joint, JointKind, Mechanism};
 use nalgebra::{Isometry3, Translation3, Unit, UnitQuaternion, Vector6};
 
-/// Motion of the child link relative to its zero pose.
+/// Returns how the child link moves from its zero pose when the joint is at `position`
+/// (radians for a turning joint, length units for a sliding one).
 pub fn joint_motion(joint: &Joint, position: f64) -> Isometry3<f64> {
     let axis = joint.axis.value;
     match joint.kind.value {
@@ -19,7 +21,8 @@ pub fn joint_motion(joint: &Joint, position: f64) -> Isometry3<f64> {
     }
 }
 
-/// Pose of every link in the root frame. `positions` has one entry per joint.
+/// Returns the pose of every link in the root frame (the fixed coordinate system of the
+/// machine). `positions` has one entry per joint. Fails when the graph is not valid.
 pub fn link_poses(
     mechanism: &Mechanism,
     positions: &[f64],
@@ -33,7 +36,9 @@ pub fn link_poses(
     Ok(poses)
 }
 
-/// For each loop, the translation and rotation that keep it from closing.
+/// Returns, for each loop closure, how far it is from closing at these link poses: three
+/// numbers of shift, then three of rotation (axis times angle, in radians). All zero
+/// means closed. A hinged closure ignores rotation about its z axis.
 pub fn loop_errors(mechanism: &Mechanism, poses: &[Isometry3<f64>]) -> Vec<Vector6<f64>> {
     mechanism
         .loops

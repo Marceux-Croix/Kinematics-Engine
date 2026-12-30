@@ -201,6 +201,9 @@ fn learn(
 }
 
 fn show(fit: &Fit) {
+    if let Some(tilt) = fit.shared_tilt {
+        eprintln!("shared tilt {:.2} degrees", tilt.to_degrees());
+    }
     for joint in 0..fit.solved.len() {
         let own = fit.structure.link_of_track.iter().zip(&fit.points);
         let own = own.filter(|(link, point)| **link == Some(joint) && point.is_some());

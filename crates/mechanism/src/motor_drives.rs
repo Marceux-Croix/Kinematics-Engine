@@ -1,6 +1,7 @@
-//! What the motors can do together. Motors that move the same joints in a fixed
-//! proportion are one drive, so a joint target never pulls them apart. A motor that
-//! moves no joint is in no drive, and gets no goal.
+//! What the motors can do together. A "drive" is one independent way the machine can
+//! move. Motors that move the same joints in a fixed proportion are one drive, so a joint
+//! target never pulls them apart. A motor that moves no joint is in no drive, and gets no
+//! goal.
 
 use crate::{Mechanism, MotorAddress, passive_joints};
 use nalgebra::{DMatrix, DVector};
@@ -9,10 +10,13 @@ use nalgebra::{DMatrix, DVector};
 /// number here. For a single motor, a step is a turn of that motor in radians.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MotorDrive {
+    /// Each motor of the drive, with how far it moves for one step.
     pub motors: Vec<(MotorAddress, f64)>,
+    /// Each joint that moves, by index, with how far it moves for one step.
     pub joints: Vec<(usize, f64)>,
 }
 
+/// All drives of one machine, ready to turn wanted joint movements into motor movements.
 #[derive(Clone, Debug)]
 pub struct MotorDrives {
     all: Vec<MotorDrive>,
@@ -28,6 +32,7 @@ type Group<'a> = (DVector<f64>, Vec<(&'a MotorAddress, f64)>);
 const SAME_WAY: f64 = 1e-6;
 
 impl MotorDrives {
+    /// Groups the motors of `model` into drives.
     pub fn of(model: &Mechanism) -> Self {
         let joints = model.joints.len();
         let mut motors: Vec<(&MotorAddress, DVector<f64>)> = vec![];
@@ -82,6 +87,7 @@ impl MotorDrives {
         }
     }
 
+    /// Returns all drives, in the column order of `effect`.
     pub fn all(&self) -> &[MotorDrive] {
         &self.all
     }
@@ -144,6 +150,7 @@ impl MotorDrives {
         self.reach(&start, &wanted)
     }
 
+    /// Returns whether any motor moves this joint.
     pub fn is_driven(&self, joint: usize) -> bool {
         self.all
             .iter()
@@ -201,7 +208,8 @@ impl MotorDrives {
             .collect()
     }
 
-    /// The largest movement of a motor when every joint moves by `change`.
+    /// Returns the largest movement of any motor when the driven joints move by `change`
+    /// (one entry per joint).
     pub fn motor_span(&self, change: &[f64]) -> f64 {
         let driven: Vec<_> = change
             .iter()
@@ -225,14 +233,15 @@ impl MotorDrives {
         if most > 0.0 { most } else { 1.0 }
     }
 
+    /// Returns `motor_per_unit` of every joint, in joint order.
     pub fn per_joint(&self) -> Vec<f64> {
         (0..self.effect.nrows())
             .map(|joint| self.motor_per_unit(joint))
             .collect()
     }
 
-    /// Takes the drive steps from `positions`, but no drive takes a joint out of its
-    /// range.
+    /// Adds one step of each drive to the joint positions. A step is shortened so that
+    /// its drive takes no joint out of its range (`[low, high]` for each joint).
     pub fn step_within(&self, positions: &mut [f64], steps: &[f64], ranges: &[[f64; 2]]) {
         for (drive, step) in self.all.iter().zip(steps) {
             let (mut low, mut high) = (f64::NEG_INFINITY, f64::INFINITY);

@@ -1,25 +1,38 @@
 //! Checks an answer by solving parts of the data on their own.
 //!
-//! Points that belong to the arm give the same axes from any part of the data.
-//! Outlines that slide along smooth plastic pull each part another way, although
-//! each part alone still looks well explained.
+//! What goes in: a finished answer and the observations. What comes out: for each joint, how
+//! far the parts of the data disagree about its axis. The data is divided in two by the
+//! direction of the motor movement, and in two by the place of the points. Real points of the
+//! machine give the same axes from any part. Outlines that slide along smooth plastic pull each
+//! part another way, although each part alone still looks well explained. So a small pixel
+//! error is not enough, and this check is needed.
 
 use crate::{
     Fit, Observations,
+    flat_ring::{is_flat_ring, seen_through_usual_lens},
     init::FEWEST_POINTS,
     parallel::side_by_side,
     residuals::Motions,
     solver::{Options, solve},
-    split_view::cameras_disagree,
+    split_view::{cameras_disagree, most_points_lost},
     wild_points::{usual, usual_place},
 };
 use nalgebra::{Point3, Vector3};
 
-/// For each joint, how far apart (in radians) the parts put its axis, measured
-/// from the answer to all the data. For parts on gears the places of the axes count too: a
-/// hundredth of its size as much as a hundredth of a radian. Infinite for a joint that moves too
-/// few points: all parts then agree, because nothing speaks against any axis.
-pub(crate) fn disagreement(fit: &Fit, seen: &Observations, options: &Options) -> Vec<f64> {
+/// Returns, for each joint, the largest angle in radians between its axis in the answer and its
+/// axis from a part of the data. For a passive joint, differences of its position count too.
+/// For parts on gears, differences of the places of the axes count: a hundredth of the size of
+/// the machine as much as a hundredth of a radian. A joint that moves too few points gets
+/// infinity, because nothing then speaks against any axis. So does every joint of a branch on
+/// which two cameras contradict each other. For a flat ring, the second value is the tilt that all
+/// axes share, and a solution with a usual lens counts as one more part.
+pub(crate) fn disagreement(
+    fit: &Fit,
+    seen: &Observations,
+    options: &Options,
+) -> (Vec<f64>, Option<f64>) {
+    let is_flat = is_flat_ring(fit);
+    let mut tilt = is_flat.then_some(0.0_f64);
     let mut largest: Vec<f64> = (0..fit.screws.len())
         .map(|joint| match shows_its_axis(fit, joint) {
             true => 0.0,
@@ -33,13 +46,21 @@ pub(crate) fn disagreement(fit: &Fit, seen: &Observations, options: &Options) ->
         };
         solve(start, part, options)
     };
-    let parts = parts(fit, seen);
-    for (part, alone) in parts.iter().zip(side_by_side(&parts, solve_part)) {
+    let mut parts = parts(fit, seen);
+    let mut answers = side_by_side(&parts, solve_part);
+    if is_flat {
+        answers.push(seen_through_usual_lens(fit, seen, options));
+        parts.push(seen.clone());
+    }
+    for (part, alone) in parts.iter().zip(answers) {
         for (motor, largest) in largest.iter_mut().enumerate() {
             let turn = fit.screws[motor]
                 .direction
                 .angle(&alone.screws[motor].direction);
-            *largest = largest.max(turn);
+            match &mut tilt {
+                Some(tilt) => *tilt = tilt.max(turn),
+                None => *largest = largest.max(turn),
+            }
         }
         for (joint, apart) in passive_apart(fit, &alone, seen) {
             largest[joint] = largest[joint].max(apart);
@@ -49,9 +70,13 @@ pub(crate) fn disagreement(fit: &Fit, seen: &Observations, options: &Options) ->
             largest[joint] = largest[joint].max(apart);
         }
     }
-    // Two cameras that contradict each other on a branch leave its axes open.
+    // When two cameras contradict each other on a branch, its axes are not known.
     for base in (0..fit.screws.len()).filter(|&joint| fit.structure.parent[joint].is_none()) {
-        if cameras_disagree(fit, seen, base) {
+        let is_split = match is_flat {
+            true => most_points_lost(fit, seen),
+            false => cameras_disagree(fit, seen, base),
+        };
+        if is_split {
             for (joint, largest) in largest.iter_mut().enumerate() {
                 if fit.structure.chain(joint)[0] == base {
                     *largest = f64::INFINITY;
@@ -59,9 +84,11 @@ pub(crate) fn disagreement(fit: &Fit, seen: &Observations, options: &Options) ->
             }
         }
     }
-    largest
+    (largest, tilt)
 }
 
+/// Returns whether the joint moves enough points to show its axis. A passive joint always
+/// counts, because the closed ring also holds it.
 fn shows_its_axis(fit: &Fit, joint: usize) -> bool {
     let moved = (0..fit.points.len()).filter(|&track| {
         let link = fit.structure.link_of_track[track];
@@ -70,8 +97,9 @@ fn shows_its_axis(fit: &Fit, joint: usize) -> bool {
     fit.is_passive(joint) || moved.count() >= FEWEST_POINTS
 }
 
-/// The joints that gears turn about parallel axes. Their places do not follow from their turns,
-/// as those of a closed loop do.
+/// Returns the joints that gears turn about parallel axes. Empty for a machine with closed
+/// rings: there the places of the axes follow from the turns, so they need no check of their
+/// own.
 fn side_by_side_gears(fit: &Fit) -> Vec<usize> {
     if !fit.pins.is_empty() {
         return vec![];
@@ -82,10 +110,11 @@ fn side_by_side_gears(fit: &Fit) -> Vec<usize> {
     joints
 }
 
-/// How far apart two answers put the axes of a linkage, at most, as a share of its size. Axes in
-/// one direction say nothing about places. One camera can take a part that hardly turns for a
-/// small one that is near. Only the points in `part` count, the data of `other`: the rest stayed
-/// where they were.
+/// Returns the largest difference between two answers in the places of the axes of a linkage,
+/// as a share of the size of the linkage. Shifts along the axes do not count. The check is
+/// needed because one camera can take a part that hardly turns for a small one that is near.
+/// Only the points in `part`, the data of `other`, count, because the solution of `other` did
+/// not move the rest.
 fn places_apart(fit: &Fit, other: &Fit, part: &Observations) -> f64 {
     let joints = side_by_side_gears(fit);
     let Some((&first, rest)) = joints.split_first() else {
@@ -94,8 +123,9 @@ fn places_apart(fit: &Fit, other: &Fit, part: &Observations) -> f64 {
     let shares = |fit: &Fit| -> Vec<f64> {
         let axis = &fit.screws[first];
         let across = |shift: Vector3<f64>| axis.direction.cross(&shift).norm();
-        // A few points of a solution may lie far away, so only the usual distance counts. From
-        // corner to corner, a machine is about six times as large.
+        // A few points of a solution may lie far away, so the size comes from the usual
+        // distance to the middle. From corner to corner, a machine is about six times as large
+        // as that.
         let on_linkage = |track: &usize| {
             let link = fit.structure.link_of_track[*track];
             let is_seen = part.tracks[*track].pixels.iter().flatten().count() > 1;
@@ -113,7 +143,8 @@ fn places_apart(fit: &Fit, other: &Fit, part: &Observations) -> f64 {
     both.map(|(a, b)| (a - b).abs()).fold(0.0, f64::max)
 }
 
-/// How far apart two answers put each passive joint, at most, over all poses.
+/// Returns, for each passive joint, the largest difference of its position between two answers,
+/// over all poses.
 fn passive_apart(fit: &Fit, other: &Fit, seen: &Observations) -> Vec<(usize, f64)> {
     let passive = (0..fit.screws.len()).filter(|&joint| fit.is_passive(joint));
     let [ours, theirs] = [fit, other].map(|fit| Motions::new(fit, seen).loops);
@@ -125,8 +156,8 @@ fn passive_apart(fit: &Fit, other: &Fit, seen: &Observations) -> Vec<(usize, f64
     passive.map(apart).collect()
 }
 
-/// Four overlapping parts: poses on each side of the start, and points on each
-/// side of the middle of their link.
+/// Returns four parts of the data: the poses on each side of the reference pose, and the points
+/// on each side (left and right) of the middle of their link. The two kinds of parts overlap.
 fn parts(fit: &Fit, seen: &Observations) -> Vec<Observations> {
     let side_of_pose = |pose: usize| -> bool {
         let moves = (0..seen.motor_count()).map(|motor| seen.moved(pose, motor));
@@ -189,7 +220,7 @@ mod tests {
         let none = blank_fit(&seen, &structure, 0.95, false, 0.4);
         assert_eq!(
             disagreement(&none, &seen, &fine_options(0.4)),
-            [f64::INFINITY]
+            (vec![f64::INFINITY], None)
         );
     }
 }

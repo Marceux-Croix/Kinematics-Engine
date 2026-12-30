@@ -1,9 +1,10 @@
-//! Makes one joint of two joints in a row that share an axis.
+//! Makes one joint of two joints that follow each other and share an axis.
 //!
-//! Two motors on one joint are usually found from the paths of the points. When the paths
-//! are short, or few points are seen, they first look like two joints with one motor each.
-//! Two such joints move everything as one joint does, so the simpler machine is kept
-//! unless the pictures clearly ask for two.
+//! What goes in: an answer. What comes out: the answer with one joint less, when the pictures
+//! allow it. Two motors on one joint are usually found from the paths of the points (`drives`).
+//! When the paths are short, or few points are seen, they first look like two joints with one
+//! motor each. Two such joints move everything as one joint does, so the simpler machine is
+//! kept unless the pictures clearly ask for two.
 
 use crate::{
     Fit, Observations, Screw, Structure,
@@ -17,22 +18,30 @@ use nalgebra::Point3;
 const SAME_WAY: f64 = 0.105;
 /// Axes nearer than this share of the size of the machine may be one.
 const NEAR: f64 = 0.03;
-/// The same limits for two joints on one motor. A few points that slid can bend the axis of
-/// their own joint, and two real parts with axes this close would hit each other.
+/// The limit for the angle between two joints on one motor (radians, 15 degrees). It is wider,
+/// because a few points that slid can bend the axis of their own joint, and two real parts with
+/// axes this close would hit each other.
 const SAME_WAY_ON_ONE_MOTOR: f64 = 0.26;
+/// The limit for the distance between two joints on one motor, as a share of the size of the
+/// machine.
 const NEAR_ON_ONE_MOTOR: f64 = 0.06;
-/// Two parts on one axis turn differently when their rates differ by more than this share.
+/// Two parts on one axis turn differently when their speeds differ by at least this share.
 const SAME_RATE: f64 = 0.1;
-/// Two joints must win by this many squared standard deviations, and by this share of the
-/// whole error.
+/// Two joints must be better than one by this many squared standard deviations of the pixel
+/// error.
 const CLEAR_WIN: f64 = 12.0;
+/// Two joints must also be better by this share of the whole error.
 const CLEAR_SHARE: f64 = 0.005;
-/// The search for the ratio between two motors: the first step, as a share, and how many.
+/// The first step of the search for the ratio between two motors, as a share of the ratio.
 const FIRST_STEP: f64 = 0.05;
+/// Rounds of that search.
 const STEPS: usize = 8;
 
+/// The result when two joints became one.
 pub(crate) struct Merged {
+    /// The number of the joint that stays, before the other one is removed.
     pub kept: usize,
+    /// The number of the joint that is removed.
     pub gone: usize,
     /// Movement of the drive that stays for each unit of the one that goes.
     pub rate: f64,
@@ -40,7 +49,8 @@ pub(crate) struct Merged {
     pub fit: Fit,
 }
 
-/// Joins the first pair of joints that the pictures do not tell apart.
+/// Joins the first pair of joints that the pictures do not tell apart. `None` when there is no
+/// such pair.
 pub(crate) fn merge_one(
     fit: &Fit,
     seen: &Observations,
@@ -62,7 +72,8 @@ pub(crate) fn merge_one(
         let start = without(fit, kept, gone);
         let start = solve(start, &joined(seen, kept, gone, rate), rough);
         let mut best = at(&start, rate);
-        // The rate comes from two joints that were hard to see, so it is rough.
+        // The rate comes from two joints that were hard to see, so it is only rough and is
+        // searched again.
         let mut step = FIRST_STEP * rate;
         for _ in 0..STEPS {
             let tries = side_by_side(&[-step, step], |by| at(&best.2, best.1 + by));
@@ -83,7 +94,8 @@ pub(crate) fn merge_one(
     })
 }
 
-/// Joints that carry one another, have different motors and nearly the same axis.
+/// Returns the pairs of joints that may be one: one carries the other, they have different
+/// motors, and their axes are nearly the same. The carrier comes first.
 fn pairs(fit: &Fit) -> Vec<(usize, usize)> {
     let all = (0..fit.screws.len()).filter_map(|gone| Some((fit.structure.parent[gone]?, gone)));
     all.filter(|&(kept, gone)| {
@@ -101,8 +113,8 @@ fn pairs(fit: &Fit) -> Vec<(usize, usize)> {
     .collect()
 }
 
-/// Whether two joints on one motor turn alike about nearly the same axis. They are then one
-/// part, and some of its points were followed badly.
+/// Returns whether two joints on one motor turn equally fast about nearly the same axis. They
+/// are then one part, and some of its points were followed badly.
 pub(crate) fn move_alike(fit: &Fit, [one, other]: [usize; 2]) -> bool {
     let [a, b] = [one, other].map(|joint| &fit.screws[joint]);
     let own = a.direction.dot(&b.direction).signum() * fit.ratios[other];
@@ -112,14 +124,17 @@ pub(crate) fn move_alike(fit: &Fit, [one, other]: [usize; 2]) -> bool {
         && are_one_axis(a, b, &fit.points, SAME_WAY_ON_ONE_MOTOR, NEAR_ON_ONE_MOTOR)
 }
 
-/// Whether two parts turn equally fast. A carried part also turns with the first one.
+/// Returns whether two parts turn equally fast. `first` is the speed of the first part and
+/// `own` that of the joint of the second. A carried part also turns with the part that carries
+/// it.
 fn is_one_rate([first, own]: [f64; 2], is_carried: bool) -> bool {
     let whole = if is_carried { first + own } else { own };
     (whole - first).abs() < SAME_RATE * first.abs()
 }
 
-/// Whether the directions differ by less than `same_way`, in radians, and the lines by less
-/// than the share `near` of the size of the machine.
+/// Returns whether the directions differ by less than `same_way`, in radians, and the lines by
+/// less than the share `near` of the size of the machine. For two sliding joints only the
+/// directions count.
 fn are_one_axis(
     one: &Screw,
     other: &Screw,
@@ -138,12 +153,14 @@ fn are_one_axis(
     let (Some(middle), Some(size)) = (usual_place(&places), usual_size(&places)) else {
         return false;
     };
-    // The lines are compared where the machine is.
+    // The distance between the lines is taken near the machine, because lines that are not
+    // quite parallel are far apart elsewhere.
     let [a, b] = [one, other].map(|screw| screw.nearest_to(&middle).through);
     (a - b).norm() < near * size
 }
 
-/// The data with the movement of one joint added to another one.
+/// Returns the data with the movement of one joint, times `rate`, added to another one. The
+/// column of the joint `gone` is removed.
 pub(crate) fn joined(seen: &Observations, kept: usize, gone: usize, rate: f64) -> Observations {
     let mut seen = seen.clone();
     for pose in &mut seen.motors {
@@ -153,7 +170,8 @@ pub(crate) fn joined(seen: &Observations, kept: usize, gone: usize, rate: f64) -
     seen
 }
 
-/// The structure with the motors and the points of one joint moved to another one.
+/// Returns the structure with the motors, the points and the carried joints of `gone` moved to
+/// `kept`. The joints after `gone` get a number that is lower by one.
 pub(crate) fn join_structure(
     structure: &Structure,
     kept: usize,
@@ -188,7 +206,8 @@ pub(crate) fn join_structure(
     next
 }
 
-/// The answer with the points of one joint moved to another one.
+/// Returns the answer with the points of the joint `gone` moved to `kept`. It is only a start
+/// and must be solved again.
 fn without(fit: &Fit, kept: usize, gone: usize) -> Fit {
     let mut next = Fit {
         structure: join_structure(&fit.structure, kept, gone, 1.0),
@@ -203,6 +222,10 @@ fn without(fit: &Fit, kept: usize, gone: usize) -> Fit {
     next.unclear_kind.remove(gone);
     next.rivals.remove(gone);
     next.disagreement.remove(gone);
+    // The other possible answers must use the same joint numbers as this one.
+    for other in &mut next.others {
+        *other = without(other, kept, gone);
+    }
     next
 }
 
@@ -236,6 +259,31 @@ mod tests {
             next.link_of_track,
             [Some(0), Some(1), None, Some(1), Some(2)]
         );
+    }
+
+    #[test]
+    fn the_other_answers_get_the_same_joint_numbers() {
+        let structure = Structure {
+            parent: vec![None, Some(0), Some(1), Some(2)],
+            link_of_track: vec![Some(0), Some(1), Some(2), Some(3)],
+            kinds: vec![JointKind::Rotating; 4],
+            drives: (0..4).map(|motor| vec![(motor, 1.0)]).collect(),
+            notes: vec![None; 4],
+        };
+        let seen = Observations {
+            picture_sizes: vec![[640.0, 480.0]],
+            motors: vec![vec![0.0; 4]],
+            tracks: vec![crate::Track::new(0, vec![None]); 4],
+        };
+        let mut fit = crate::init::blank_fit(&seen, &structure, 1.0, false, 0.4);
+        fit.others = vec![fit.clone()];
+        let next = without(&fit, 1, 2);
+        assert_eq!(
+            next.structure.link_of_track,
+            [Some(0), Some(1), Some(1), Some(2)]
+        );
+        assert_eq!(next.others[0].structure, next.structure);
+        assert_eq!(next.others[0].screws.len(), 3);
     }
 
     #[test]

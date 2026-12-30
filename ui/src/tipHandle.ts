@@ -1,4 +1,4 @@
-/** The ball at the tip that the user drags to a new place. */
+/** The ball at the tip that the user drags to a new place. A tip is a free end of the machine. */
 
 import {
   Mesh,
@@ -15,11 +15,13 @@ import type { Triple } from "./protocol";
 /** Radius as a share of the distance to the viewer, so it stays easy to hit. */
 const SIZE = 0.014;
 
+/** One ball at one tip. */
 export class TipHandle {
   readonly ball = new Mesh(
     new SphereGeometry(1, 24, 16),
     new MeshBasicMaterial({ color: PRIMARY, depthTest: false, transparent: true, opacity: 0.85 }),
   );
+  /** The plane that the ball moves in while held; null when not held. */
   private plane: Plane | null = null;
 
   constructor() {
@@ -32,6 +34,7 @@ export class TipHandle {
     this.ball.material.opacity = isChosen ? 0.95 : 0.45;
   }
 
+  /** Whether the user holds the ball. */
   get isHeld(): boolean {
     return this.plane !== null;
   }
@@ -43,6 +46,7 @@ export class TipHandle {
     if (tip) this.ball.position.set(...tip);
   }
 
+  /** Scales the ball so that it looks the same size at any distance. */
   resize(camera: Camera): void {
     this.ball.scale.setScalar(SIZE * camera.position.distanceTo(this.ball.position));
   }
@@ -53,6 +57,7 @@ export class TipHandle {
     this.plane = new Plane().setFromNormalAndCoplanarPoint(toward, this.ball.position);
   }
 
+  /** Moves the held ball to where the ray from the pointer meets its plane. */
   drag(ray: Raycaster): void {
     const place = this.plane && ray.ray.intersectPlane(this.plane, new Vector3());
     if (place) this.ball.position.copy(place);
@@ -64,6 +69,7 @@ export class TipHandle {
     return this.ball.position.toArray();
   }
 
+  /** Lets go of the ball without a command to move. */
   cancel(): void {
     this.plane = null;
   }

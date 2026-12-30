@@ -1,26 +1,35 @@
-//! What the moves of single motors clearly say about which joint carries which.
+//! Collects what the moves of single motors clearly say about which joint carries which.
+//!
+//! A joint that carries another one moves all points that the other one moves. The search for
+//! the best order of the joints (`order`) uses these pairs, so that it does not accept an order
+//! that only fits the pictures by chance.
 
 use crate::{Observations, Structure, structure::responses_to};
 
 /// Fewer points than this can all have slipped.
 const FEWEST: usize = 8;
-/// So many times more points must speak for it than against it.
+/// More than this many times as many points must speak for a pair as against it.
 const CLEARLY: usize = 4;
 
-/// The pairs of motors that must lie on one chain.
+/// The pairs of joints that must lie on one chain, so that one carries the other.
 pub(crate) struct Evidence {
     pairs: Vec<Pair>,
 }
 
+/// Two joints of which one carries the other.
 struct Pair {
+    /// The joint nearer the base.
     above: usize,
+    /// The joint that it carries.
     below: usize,
-    /// Both move the same points, so the moves do not tell which one carries the other.
+    /// Whether both move the same points. The moves then do not tell which one carries the
+    /// other.
     either: bool,
 }
 
 impl Evidence {
-    /// `single` has poses in which each motor moves alone.
+    /// Collects the pairs from the points that each motor moves. `single` has poses in which
+    /// each motor moves alone, and `noise` is the usual tracking error in pixels.
     pub fn new(single: &Observations, noise: f64) -> Self {
         let motors = 0..single.motor_count();
         let moved: Vec<_> = motors
@@ -30,8 +39,8 @@ impl Evidence {
         Self::from_moves(&moved, |a, b| single.are_copies(a, b))
     }
 
-    /// `moved` tells for each motor whether it moves each point. Joints with the same motor
-    /// say nothing about each other.
+    /// Collects the pairs from a table: `moved[motor][point]` tells whether the motor moves the
+    /// point. Joints with the same motor say nothing about each other.
     fn from_moves(moved: &[Vec<Option<bool>>], same_motor: impl Fn(usize, usize) -> bool) -> Self {
         // Whether nearly all points that `below` moves are also moved by `above`.
         let carries = |above: usize, below: usize| {
@@ -58,7 +67,8 @@ impl Evidence {
         }
     }
 
-    /// How many pairs an order of the joints contradicts.
+    /// Returns how many pairs an order of the joints contradicts. `parent` holds the carrier of
+    /// each joint.
     pub fn against(&self, parent: &[Option<usize>]) -> usize {
         let tree = Structure {
             parent: parent.to_vec(),

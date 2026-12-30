@@ -1,7 +1,10 @@
-//! Which motors drive each joint, found before the joints themselves are known.
+//! Finds which motors drive each joint, before the joints themselves are known.
 //!
-//! Two motors drive the same joint when they move the same points along the same paths. A
-//! motor that moves no point, or too few to find an axis, gets a note and no joint.
+//! What goes in: the observations. What comes out: a list of joints, each with its motors and
+//! their shares, and a note for each motor about which something is not known. Two motors drive
+//! the same joint when they move the same points along the same paths. A motor that moves no
+//! point, or too few to find an axis, gets a note and no joint. The step is needed because the
+//! program does not assume that each motor turns one joint.
 
 use crate::{
     Observations, Track,
@@ -11,32 +14,41 @@ use crate::{
 };
 use nalgebra::{Matrix3, Matrix3x2, Vector2, Vector3};
 
-/// A motor and its share: the movement that counts is the sum of share times movement.
+/// A motor and its share in a joint. The movement of the joint is the sum of share times
+/// movement over all its motors (before the gear ratio of the fit).
 pub type Share = (usize, f64);
 
 /// Two motors with fewer points in common than this may move the same ones by chance.
 const FEWEST: usize = 8;
-/// So many times more points must follow both motors than only one of them.
+/// More than this many times as many points must follow both motors as follow only one of them.
 const CLEARLY: usize = 4;
-/// Paths that are the same miss each other by less than this many times the noise.
+/// Two paths are the same when they usually differ by less than this many times the noise.
 const SAME: f64 = 2.5;
 /// Paths shorter than this many times the noise all look the same.
 const LONG: f64 = 20.0;
-/// Two motors move together when they never part by more than this share of their way.
+/// Two motors always move together when they never differ by more than this share of their way.
 const TOGETHER: f64 = 0.02;
 
+/// The note for a motor that never moved.
 pub(crate) const STOOD_STILL: &str = "this motor did not move, so nothing is known about it";
+/// The note for a motor that moved no followed point.
 pub(crate) const NOTHING_SEEN: &str = "the camera sees nothing move with this motor";
+/// The note for a motor that moved too few points to find an axis.
 pub(crate) const LITTLE_SEEN: &str = "the camera sees too little move with this motor";
+/// The note for motors that never moved apart from each other.
 pub(crate) const ALWAYS_TOGETHER: &str =
     "this motor always moved together with another one, so the part of each is not known";
 
+/// The joints that the motors drive, and what is not known.
 pub(crate) struct Drives {
+    /// For each joint, the motors that drive it with their shares.
     pub joints: Vec<Vec<Share>>,
     /// For each motor, what is not known about it.
     pub notes: Vec<Option<&'static str>>,
 }
 
+/// Finds the motors of each joint from the paths of the points. `noise` is the usual tracking
+/// error in pixels.
 pub(crate) fn find_drives(seen: &Observations, noise: f64) -> Drives {
     let reach = largest_moves(seen);
     let mut notes = vec![None; seen.motor_count()];
@@ -60,7 +72,8 @@ pub(crate) fn find_drives(seen: &Observations, noise: f64) -> Drives {
             None => joints.push(vec![(motor, 1.0)]),
         }
     }
-    // Motors that always move together count as one, and each says the same.
+    // Motors that always move together get equal shares, so that the sum is the movement of the
+    // first one.
     for shares in &mut joints {
         let count = shares.len() as f64;
         shares.iter_mut().for_each(|(_, share)| *share /= count);
@@ -75,7 +88,7 @@ pub(crate) fn find_drives(seen: &Observations, noise: f64) -> Drives {
         let moved = moves[joint].responses.iter().filter(|r| **r == Some(true));
         let moved = moved.count();
         if moved < FEWEST_POINTS {
-            // A few points can seem to move by chance.
+            // A few points can seem to move by chance, so they do not make a joint.
             let note = if moved == 0 {
                 NOTHING_SEEN
             } else {
@@ -101,7 +114,8 @@ pub(crate) fn find_drives(seen: &Observations, noise: f64) -> Drives {
     }
 }
 
-/// The same pictures, with the movement that drives each joint in place of the motors.
+/// Returns the same pictures, with the movement that drives each joint in place of the motor
+/// positions.
 pub(crate) fn as_joints(seen: &Observations, joints: &[Vec<Share>]) -> Observations {
     Observations {
         motors: seen
@@ -113,12 +127,14 @@ pub(crate) fn as_joints(seen: &Observations, joints: &[Vec<Share>]) -> Observati
     }
 }
 
+/// Returns the movement that drives each joint, from the positions of the motors.
 pub(crate) fn moved_by(motors: &[f64], joints: &[Vec<Share>]) -> Vec<f64> {
     let sum = |shares: &Vec<Share>| shares.iter().map(|(m, share)| share * motors[*m]).sum();
     joints.iter().map(sum).collect()
 }
 
-/// How far `other` goes for each unit of `motor`, when the two never move apart.
+/// Returns how far `other` goes for each unit of `motor`, when the two never move apart. `None`
+/// when they do.
 fn together(seen: &Observations, motor: usize, other: usize) -> Option<f64> {
     let pairs = || (0..seen.motors.len()).map(|p| (seen.moved(p, motor), seen.moved(p, other)));
     let rate = pairs().map(|(a, b)| a * b).sum::<f64>() / pairs().map(|(a, _)| a * a).sum::<f64>();
@@ -129,16 +145,18 @@ fn together(seen: &Observations, motor: usize, other: usize) -> Option<f64> {
     (rate != 0.0 && apart < TOGETHER * way).then_some(rate)
 }
 
-/// What one motor does to each point.
+/// What one joint does to each point in the picture.
 struct Moves {
+    /// For each track, whether it moves with the joint. `None` when that is not clear.
     responses: Vec<Option<bool>>,
-    /// Movements of the motor with the shift of each point.
+    /// For each track, the movements of the motor with the shift of the point in pixels.
     paths: Vec<Vec<(f64, Vector2<f64>)>>,
-    /// Largest movement in the paths.
+    /// Largest movement of the motor in the paths.
     reach: f64,
 }
 
 impl Moves {
+    /// Collects the paths of all points from the poses in which only `joint` moves.
     fn new(single: &Observations, joint: usize, noise: f64) -> Self {
         let poses = single.poses_of_motor_alone(joint);
         let path = |track: &Track| -> Vec<(f64, Vector2<f64>)> {
@@ -160,9 +178,9 @@ impl Moves {
         }
     }
 
-    /// How far this motor would go for each unit of the other one, when both move the same
-    /// points along the same paths. `None` when they do not, or when the paths are too short
-    /// to tell.
+    /// Returns how far this motor would go for each unit of the other one, when both move the
+    /// same points along the same paths. `None` when they do not, or when the paths are too
+    /// short to tell.
     fn rate_of_same_paths(&self, other: &Self, noise: f64) -> Option<f64> {
         let count = |one: bool, two: bool| {
             let both = self.responses.iter().zip(&other.responses);
@@ -207,7 +225,8 @@ impl Moves {
     }
 }
 
-/// The best rate within 10 percent of the start, by steps that become smaller.
+/// Returns the rate with the lowest `miss` near `start`. It goes by steps that become smaller,
+/// first 5 and 10 percent of the start.
 fn lowest(miss: &impl Fn(f64) -> f64, start: f64) -> f64 {
     let mut best = (miss(start), start);
     let mut step = 0.05 * start;
@@ -221,11 +240,13 @@ fn lowest(miss: &impl Fn(f64) -> f64, start: f64) -> f64 {
     best.1
 }
 
+/// Returns the first three powers of a movement.
 fn powers(amount: f64) -> Vector3<f64> {
     Vector3::new(amount, amount.powi(2), amount.powi(3))
 }
 
-/// The shift for each power of the movement.
+/// Returns the smooth curve through a path: the shift in pixels for each of the three powers of
+/// the movement. `None` when the path has fewer than four places.
 fn curve(path: &[(f64, Vector2<f64>)]) -> Option<Matrix3x2<f64>> {
     let (mut square, mut pull) = (Matrix3::zeros(), Matrix3x2::zeros());
     for (amount, shift) in path {
@@ -238,10 +259,12 @@ fn curve(path: &[(f64, Vector2<f64>)]) -> Option<Matrix3x2<f64>> {
         .flatten()
 }
 
+/// Returns the shift on a curve after a movement.
 fn at(curve: &Matrix3x2<f64>, amount: f64) -> Vector2<f64> {
     curve.tr_mul(&powers(amount))
 }
 
+/// Returns the middle value, or `None` for an empty list.
 fn middle(mut values: Vec<f64>) -> Option<f64> {
     values.sort_by(f64::total_cmp);
     values.get(values.len() / 2).copied()

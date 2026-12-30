@@ -1,9 +1,11 @@
-//! Finds parts that one motor moves in different ways, for example the two jaws of a
-//! gripper.
+//! Finds parts that one motor moves in different ways, for example the two jaws of a gripper.
 //!
-//! When many points that a motor moves do not follow its joint, they may be on a second
-//! part. The points are split by how they move, and the machine is solved again with two
-//! joints that share the motor. The two may sit side by side, or one may carry the other.
+//! What goes in: an answer with one joint for a motor, and the points that this motor moves.
+//! What comes out: the joints that do not explain their points, and ways to divide these points
+//! between two joints. When many points do not follow the joint, they may be on a second part.
+//! The points are divided by their speed in the picture, and the machine is solved again with
+//! two joints that share the motor (in `answer`). The two may sit side by side, or one may
+//! carry the other.
 
 use crate::{
     Fit, Observations, Structure, reassign::usual_error, residuals::Motions,
@@ -13,25 +15,29 @@ use nalgebra::{Matrix2, SymmetricEigen, Vector2};
 
 /// A part needs this many points of its own.
 pub(crate) const FEWEST: usize = 8;
-/// So many points that go the other way are enough to doubt that a slow joint is one part.
+/// This many points that go the other way are enough to doubt that a slow joint is one part.
 const FEWEST_TO_DOUBT: usize = 4;
-/// A joint is looked at again when this share of its points does not follow it.
+/// A joint is looked at again when more than this share of its points does not follow it.
 const MANY: f64 = 0.2;
-/// A point does not follow when it misses by this many times the noise.
+/// A point does not follow when its usual error is at least this many times the noise.
 const FAR_OFF: f64 = 3.0;
-/// A gear can bend one joint to the motion of two parts. Its points then all miss by a
-/// little: usually by this many times the noise. The right joint misses by about 1.2.
+/// A free gear ratio can bend one joint to the motion of two parts. All its points then miss by
+/// a little, usually by more than this many times the noise. The right joint misses by about
+/// 1.2 times.
 const STRAINED: f64 = 1.4;
-/// Only a turn as small as this (radians, 7 degrees) can look like parts that slide. Real
-/// tracks also miss by more than the noise, so faster joints are not judged this way.
+/// Only a turn smaller than this (radians, 7 degrees) can look like parts that slide. Real
+/// tracks also miss by more than the noise, so joints that turn farther are not judged by their
+/// error.
 const SMALL_TURN: f64 = 0.12;
+/// Rounds of the division into two groups.
 const ROUNDS: usize = 10;
-/// Cameras after the first whose groups are matched in both ways. Each one doubles the work.
+/// How many cameras after the first have their groups matched in both ways. Each one doubles
+/// the work.
 const MOST_MATCHED: usize = 2;
 
-/// Joints that leave `fewest` or more of their points unexplained, and a good part of
-/// them, with these points. `structure` holds what the points showed before the machine was
-/// solved.
+/// Returns the joints that leave at least `fewest` of their points unexplained, and more than a
+/// fifth of them, together with these points. `structure` holds what the points showed before
+/// the machine was solved.
 pub(crate) fn poor_joints(
     fit: &Fit,
     structure: &Structure,
@@ -54,7 +60,8 @@ pub(crate) fn poor_joints(
         .collect()
 }
 
-/// Joints with a very slow gear whose points usually miss by more than the noise explains.
+/// Returns the joints with a very slow gear whose points usually miss by more than the noise
+/// explains. Such a joint often stands for two parts.
 pub(crate) fn strained_joints(fit: &Fit, seen: &Observations, noise: f64) -> Vec<usize> {
     let motions = Motions::new(fit, seen);
     let reach = largest_moves(seen);
@@ -71,7 +78,8 @@ pub(crate) fn strained_joints(fit: &Fit, seen: &Observations, noise: f64) -> Vec
         .collect()
 }
 
-/// Joints with a gear that turn so little that their points could also slide.
+/// Returns the joints with a free gear ratio that turn so little that their points could also
+/// slide.
 pub(crate) fn slow_joints(fit: &Fit, seen: &Observations) -> Vec<usize> {
     let reach = largest_moves(seen);
     (0..fit.solved.len())
@@ -79,12 +87,13 @@ pub(crate) fn slow_joints(fit: &Fit, seen: &Observations) -> Vec<usize> {
         .collect()
 }
 
-/// `turn` is the largest turn of the joint, and `miss` counts in times the noise.
+/// Returns whether a joint turns little and still misses. `turn` is its largest turn in
+/// radians, and `miss` the usual error of its points as a multiple of the noise.
 fn is_strained(turn: f64, miss: f64) -> bool {
     turn < SMALL_TURN && miss > STRAINED
 }
 
-/// Points on the link of a joint that clearly move with its motor.
+/// Returns the points on the link of a joint that clearly move with its motor.
 pub(crate) fn own_points(
     structure: &Structure,
     single: &Observations,
@@ -97,8 +106,9 @@ pub(crate) fn own_points(
         .collect()
 }
 
-/// Ways in which the points of one joint can belong to two joints with the same motor. The
-/// new joint is the last one in each.
+/// Returns the structures in which the points of one joint belong to two joints with the same
+/// motor. For each division of the points there are two: side by side, and the new joint on the
+/// old one. The new joint is the last one in each.
 pub(crate) fn split(
     structure: &Structure,
     single: &Observations,
@@ -123,8 +133,9 @@ pub(crate) fn split(
     ways
 }
 
-/// The points that may be on a second part, once for each way to match the groups that the
-/// cameras see. The same part can move fast in one picture and slowly in another.
+/// Returns the sets of points that may be on a second part. Each camera divides its own points
+/// into a faster and a slower group. The same part can move fast in one picture and slowly in
+/// another, so there is one set for each way to match the groups of the cameras.
 fn groupings(
     structure: &Structure,
     single: &Observations,
@@ -164,8 +175,9 @@ fn groupings(
     ways
 }
 
-/// Whether a camera sees two groups of points of the joint go in opposite directions. When
-/// the joint also turns very slowly, it can stand for two parts that slide apart.
+/// Returns whether some camera sees two groups of points of the joint go in opposite
+/// directions. When the joint also turns very slowly, it can stand for two parts that slide
+/// apart.
 pub(crate) fn goes_two_ways(
     structure: &Structure,
     single: &Observations,
@@ -182,6 +194,8 @@ pub(crate) fn goes_two_ways(
     (0..single.picture_sizes.len()).any(is_opposite)
 }
 
+/// Returns whether the mean speeds of the two groups point in opposite directions, more than 90
+/// degrees apart.
 fn are_opposite(rates: &[Vector2<f64>], is_faster: &[bool]) -> bool {
     let sum = |wanted: bool| -> Vector2<f64> {
         let both = rates.iter().zip(is_faster);
@@ -192,7 +206,8 @@ fn are_opposite(rates: &[Vector2<f64>], is_faster: &[bool]) -> bool {
     sum(true).dot(&sum(false)) < 0.0
 }
 
-/// The usual shift of a point for each unit of movement.
+/// Returns the shift of a point in the picture, in pixels, for each unit of joint movement
+/// (least squares over the poses in which the joint moves alone).
 fn rate(single: &Observations, joint: usize, track: usize) -> Vector2<f64> {
     let pixels = &single.tracks[track].pixels;
     let (mut pull, mut square) = (Vector2::zeros(), 0.0);
@@ -206,8 +221,8 @@ fn rate(single: &Observations, joint: usize, track: usize) -> Vector2<f64> {
     if square > 0.0 { pull / square } else { pull }
 }
 
-/// Puts the points into two groups by their speeds. Tells for each point whether it is in
-/// the group that moves faster. `None` when a group has less than `fewest` points.
+/// Divides the points into two groups by their speeds. Returns for each point whether it is in
+/// the group that moves faster. `None` when a group has fewer than `fewest` points.
 fn two_groups(rates: &[Vector2<f64>], fewest: usize) -> Option<Vec<bool>> {
     let mean = |values: &[Vector2<f64>]| values.iter().sum::<Vector2<f64>>() / values.len() as f64;
     if rates.len() < 2 * fewest {
@@ -247,12 +262,13 @@ fn two_groups(rates: &[Vector2<f64>], fewest: usize) -> Option<Vec<bool>> {
     Some(second.into_iter().map(|s| s == faster).collect())
 }
 
-/// Whether both joints of a motor carry a part that is known: enough points, and no doubt.
+/// Returns whether both joints of a motor carry a part that is known: enough points, and no
+/// doubt.
 pub(crate) fn is_sure(fit: &Fit, joints: [usize; 2]) -> bool {
     have_points(fit, joints) && joints.into_iter().all(|joint| fit.doubt(joint).is_none())
 }
 
-/// Whether both joints carry enough points to be parts.
+/// Returns whether both joints carry enough points to be parts.
 pub(crate) fn have_points(fit: &Fit, joints: [usize; 2]) -> bool {
     joints.into_iter().all(|joint| {
         let own = (0..fit.points.len())

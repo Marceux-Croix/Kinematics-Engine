@@ -1,30 +1,35 @@
-//! Runs a plugin as a program of its own. Calls and answers are JSON, one per line
-//! of its input and output. Pictures lie in a file that both sides map into their
-//! memory; its path is the last argument of the program.
+//! Runs a plugin as a program of its own. Calls and answers are JSON, one per line of its standard
+//! input and output. Pictures lie in a file that both sides map into their memory (shared memory);
+//! its path is the last argument of the program.
+//!
+//! The program has all the rights of the user. It is not a sandbox.
 
 use crate::{
     interface::{Answer, Call, Picture},
+    lines::Lines,
     runner::{Fault, Runner},
 };
 use memmap2::MmapMut;
 use serde::Serialize;
 use std::{
-    io::{self, BufRead, BufReader, Write},
+    io,
     path::Path,
-    process::{Child, ChildStdin, Command, Stdio},
-    sync::mpsc,
+    process::{Child, Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
 use tempfile::NamedTempFile;
 
+/// A running program plugin. Dropping it ends the program.
 pub struct ProcessRunner {
     child: Child,
-    /// `None` once the program was told to end.
-    input: Option<ChildStdin>,
-    answers: mpsc::Receiver<String>,
+    /// Its standard input and output.
+    lines: Lines,
+    /// File with the pictures.
     shared: NamedTempFile,
+    /// The same file, mapped into memory.
     memory: MmapMut,
+    /// Longest wait for one answer.
     patience: Duration,
     /// Whether the program gets time to end by itself.
     drives: bool,
@@ -33,7 +38,7 @@ pub struct ProcessRunner {
 /// Time that a driver has to put its devices at rest and end.
 const GRACE: Duration = Duration::from_millis(500);
 
-/// Room for the pictures of the largest call.
+/// Room for the pictures of the largest call, in bytes (256 MiB).
 pub const PICTURE_ROOM: u64 = 256 << 20;
 
 /// A picture in the shared memory.
@@ -44,7 +49,8 @@ struct Placed {
     offset: usize,
 }
 
-/// `Call` with its pictures in shared memory. The other calls stay as they are.
+/// `Call::Start` and `Call::Next` as they are sent: with pictures in shared memory. The other calls
+/// are sent as they are.
 #[derive(Serialize)]
 #[serde(tag = "call", rename_all = "snake_case")]
 enum Shown<'a> {
@@ -75,7 +81,9 @@ fn spawn_when_free(command: &mut Command) -> io::Result<Child> {
 }
 
 impl ProcessRunner {
-    /// `room` is the size of the shared memory in bytes.
+    /// Starts the program `file` with `arguments` and the path of the picture file. `patience` is
+    /// the longest wait for an answer and `room` the size of the shared memory in bytes. The error
+    /// output of the program is thrown away.
     pub fn start(
         file: &Path,
         arguments: &[String],
@@ -96,20 +104,11 @@ impl ProcessRunner {
             .stderr(Stdio::null());
         let mut child = spawn_when_free(&mut command).map_err(load)?;
         let input = child.stdin.take().expect("input is piped");
-        let output = BufReader::new(child.stdout.take().expect("output is piped"));
-        let (tell, answers) = mpsc::channel();
-        thread::spawn(move || {
-            for line in output.lines().map_while(Result::ok) {
-                if tell.send(line).is_err() {
-                    return;
-                }
-            }
-        });
+        let output = child.stdout.take().expect("output is piped");
         Ok(Self {
             child,
-            input: Some(input),
+            lines: Lines::new(input, output),
             drives: false,
-            answers,
             shared,
             memory,
             patience,
@@ -135,6 +134,8 @@ impl ProcessRunner {
         Ok(placed)
     }
 
+    /// Writes the pictures of a call into shared memory and returns the JSON line, without the line
+    /// end.
     fn message(&mut self, call: &Call) -> Result<String, Fault> {
         let text = match call {
             Call::Start {
@@ -168,29 +169,13 @@ impl Runner for ProcessRunner {
     }
 
     fn call(&mut self, call: &Call) -> Result<Answer, Fault> {
-        let mut line = self.message(call)?;
-        line.push('\n');
-        let ended = || Fault::Crash("it ended".into());
-        let input = self.input.as_mut().ok_or_else(ended)?;
-        let sent = input
-            .write_all(line.as_bytes())
-            .and_then(|()| input.flush());
-        sent.map_err(|_| Fault::Crash("it ended".into()))?;
-        let answer = match self.answers.recv_timeout(self.patience) {
-            Ok(answer) => answer,
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                // A late answer would be taken for the answer to the next call.
-                if self.drives {
-                    self.input = None;
-                } else {
-                    let _ = self.child.kill();
-                }
-                return Err(Fault::Slow);
-            }
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                return Err(Fault::Crash("it ended".into()));
-            }
-        };
+        let line = self.message(call)?;
+        let answer = self.lines.exchange(line, self.patience);
+        // A slow driver only had its input closed, so that it can put its devices at rest.
+        if matches!(answer, Err(Fault::Slow)) && !self.drives {
+            let _ = self.child.kill();
+        }
+        let answer = answer?;
         serde_json::from_str(&answer)
             .map_err(|error| Fault::Nonsense(format!("it does not speak the interface: {error}")))
     }
@@ -198,7 +183,7 @@ impl Runner for ProcessRunner {
 
 impl Drop for ProcessRunner {
     fn drop(&mut self) {
-        self.input = None;
+        self.lines.close();
         if self.drives {
             let start = Instant::now();
             while start.elapsed() < GRACE && matches!(self.child.try_wait(), Ok(None)) {

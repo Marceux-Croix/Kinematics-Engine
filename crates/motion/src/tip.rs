@@ -3,6 +3,7 @@
 use mechanism::{LinkId, Mechanism, link_poses, solve_passive};
 use nalgebra::Point3;
 
+/// A far end of the machine, such as a hand or a fingertip.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tip {
     pub link: LinkId,

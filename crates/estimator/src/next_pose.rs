@@ -1,6 +1,10 @@
-//! Tells which pose would teach the most. The answer comes from the present fit:
-//! each candidate is added as if it had been seen, and the error of the tip is
-//! computed again.
+//! Tells which pose would teach the most.
+//!
+//! What goes in: the present fit and a list of possible poses. What comes out: the pose after
+//! which the place of the tip (the point farthest along the machine) would be the most certain.
+//! Each candidate is added to the data as if it had been seen, and the uncertainty is
+//! calculated again. No picture is needed for this, because the uncertainty depends only on
+//! where points would be seen, and the fit predicts that.
 
 use crate::{
     Fit, Observations,
@@ -12,18 +16,21 @@ use crate::{
     solver::covariance,
 };
 
+/// The pose that would teach the most.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NextPose {
-    /// The best candidate.
+    /// The number of the candidate in the list.
     pub index: usize,
-    /// The share by which it shrinks the error.
+    /// The share by which the pose lowers the expected error of the tip, for example 0.1 for a
+    /// tenth.
     pub gain: f64,
-    /// Expected error of the tip now, as a share of the arm's size.
+    /// Expected error of the tip now, as a share of the size of the machine.
     pub error: f64,
 }
 
-/// The candidate that shrinks the error of the tip the most. `candidates` are motor
-/// positions, and `noise` is the usual tracking error in pixels.
+/// Returns the candidate that lowers the error of the tip the most. `candidates` are motor
+/// positions, and `noise` is the usual tracking error in pixels. `None` when there is no
+/// candidate or the machine has no size yet. Nothing moves.
 pub fn best_next(
     fit: &Fit,
     seen: &Observations,
@@ -49,9 +56,10 @@ pub fn best_next(
         .max_by(|a, b| a.gain.total_cmp(&b.gain))
 }
 
-/// Usual error of the tip from the errors of all solved joint axes. An error in the
-/// direction of an axis counts by its distance to the tip, or by the way that a joint
-/// slides.
+/// Returns the expected error of the tip, as a share of the size of the machine, from the
+/// uncertainties of all solved axes. An uncertain direction counts by the distance from the
+/// axis to the farthest point, and an uncertain place of the axis counts directly. For a
+/// sliding joint it counts by the way that the joint goes.
 fn tip_error(fit: &Fit, seen: &Observations, noise: f64) -> Option<f64> {
     let points = || fit.points.iter().flatten();
     let first = (0..fit.screws.len()).find(|&motor| fit.structure.parent[motor].is_none())?;
@@ -79,7 +87,7 @@ fn tip_error(fit: &Fit, seen: &Observations, noise: f64) -> Option<f64> {
     (size > 0.0).then(|| squares.sum::<f64>().sqrt() / size)
 }
 
-/// The place on a joint's axis nearest the points that it carries.
+/// Returns the place on the axis of a joint nearest the points on its link.
 fn place_of(fit: &Fit, motor: usize) -> nalgebra::Point3<f64> {
     let links = fit.structure.link_of_track.iter();
     let own = links.zip(&fit.points).filter(|(l, _)| **l == Some(motor));
@@ -91,8 +99,9 @@ fn place_of(fit: &Fit, motor: usize) -> nalgebra::Point3<f64> {
     fit.screws[motor].nearest_to(&middle.into()).through
 }
 
-/// The same data with one more pose, in which the fit puts every point where it is
-/// seen. A point is seen there when it was seen in the most similar pose so far.
+/// Returns the data with one more pose, in which every point is seen exactly where the fit
+/// predicts it. A point counts as seen there when it was seen in the most similar pose so far.
+/// `motors` holds one movement for each joint, as in the data.
 pub(crate) fn imagine(fit: &Fit, seen: &Observations, motors: &[f64]) -> Observations {
     let mut seen = seen.clone();
     seen.motors.push(motors.to_vec());

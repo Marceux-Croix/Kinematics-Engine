@@ -1,6 +1,17 @@
-//! Robust damped least squares (Levenberg-Marquardt). Each point touches only
-//! its own three unknowns, so points are eliminated first and the shared
-//! unknowns are solved from a small dense system (the Schur complement).
+//! Improves a rough answer until its predicted pixels agree with the seen ones as well as
+//! possible.
+//!
+//! What goes in: a `Fit` (a guess of cameras, joints and points) and the observations. What
+//! comes out: the fit with the lowest cost that small steps can reach. The cost is the sum of
+//! the squared pixel errors, in which points far off count less, with small charges for unusual
+//! lenses and gears and large ones for loops that do not close.
+//!
+//! The method is damped least squares (Levenberg-Marquardt): in each round it takes the errors
+//! as linear in the unknowns and solves for the best step. The damping makes the step shorter
+//! when the last one did not help. Each point has only three unknowns of its own, so the points
+//! are eliminated first, and the shared unknowns (cameras, joints, pins) come from a small
+//! dense system (the Schur complement). This makes the calculation fast enough. It finds only
+//! the nearest low place of the cost, so other modules supply several starts.
 
 use crate::{
     Fit, Observations, Screw,
@@ -11,23 +22,28 @@ use crate::{
 };
 use nalgebra::{DMatrix, DVector, Matrix3, Vector2, Vector3};
 
+/// Settings of one solution.
 pub(crate) struct Options {
+    /// Most rounds.
     pub iterations: usize,
-    /// The search ends when a step lowers the cost by less than this share.
+    /// The search ends when a round lowers the cost by less than this share.
     pub enough: f64,
-    /// Pixel errors above this pull with constant force instead of growing force.
+    /// Limit in pixels. An error above it pulls with constant force and not with growing force,
+    /// so that wrong points do not decide the answer.
     pub robust: f64,
-    /// Points far off lose their pull altogether. Only an answer that is nearly right
-    /// can tell which points these are.
+    /// Whether points far off lose nearly all their pull. This is right only for an answer that
+    /// is nearly right, because only that one can tell which points are wrong.
     pub fades: bool,
-    /// Prior strength on the lens, which few pictures can determine.
+    /// How strongly the lens is held near usual values, because a few pictures hardly show it.
     pub lens_prior: f64,
-    /// Prior strength on gear ratios, toward one to one.
+    /// How strongly gear ratios are pulled toward one to one.
     pub gear_prior: f64,
+    /// Which unknowns may change.
     pub free: Free,
 }
 
 impl Options {
+    /// Returns the cost of one pixel error. `error` is a distance in pixels.
     pub(crate) fn loss(&self, error: f64) -> f64 {
         if self.fades {
             self.robust.powi(2) * (error / self.robust).powi(2).ln_1p()
@@ -36,7 +52,8 @@ impl Options {
         }
     }
 
-    /// Pull of a point, compared with plain least squares.
+    /// Returns how much a point with this error pulls, as a share of its pull in plain least
+    /// squares.
     fn weight(&self, error: f64) -> f64 {
         if self.fades {
             1.0 / (1.0 + (error / self.robust).powi(2))
@@ -46,57 +63,69 @@ impl Options {
     }
 }
 
+/// Which unknowns the solver may change. The others stay as they are.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Free {
+    /// All cameras, joints, pins and points.
     Everything,
+    /// All but the lenses. The places of the cameras may change.
     EverythingButLenses,
-    /// One joint axis, with the points held in place.
+    /// Only the axis and the ratio of one joint.
     Screw(usize),
-    /// One joint axis and the points, with the cameras and the other joints held.
+    /// The axis and the ratio of one joint, and the points.
     ScrewAndPoints(usize),
 }
 
-/// Added to an unknown to hold it still.
+/// Holds an unknown still: so large a number in its place on the diagonal of the system makes
+/// its step practically zero.
 const HOLD: f64 = 1e15;
 
-/// Focal lengths of webcams, as multiples of the picture width: views from 90 to 35
-/// degrees. Nothing is preferred inside this range.
+/// The range of focal lengths of webcams, as multiples of the picture width: views from 90 to
+/// 35 degrees. Inside this range no value is preferred.
 const FOCAL_RANGE: [f64; 2] = [0.5, 1.6];
-/// How much stronger than the usual lens prior the pull back into the range is. Clear
-/// data can still win, for a camera of another kind.
+/// How much stronger than `lens_prior` the pull back into that range is. Clear data can still
+/// win, for a camera of another kind.
 const FOCAL_PULL: f64 = 2000.0;
 
-/// The usual range of the first number for distortion. The errors of followed points are not
-/// random, and they can look like a strongly bent picture: without a limit the lens took
-/// them up, and the whole machine bent with it. See `docs/trials/lens-hold.md`.
+/// The usual range of the first number for distortion, to both sides of zero. The errors of
+/// followed points are not random, and they can look like a strongly bent picture. Without a
+/// limit, the lens takes up these errors, and the whole machine becomes wrong with it. See
+/// `docs/trials/lens-hold.md`.
 const USUAL_BEND: f64 = 0.1;
-/// How much stronger than the usual lens prior the pull back into that range is.
+/// How much stronger than `lens_prior` the pull back into that range is.
 const BEND_PULL: f64 = 1e5;
-/// The same for the second number, which is held at zero. The points on a machine do not show
-/// it apart from the first one.
+/// The same for the second number for distortion, which is held near zero. The points on a
+/// machine do not show it apart from the first one.
 const SECOND_PULL: f64 = 1e6;
 
-/// The pull on each number for distortion, and how far the number is from where it may be.
+/// Returns, for each of the two numbers for distortion, the strength of its pull and how far
+/// the number is outside its range.
 fn bend_excess(radial: [f64; 2]) -> [(f64, f64); 2] {
     let first = radial[0] - radial[0].clamp(-USUAL_BEND, USUAL_BEND);
     [(BEND_PULL, first), (SECOND_PULL, radial[1])]
 }
 
-/// How far a focal length is outside the usual range, as a logarithm.
+/// Returns how far a focal length is outside the usual range, as a logarithm. Zero inside the
+/// range.
 pub(crate) fn focal_excess(fit: &Fit, camera: usize) -> f64 {
     let lens = &fit.lenses[camera];
     let share = lens.focal / (2.0 * lens.center[0]);
     (share / share.clamp(FOCAL_RANGE[0], FOCAL_RANGE[1])).ln()
 }
 
+/// The focal length of a usual webcam, as a multiple of the picture width: a view of 55
+/// degrees.
+///
 /// The parts of a linkage turn about parallel axes, which hardly show the lens when the camera
-/// looks along them. Such a lens is drawn to that of a usual webcam: a view of 55 degrees, and
-/// two thirds of all webcams between 43 and 68. The pull is weak, because the errors of a part
-/// are alike in many tracks and pictures. In real tracks, seven of them counted as one.
+/// looks along them. For such a machine the lens is pulled gently toward this value.
 const USUAL_FOCAL: f64 = 0.95;
+/// The strength of that pull, as a multiple of `lens_prior`. It stands for two thirds of all
+/// webcams between 43 and 68 degrees. It is weak on purpose: the errors of one part are alike
+/// in many tracks and pictures, and in real tracks seven of them counted as one.
 const USUAL_PULL: f64 = 8.0;
 
-/// How far the lens is from a usual one, as a logarithm, where that counts.
+/// Returns how far the focal length is from the usual one, as a logarithm. Zero for a machine
+/// on which each motor moves one part, because this pull does not apply there.
 fn focal_from_usual(fit: &Fit, camera: usize) -> f64 {
     let lens = &fit.lenses[camera];
     match fit.moves_several_parts() {
@@ -105,19 +134,29 @@ fn focal_from_usual(fit: &Fit, camera: usize) -> f64 {
     }
 }
 
+/// The cost of a point that the fit puts behind its camera, where it has no pixel.
 pub(crate) const PENALTY_BEHIND: f64 = 1e4;
-/// How strongly loops must close: a pin that is apart by a thousandth of its distance from
-/// the camera costs as much as an error of three pixels.
+/// How strongly loops must close. A gap of a thousandth of the distance to the camera, at one
+/// of the two places where a pin is checked, costs as much as an error of three pixels.
 const CLOSE_PULL: f64 = 9e6;
-/// How strongly tied axes stay parallel: one degree costs as much as an error of 30 pixels.
+/// How strongly axes in `Fit::parallel` stay parallel: one degree costs as much as an error of
+/// 30 pixels.
 const TIE_PULL: f64 = 3e6;
 
+/// The linear system of one round (the normal equations): products of the derivatives of all
+/// errors.
 struct Normal {
+    /// Products of the shared unknowns with each other.
     shared: DMatrix<f64>,
+    /// How the cost pulls on each shared unknown.
     gradient: DVector<f64>,
+    /// The part of each track's point, and how it is coupled to the shared unknowns.
     points: Vec<PointBlock>,
 }
 
+/// Improves a fit step by step and returns it with its new `pixel_error`. A step counts only
+/// when it lowers the cost, so the result is never worse than the start. When no step helps,
+/// the damping grows, which makes the next try shorter.
 pub(crate) fn solve(mut fit: Fit, seen: &Observations, options: &Options) -> Fit {
     let mut cost = total_cost(&fit, seen, options);
     let mut damping = 1e-3;
@@ -147,17 +186,21 @@ pub(crate) fn solve(mut fit: Fit, seen: &Observations, options: &Options) -> Fit
     fit
 }
 
+/// Returns the tracks that take part in the calculation.
 fn used_tracks(fit: &Fit, seen: &Observations) -> Vec<usize> {
     let tracks = 0..seen.tracks.len();
     tracks.filter(|&track| fit.uses(track)).collect()
 }
 
-/// The poses at which a track was seen.
+/// Returns the poses in which a track was seen.
 fn poses_of(seen: &Observations, track: usize) -> impl Iterator<Item = usize> {
     let pixels = seen.tracks[track].pixels.iter().enumerate();
     pixels.filter_map(|(pose, pixel)| pixel.map(|_| pose))
 }
 
+/// Returns the cost that `solve` makes small: the pixel errors, and the charges for unusual
+/// lenses, gear ratios, open loops and axes that are not parallel. Points that the fit does not
+/// use cost nothing here; see `fair_cost`.
 pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f64 {
     let motions = Motions::new(fit, seen);
     let losses = on_free_processors(&used_tracks(fit, seen), |&track| {
@@ -167,7 +210,8 @@ pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f
         };
         poses_of(seen, track).map(loss).collect::<Vec<f64>>()
     });
-    // Always summed in the same order, so that the result does not depend on the threads.
+    // Always summed in the same order, so that rounding, and with it the result, does not
+    // depend on the threads.
     let pixels: f64 = losses.iter().flatten().sum();
     let lenses: f64 = fit
         .lenses
@@ -205,9 +249,9 @@ pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f
     pixels + lenses + bends + views + gears + CLOSE_PULL * loops + TIE_PULL * ties
 }
 
-/// The cost for comparing two answers. A point on the arm that an answer leaves
-/// out costs as much as a point that it explains badly, so that no answer looks
-/// better by throwing evidence away.
+/// Returns the cost for a comparison of two answers. A point on the machine that an answer
+/// leaves out costs as much as one that it explains badly. So no answer looks better because it
+/// dropped points.
 pub(crate) fn fair_cost(fit: &Fit, seen: &Observations, options: &Options) -> f64 {
     let left_out = (0..seen.tracks.len())
         .filter(|&track| fit.structure.link_of_track[track].is_some() && !fit.uses(track));
@@ -217,14 +261,15 @@ pub(crate) fn fair_cost(fit: &Fit, seen: &Observations, options: &Options) -> f6
     total_cost(fit, seen, options) + sightings as f64 * options.loss(3.0 * options.robust)
 }
 
-/// Zero when the axes of two joints are parallel at the reference pose.
+/// Returns the cross product of the axes of two joints. It is zero when they are parallel at
+/// the reference pose, and its length is the sine of the angle between them.
 fn across(fit: &Fit, [one, other]: [usize; 2]) -> Vector3<f64> {
     fit.screws[one]
         .direction
         .cross(&fit.screws[other].direction)
 }
 
-/// Adds the pull of the tied axes.
+/// Adds the pull that keeps the axes in `Fit::parallel` parallel to the system.
 fn tie(normal: &mut Normal, fit: &Fit) {
     for &pair in &fit.parallel {
         let error = across(fit, pair);
@@ -243,6 +288,8 @@ fn tie(normal: &mut Normal, fit: &Fit) {
     }
 }
 
+/// Returns the cost of an error (the Huber loss): its square up to `limit`, and above it a
+/// straight line, so that a few large errors do not decide the answer.
 pub(crate) fn huber(error: f64, limit: f64) -> f64 {
     if error <= limit {
         error * error
@@ -251,7 +298,8 @@ pub(crate) fn huber(error: f64, limit: f64) -> f64 {
     }
 }
 
-/// Errors of one track in pixels, over the poses where it was seen.
+/// Returns the cost of the pixel errors of one track, over the poses in which it was seen.
+/// Errors above `limit` (pixels) count only in proportion.
 pub(crate) fn track_cost(
     fit: &Fit,
     seen: &Observations,
@@ -268,6 +316,7 @@ pub(crate) fn track_cost(
         .sum()
 }
 
+/// Returns the middle pixel error over all used tracks and poses. Infinite when there is none.
 fn median_error(fit: &Fit, seen: &Observations) -> f64 {
     let motions = Motions::new(fit, seen);
     let mut errors: Vec<f64> = used_tracks(fit, seen)
@@ -283,6 +332,8 @@ fn median_error(fit: &Fit, seen: &Observations) -> f64 {
     *errors.select_nth_unstable_by(middle, f64::total_cmp).1
 }
 
+/// Builds the linear system for one round from all pixel errors and all charges, for the
+/// unknowns that `options` leaves free.
 fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
     let size = fit.shared_size();
     let motions = Motions::with_slopes(fit, seen);
@@ -306,7 +357,8 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
         }
         sums
     });
-    // Always in the same order, so that the result does not depend on the threads.
+    // Always in the same order, so that rounding, and with it the result, does not depend on
+    // the threads.
     for (track, sums) in tracks.into_iter().zip(sums) {
         for sums in &sums {
             normal.take(sums, track);
@@ -325,8 +377,9 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
     }
     tie(&mut normal, fit);
     if fit.moves_several_parts() {
-        // No picture shows how far a second camera is shifted along parallel axes. Without a
-        // little inertia, rounding errors carry it far away.
+        // No picture shows how far a second camera is shifted along parallel axes. A little
+        // more resistance to every change of its numbers stops rounding errors from moving it
+        // far away.
         const INERTIA: f64 = 1e-6;
         for index in CAMERA_SIZE..fit.lenses.len() * CAMERA_SIZE {
             normal.shared[(index, index)] *= 1.0 + INERTIA;
@@ -389,6 +442,7 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
 }
 
 impl Normal {
+    /// Adds the sums of one track to the system.
     fn take(&mut self, sums: &Sums, track: usize) {
         sums.spread(
             &mut self.shared,
@@ -398,8 +452,11 @@ impl Normal {
     }
 }
 
+/// A step: the change of each shared unknown, and of each point that takes part.
 type Step = (DVector<f64>, Vec<Option<Vector3<f64>>>);
 
+/// Solves the linear system for one step. A larger `damping` gives a shorter and safer step.
+/// `None` when the system cannot be solved.
 fn step(normal: &Normal, damping: f64) -> Option<Step> {
     let mut reduced = normal.shared.clone();
     for index in 0..reduced.nrows() {
@@ -434,6 +491,9 @@ fn step(normal: &Normal, damping: f64) -> Option<Step> {
     Some((shared, points))
 }
 
+/// Takes the points out of the system (the Schur complement). Afterwards `reduced` and `right`
+/// hold a system of the shared unknowns only. It takes into account that each point follows to
+/// its best place.
 fn eliminate_points(
     normal: &Normal,
     inverses: &[Option<Matrix3<f64>>],
@@ -452,8 +512,9 @@ fn eliminate_points(
     }
 }
 
-/// Covariance of the shared unknowns that are free. Directions that no picture can determine,
-/// such as overall size, are left out of the inverse.
+/// Returns the covariance of the shared unknowns: how uncertain each number is after the fit,
+/// and how the errors depend on each other. Unknowns that are held still get zero. So do
+/// directions that no picture can show, such as the overall size.
 pub(crate) fn covariance(fit: &Fit, seen: &Observations, options: &Options) -> DMatrix<f64> {
     let normal = build(fit, seen, options);
     let mut reduced = normal.shared.clone();
@@ -464,10 +525,11 @@ pub(crate) fn covariance(fit: &Fit, seen: &Observations, options: &Options) -> D
         .map(|block| block.square.try_inverse())
         .collect();
     eliminate_points(&normal, &inverses, &mut reduced, &mut unused);
-    // A median distance of a round 2D error is 1.177 standard deviations.
+    // For random errors that are equal in x and y, the middle distance is 1.177 standard
+    // deviations.
     let variance = (fit.pixel_error / 1.177).powi(2).max(1e-12);
-    // A held unknown has no error. Its huge entry must also not make the weak
-    // directions look like nothing.
+    // A held unknown has no error. Its huge entry is also removed because the eigenvalues below
+    // are judged against the largest one, and the weak directions would then look like nothing.
     for index in 0..reduced.nrows() {
         if normal.shared[(index, index)] >= HOLD {
             reduced.row_mut(index).fill(0.0);

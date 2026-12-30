@@ -1,7 +1,10 @@
-//! Finds contact between the arm's own links, the table and marked boxes. Links
+//! Finds contact between the machine's own links, the table and marked boxes. Links
 //! are capsules: a line segment with a radius.
 
-use crate::cover::{self, cover};
+use crate::{
+    cover::{self, cover},
+    ring_gap::ring_gap,
+};
 use mechanism::{JointKind, Mechanism, link_poses, solve_passive};
 use nalgebra::{Point3, Vector3};
 
@@ -12,18 +15,25 @@ pub struct Block {
     pub high: Point3<f64>,
 }
 
+/// What is around the machine and must not be touched.
 #[derive(Clone, Debug, Default)]
 pub struct Surroundings {
+    /// Boxes that must stay empty.
     pub blocks: Vec<Block>,
     /// Height of the table along the root z axis.
     pub table: Option<f64>,
 }
 
-/// Free space between two parts of the machine, for each unit of the clearance. The far
-/// side of a learned part was perhaps never seen.
+/// Free space to keep between two links of the machine, as a multiple of the
+/// clearance. It is larger than for other things, because the far side of a learned part
+/// was perhaps never seen.
 const OWN_PARTS: f64 = 3.0;
 /// Places on each joint's range at which parts that lie close together are measured.
 const LOOKS: usize = 9;
+
+/// A closed ring counts as closed when its gap is at most this share of the reach larger than at
+/// the start position. A learned model is not exact, so its rings have small gaps everywhere.
+const MORE_GAP: f64 = 0.01;
 
 /// Checks poses of one mechanism.
 pub struct ContactChecker<'a> {
@@ -38,10 +48,13 @@ pub struct ContactChecker<'a> {
     pairs: Vec<([usize; 2], f64)>,
     /// Links that may not touch the table. The base stands on it.
     above_table: Vec<usize>,
+    /// Largest gap in a closed ring that the machine may have.
+    most_gap: f64,
     /// The turn, in radians, that moves the machine about as far as one unit of each joint.
     as_turns: Vec<f64>,
 }
 
+/// One capsule of a link, placed in the root frame.
 struct Capsule {
     link: usize,
     start: Point3<f64>,
@@ -50,6 +63,9 @@ struct Capsule {
 }
 
 impl<'a> ContactChecker<'a> {
+    /// Prepares the checks for one machine. `clearance` is the free space to keep, in
+    /// length units of the model. Decides here which pairs of links are checked and how
+    /// close each pair may come.
     pub fn new(mechanism: &'a Mechanism, surroundings: &'a Surroundings, clearance: f64) -> Self {
         let links = mechanism.links.len();
         let neighbors = |a: usize, b: usize| {
@@ -62,8 +78,8 @@ impl<'a> ContactChecker<'a> {
                 .any(|ends| ends == [a, b] || ends == [b, a])
         };
         let parts: Vec<_> = mechanism.links.iter().map(cover).collect();
-        // The machine has turned each joint alone over its range without contact. Parts
-        // that are built close together were near each other then, and may be again.
+        // The learning routine turns each joint alone over its range. Parts that are built
+        // close together come near each other then, so they may come near again.
         let been: Vec<_> = visited(mechanism)
             .iter()
             .map(|pose| place(mechanism, &parts, pose))
@@ -104,6 +120,7 @@ impl<'a> ContactChecker<'a> {
             JointKind::Rotating | JointKind::Fixed => 1.0,
         };
         Self {
+            most_gap: ring_gap(mechanism, &vec![0.0; mechanism.joints.len()]) + MORE_GAP * reach,
             as_turns: mechanism.joints.iter().map(as_turn).collect(),
             mechanism,
             parts,
@@ -114,8 +131,13 @@ impl<'a> ContactChecker<'a> {
         }
     }
 
-    /// The smallest free distance at a pose. Zero or less means contact.
+    /// The smallest free distance at a pose. Zero or less means contact, or that a closed ring
+    /// would have to come apart.
     pub fn free_distance(&self, positions: &[f64]) -> f64 {
+        let open = ring_gap(self.mechanism, positions);
+        if open > self.most_gap {
+            return -open;
+        }
         let capsules = place(self.mechanism, &self.parts, positions);
         let own = self.pairs.iter().flat_map(|&([a, b], kept)| {
             pairs_of(&capsules, a, b).map(move |(a, b)| gap(a, b) - kept)
@@ -142,17 +164,19 @@ impl<'a> ContactChecker<'a> {
             .min_by(f64::total_cmp)
     }
 
+    /// Returns whether no contact and no lack of clearance is found at this pose.
     pub fn is_free(&self, positions: &[f64]) -> bool {
         self.free_distance(positions) > 0.0
     }
 
-    /// Whether the straight move between two poses is free, checked at steps of
-    /// at most `step` radians. A sliding joint moves no farther in one step than a turn
-    /// moves the far end of the machine.
+    /// Returns the machine that this checker was made for.
     pub(crate) fn mechanism(&self) -> &'a Mechanism {
         self.mechanism
     }
 
+    /// Returns whether the straight move between two poses is free, checked at steps of
+    /// at most `step` radians. A sliding joint moves no farther in one step than a turn
+    /// moves the far end of the machine.
     pub fn is_move_free(&self, from: &[f64], to: &[f64], step: f64) -> bool {
         let farthest = from
             .iter()
@@ -188,6 +212,8 @@ fn visited(mechanism: &Mechanism) -> Vec<Vec<f64>> {
     poses
 }
 
+/// Returns every capsule of the machine in the root frame at this pose. Empty when the
+/// graph is not valid.
 fn place(mechanism: &Mechanism, parts: &[Vec<cover::Capsule>], positions: &[f64]) -> Vec<Capsule> {
     // Passive joints follow the driven ones, whatever the pose says of them.
     let Ok(poses) = link_poses(mechanism, &solve_passive(mechanism, positions)) else {
@@ -206,6 +232,7 @@ fn place(mechanism: &Mechanism, parts: &[Vec<cover::Capsule>], positions: &[f64]
         .collect()
 }
 
+/// Every capsule of link `a` paired with every capsule of link `b`.
 fn pairs_of(all: &[Capsule], a: usize, b: usize) -> impl Iterator<Item = (&Capsule, &Capsule)> {
     let first = all.iter().filter(move |capsule| capsule.link == a);
     first.flat_map(move |one| {
@@ -214,6 +241,7 @@ fn pairs_of(all: &[Capsule], a: usize, b: usize) -> impl Iterator<Item = (&Capsu
     })
 }
 
+/// Free space between two capsules. Negative when they overlap.
 fn gap(a: &Capsule, b: &Capsule) -> f64 {
     segment_distance(&a.start, &a.end, &b.start, &b.end) - a.radius - b.radius
 }

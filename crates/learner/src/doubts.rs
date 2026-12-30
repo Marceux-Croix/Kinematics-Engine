@@ -6,8 +6,9 @@ use estimator::Fit;
 /// Most pairs of joints for one round, so that a round takes about a minute.
 const MOST: usize = 3;
 
-/// The motors of the joints in doubt or near to it, each with its neighbor that is the least certain.
-/// The least certain come first. A motor that moved nothing so far is also in doubt.
+/// Pairs of motors to move together: each motor in doubt with the neighbor that is the
+/// least certain. The least certain come first. A motor that moved nothing so far is also
+/// in doubt.
 pub(crate) fn doubted_pairs(fit: &Fit) -> Vec<(usize, usize)> {
     let carriers = fit.structure.carriers_of_motors();
     let joints: Vec<Option<usize>> = (0..carriers.len())
@@ -24,6 +25,8 @@ pub(crate) fn doubted_pairs(fit: &Fit) -> Vec<(usize, usize)> {
     pairs(&doubted, &carriers, &unsure)
 }
 
+/// The pairs for the motors in `doubted`. `parent` names the motor that carries each
+/// motor, and `unsure` how much each is in doubt.
 fn pairs(doubted: &[usize], parent: &[Option<usize>], unsure: &[f64]) -> Vec<(usize, usize)> {
     let mut order = doubted.to_vec();
     order.sort_by(|a, b| unsure[*b].total_cmp(&unsure[*a]));

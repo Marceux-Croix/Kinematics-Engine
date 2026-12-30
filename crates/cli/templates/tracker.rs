@@ -3,6 +3,7 @@
 
 use plugins::{Answer, Call, Picture, Place, serve};
 
+/// The center of the brightest pixel, in pixels from the top left corner.
 fn brightest(picture: &Picture) -> Place {
     let best = (0..picture.pixels.len())
         .max_by_key(|&index| picture.pixels[index])

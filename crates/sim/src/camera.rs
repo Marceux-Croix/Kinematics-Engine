@@ -18,6 +18,8 @@ enum Drawing {
 }
 
 impl Drawing {
+    /// Chooses how to draw the world for one camera: its true shape when the design has a
+    /// mesh (triangles), else rounded bars.
     fn new(world: &SimWorld, model: &CameraModel, size: [u32; 2]) -> Self {
         match &world.design().mesh {
             Some(mesh) => {
@@ -33,6 +35,7 @@ impl Drawing {
     }
 }
 
+/// A simulated webcam that takes pictures of a simulated world.
 pub struct SimCamera {
     world: SimWorld,
     model: CameraModel,
@@ -100,6 +103,7 @@ pub fn webcam_around(
 }
 
 impl SimCamera {
+    /// Makes a camera with a clean picture. `size` is width and height in pixels.
     pub fn new(world: SimWorld, model: CameraModel, size: [u32; 2]) -> Self {
         let renderer = Drawing::new(&world, &model, size);
         Self {

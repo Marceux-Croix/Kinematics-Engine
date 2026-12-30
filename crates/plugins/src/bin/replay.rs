@@ -1,4 +1,4 @@
-//! Runs a recorded session through a plugin, to try a version without an arm.
+//! The command `replay`: runs a recorded session through a plugin, to try a version without an arm.
 
 use plugins::{Slot, replay};
 use session_log::SessionReader;

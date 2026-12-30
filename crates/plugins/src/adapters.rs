@@ -1,4 +1,5 @@
-//! Makes plugins look like the built-in parts that they replace.
+//! Makes plugins look like the built-in parts that they replace: the exporter, the explorer (which
+//! chooses poses while the machine learns) and the tracker (which follows points in pictures).
 
 use crate::{
     interface::{Answer, Call, Document, Picture, Place},
@@ -13,15 +14,18 @@ use vision::{Gray, Seen, Tracker};
 /// A slot that the learning uses while the user may swap the plugin in it.
 pub type SharedSlot = Arc<Mutex<Slot>>;
 
+/// Wraps a slot so that several parts can use it.
 pub fn share(slot: Slot) -> SharedSlot {
     Arc::new(Mutex::new(slot))
 }
 
+/// Locks the slot for one use.
 fn lock(slot: &SharedSlot) -> MutexGuard<'_, Slot> {
     slot.lock().expect("no plugin call panics")
 }
 
-/// Writes a model with an exporter plugin.
+/// Asks an exporter plugin to write a model (a mechanism file in JSON). The error is a message for
+/// the user.
 pub fn save_with(slot: &SharedSlot, model: String) -> Result<Document, String> {
     let mut slot = lock(slot);
     let settings = slot.settings().to_vec();
@@ -32,12 +36,16 @@ pub fn save_with(slot: &SharedSlot, model: String) -> Result<Document, String> {
     }
 }
 
-/// An explorer plugin, with the built-in explorer in reserve.
+/// An explorer plugin, with the built-in explorer in reserve. After the first failure of the
+/// plugin, only the reserve is asked.
 pub struct PluginExplorer<'a> {
+    /// Slot of the plugin.
     pub slot: SharedSlot,
+    /// The built-in explorer.
     pub reserve: &'a mut dyn Explorer,
     /// Poses that the plugin may ask for before the learning ends anyway.
     pub most: usize,
+    /// Why the plugin failed, once it did.
     pub fault: Option<Fault>,
 }
 
@@ -74,8 +82,8 @@ impl Explorer for PluginExplorer<'_> {
     }
 }
 
-/// A tracker plugin. After a failure it sees no point any more, and the caller
-/// finds the reason in `fault`.
+/// A tracker plugin. After a failure it sees no point any more, and the caller finds the reason in
+/// `fault`.
 pub struct PluginTracker {
     slot: SharedSlot,
     points: usize,
@@ -83,6 +91,7 @@ pub struct PluginTracker {
 }
 
 impl PluginTracker {
+    /// Uses the plugin in `slot` and writes its first failure into `fault`.
     pub fn new(slot: SharedSlot, fault: Arc<Mutex<Option<String>>>) -> Self {
         Self {
             slot,
@@ -91,6 +100,7 @@ impl PluginTracker {
         }
     }
 
+    /// Asks the plugin. Returns `None` after a failure, now or earlier.
     fn call(&self, call: &Call) -> Option<Answer> {
         let mut fault = self.fault.lock().expect("no panic while locked");
         if fault.is_some() {

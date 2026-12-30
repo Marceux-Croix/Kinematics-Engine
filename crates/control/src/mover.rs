@@ -1,4 +1,4 @@
-//! The one motion that the arm makes now, whatever asked for it.
+//! The one motion that the arm makes now, whatever asked for it: a drag, a jog or a plan.
 
 use crate::{
     hold::may_go_on,
@@ -12,26 +12,34 @@ use std::time::Duration;
 
 /// What a motion must respect.
 pub struct Scene<'a> {
+    /// The learned description of the machine.
     pub model: &'a Mechanism,
+    /// Tells how near a pose is to contact.
     pub checker: &'a ContactChecker<'a>,
 }
 
+/// Holds the present motion. A new kind of request replaces it.
 #[derive(Default)]
 pub struct Mover {
     motion: Motion,
 }
 
+/// The kind of the present motion.
 #[derive(Default)]
 enum Motion {
+    /// Nothing moves.
     #[default]
     Rest,
     /// Joints go where the user drags them.
     Drag(Vec<Option<f64>>),
+    /// A control is held.
     Jog(Jogging),
+    /// Planned legs run.
     Plan {
         player: Player,
         /// The planned part starts after the preview.
         wait: Duration,
+        /// Where the joints were last told to go.
         goals: Vec<f64>,
     },
 }
@@ -39,11 +47,14 @@ enum Motion {
 /// Why a motion ended before its goal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Blocked {
+    /// The arm would touch something.
     Contact,
+    /// A joint would leave its range.
     EndOfRange,
 }
 
 impl Blocked {
+    /// Returns the reason in words for the user.
     pub fn words(self) -> &'static str {
         match self {
             Self::Contact => "The machine stopped, because it would touch something.",
@@ -52,10 +63,12 @@ impl Blocked {
     }
 }
 
+/// The result of one control cycle.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Cycle {
     /// Where each joint must go now. `None` leaves it where it is.
     pub goals: Vec<Option<f64>>,
+    /// Set when the motion ended early. The goals then hold the arm where it is.
     pub blocked: Option<Blocked>,
     /// A planned motion ended in this cycle.
     pub finished: bool,
@@ -67,7 +80,9 @@ pub struct Cycle {
 const ARRIVED: f64 = 0.004;
 
 impl Mover {
-    /// Sends one joint straight to a position. Other dragged joints go on.
+    /// Sends one joint toward a position, cut to its range. Other dragged joints go on. Ignored for
+    /// a passive joint, a joint without a motor or a position that is not a finite number. Replaces
+    /// another kind of motion.
     pub fn drag(&mut self, scene: &Scene, joint: usize, position: f64) {
         let Some(range) = scene.model.joints.get(joint).map(|j| j.range.value) else {
             return;
@@ -92,7 +107,7 @@ impl Mover {
         }
     }
 
-    /// Must be called again and again while the control is held.
+    /// Starts or continues a jog. Must be called again and again while the control is held.
     pub fn jog(&mut self, wanted: Jog, present: &[f64], now: Duration) {
         match &mut self.motion {
             Motion::Jog(jogging) => jogging.go_on(wanted, now),
@@ -100,13 +115,14 @@ impl Mover {
         }
     }
 
+    /// Ends a jog. Other motions go on.
     pub fn end_jog(&mut self) {
         if matches!(self.motion, Motion::Jog(_)) {
             self.motion = Motion::Rest;
         }
     }
 
-    /// Runs a plan that begins at the present pose.
+    /// Starts a plan that begins at the pose `present`, after `wait` (the time of the preview).
     pub fn run(&mut self, legs: Vec<Leg>, wait: Duration, present: &[f64]) {
         self.motion = Motion::Plan {
             player: Player::new(legs),
@@ -120,34 +136,39 @@ impl Mover {
         matches!(self.motion, Motion::Plan { .. })
     }
 
-    /// The rest of the plan follows the tips that arrived.
+    /// Lets the plan continue after the tips arrived.
     pub fn go_on(&mut self) {
         if let Motion::Plan { player, .. } = &mut self.motion {
             player.go_on();
         }
     }
 
-    /// Runs a correction, and then waits for the same tips again.
+    /// Runs `legs` as a correction, and then waits for the same tips again. Ignored when no plan
+    /// waits.
     pub fn correct(&mut self, legs: Vec<Leg>, aim: Vec<TipTarget>) {
         if let Motion::Plan { player, .. } = &mut self.motion {
             player.correct(legs, aim);
         }
     }
 
+    /// Pauses or continues a plan. The arm slows down and speeds up smoothly.
     pub fn pause(&mut self, paused: bool) {
         if let Motion::Plan { player, .. } = &mut self.motion {
             player.pause(paused);
         }
     }
 
+    /// Ends the motion.
     pub fn stop(&mut self) {
         self.motion = Motion::Rest;
     }
 
+    /// Whether there is no motion.
     pub fn is_resting(&self) -> bool {
         matches!(self.motion, Motion::Rest)
     }
 
+    /// Returns the step of the plan that runs. `None` without a plan.
     pub fn progress(&self) -> Option<Progress> {
         match &self.motion {
             Motion::Plan { player, .. } => player.progress(),
@@ -155,7 +176,8 @@ impl Mover {
         }
     }
 
-    /// The goals for the next `seconds`, from the measured joint positions.
+    /// Returns the goals for the next `seconds`, from the measured joint positions `present`. `now`
+    /// is on the same clock as the `now` of `jog`. A blocked or finished motion ends here.
     pub fn cycle(&mut self, scene: &Scene, present: &[f64], now: Duration, seconds: f64) -> Cycle {
         let mut cycle = Cycle {
             goals: vec![None; present.len()],

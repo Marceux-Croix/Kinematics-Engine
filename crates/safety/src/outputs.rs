@@ -1,25 +1,30 @@
-//! The rules for outputs: each value is cut to the safe range of its output, sent no
-//! faster than the output takes it, and set back to rest by a stop.
+//! The rules for outputs: each value is cut to the safe range of its output, sent no faster than
+//! the output takes it, and set back to rest by a stop.
 
 use device::{DeviceError, OutputBus, OutputInfo};
 use std::time::Duration;
 
+/// The outputs of the machine and what each was told.
 pub(crate) struct Outputs {
     bus: Box<dyn OutputBus>,
     watched: Vec<Output>,
 }
 
+/// One output and what the guard remembers about it.
 struct Output {
     info: OutputInfo,
     /// What the device was told last. `None` when that failed.
     told: Option<f64>,
+    /// The value that it should have, inside its safe range.
     wanted: f64,
+    /// When it was told, as time since the process started. `None` makes the next value due at
+    /// once.
     told_at: Option<Duration>,
 }
 
 impl Outputs {
-    /// Refuses an output whose own facts make no sense, and puts every output at
-    /// rest.
+    /// Puts every output at rest. Fails when the range or the rest value or the rate of an output
+    /// makes no sense, or a setting fails.
     pub fn new(mut bus: Box<dyn OutputBus>) -> Result<Self, DeviceError> {
         let mut watched = vec![];
         for info in bus.outputs()? {
@@ -45,6 +50,7 @@ impl Outputs {
         Ok(Self { bus, watched })
     }
 
+    /// Returns the facts of every output.
     pub fn infos(&self) -> Vec<OutputInfo> {
         self.watched
             .iter()
@@ -52,7 +58,8 @@ impl Outputs {
             .collect()
     }
 
-    /// What each output is set to now.
+    /// Returns what each output is set to, as (id, value). An output whose last setting failed is
+    /// left out.
     pub fn values(&self) -> Vec<(String, f64)> {
         let known = |output: &Output| Some((output.info.id.clone(), output.told?));
         self.watched.iter().filter_map(known).collect()
@@ -66,6 +73,9 @@ impl Outputs {
         !self.watched.iter().all(rest)
     }
 
+    /// Asks for a value, cut to the safe range, and sends what is due. `now` is the time since the
+    /// process started. Fails for an unknown id, a value that is not a finite number, or a device
+    /// that fails.
     pub fn want(&mut self, id: &str, value: f64, now: Duration) -> Result<(), DeviceError> {
         if !value.is_finite() {
             return Err(DeviceError::InvalidValue(id.into()));
@@ -77,7 +87,8 @@ impl Outputs {
         self.send(now)
     }
 
-    /// Sends the values that are due.
+    /// Sends each new value whose output had its pause (1 / rate, at most an hour). Returns at the
+    /// first device that fails.
     pub fn send(&mut self, now: Duration) -> Result<(), DeviceError> {
         for output in &mut self.watched {
             let pause = Duration::from_secs_f64((1.0 / output.info.rate).min(3600.0));
@@ -94,8 +105,8 @@ impl Outputs {
         Ok(())
     }
 
-    /// Puts every output at rest, whatever its rate. One that fails does not keep
-    /// the others from being told, and `send` tries it again.
+    /// Puts every output at rest at once, whatever its rate. One that fails does not keep the
+    /// others from being told, and `send` tries it again.
     pub fn rest(&mut self) {
         for output in &mut self.watched {
             output.wanted = output.info.safe;

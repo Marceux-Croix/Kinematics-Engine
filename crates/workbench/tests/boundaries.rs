@@ -4,7 +4,7 @@
 use std::{fs, path::Path};
 
 /// Crates that must work with any arm, any device and any operating system.
-const CORE: [&str; 12] = [
+const CORE: [&str; 14] = [
     "control",
     "sequence",
     "device",
@@ -17,6 +17,8 @@ const CORE: [&str; 12] = [
     "safety/src/guard.rs",
     "safety/src/outputs.rs",
     "safety/src/inputs.rs",
+    "safety/src/pace.rs",
+    "safety/src/stall.rs",
 ];
 
 fn sources(path: &Path) -> Vec<(String, String)> {

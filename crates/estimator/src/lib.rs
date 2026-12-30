@@ -1,5 +1,36 @@
-//! Learns a mechanism from tracked points and motor positions. The camera's lens
-//! and place are unknowns in the same fit.
+//! Learns how an unknown machine is built, from points that a camera followed on it and from
+//! the positions that its motors reported.
+//!
+//! What goes in: `Observations`, the pixel of each followed point and the position of each
+//! motor in every pose. What comes out: a `Fit`, which has the joints, the lens and place of
+//! each camera, and the places of the points on the parts. No camera has to be calibrated
+//! before: its lens and its place are unknowns of the same calculation as the joints.
+//!
+//! The steps:
+//!
+//! - `find_structure` finds which motors drive a joint, and which joint carries which other
+//!   joint.
+//! - `fit` calculates the numbers. It searches for a start (`init`), improves all numbers
+//!   together until the predicted pixels agree with the seen ones (`solver`), and checks the
+//!   answer against other possible ones (`mirror`, `kinds`, `agreement`, and the `linkage`
+//!   modules).
+//! - `best_next` and `most_telling` tell which pose would teach the most.
+//! - `refine` and `examine` add new data to an answer.
+//! - `to_mechanism` changes the answer to the machine model that the rest of the program uses.
+//!
+//! Words that the whole crate uses:
+//!
+//! - Pose: one position of the whole machine at which pictures were taken. Pose 0 is the
+//!   reference pose: all movements count from there.
+//! - Track: one surface point that one camera followed through the poses.
+//! - Link: a rigid part. Each joint moves one link, so a link has the number of its joint.
+//! - Chain: the joints from the base of the machine to a link.
+//! - Branch: a joint on the base with all that it carries, for example a finger of a hand.
+//! - Screw: the axis of a joint, together with its kind of motion (turn or slide).
+//! - Passive joint: a joint without a motor, which only a closed ring of links (a loop) moves.
+//! - Noise: the usual error of the point tracker, in pixels.
+//! - Usual: the middle value (median) of a list, unless a comment says otherwise. A few wrong
+//!   values do not change it.
 
 mod agreement;
 mod align;
@@ -13,6 +44,7 @@ mod dolly;
 mod drives;
 mod evidence;
 mod far_view;
+mod flat_ring;
 mod front;
 mod gears;
 mod init;

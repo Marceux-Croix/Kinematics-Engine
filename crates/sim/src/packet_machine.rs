@@ -27,6 +27,7 @@ const FRAME: Color = [0.28, 0.32, 0.36];
 const JAW: Color = [0.80, 0.55, 0.22];
 const FILM: Color = [0.55, 0.70, 0.78];
 
+/// The shape of the fixed frame: base plate, rails, posts, bearings and motor housings.
 fn frame(rng: &mut StdRng) -> Vec<Facet> {
     let mut facets = dressed_block([-0.15, -0.08, 0.0], [0.15, 0.08, 0.012], FRAME, rng);
     // Rails that carry the jaws, behind them, on two posts.
@@ -59,6 +60,7 @@ fn frame(rng: &mut StdRng) -> Vec<Facet> {
     facets
 }
 
+/// The shape of one sealing jaw with its sleeve on the rails.
 fn jaw(rng: &mut StdRng) -> Vec<Facet> {
     let mut facets = dressed_block([-0.008, -0.045, -0.016], [0.008, 0.045, 0.016], JAW, rng);
     // The arm to the rails, and the sleeve on them.
@@ -75,6 +77,7 @@ fn jaw(rng: &mut StdRng) -> Vec<Facet> {
     facets
 }
 
+/// The shape of the film roller with its label and hub.
 fn roller(rng: &mut StdRng) -> Vec<Facet> {
     let mut facets = cylinder([0.0; 3], 1, [-0.046, 0.046], ROLLER_RADIUS, FILM);
     facets.extend(cylinder([0.0; 3], 1, [-0.056, 0.060], 0.005, METAL));
@@ -152,6 +155,7 @@ struct Gears {
     stops: [[f64; 2]; 3],
 }
 
+/// Returns the packet machine. `seed` changes only where the marks on its surface are.
 pub fn packet_machine(seed: u64) -> ArmDesign {
     let gears = Gears {
         pitch: PITCH,
@@ -172,6 +176,7 @@ pub fn screw_machine(seed: u64) -> ArmDesign {
     built(seed, gears)
 }
 
+/// Builds the packet machine with the given gears and stops.
 fn built(seed: u64, gears: Gears) -> ArmDesign {
     let mut rng = StdRng::seed_from_u64(seed);
     let base = Isometry3::rotation(Vector3::z() * YAW.to_radians());

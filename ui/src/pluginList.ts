@@ -3,16 +3,19 @@
 import { button, make } from "./elements";
 import type { Hello, PluginControl, PluginInfo, PluginKind, Send } from "./protocol";
 
+/** The plugins of one type. A plugin is an add-on that replaces a built-in part of the program. */
 export class PluginList {
   readonly element = make("div", { className: "plugins" });
   private shown = "";
 
+  /** `title` heads the list; `send` passes a command to the program. */
   constructor(
     private readonly kind: PluginKind,
     private readonly title: string,
     private readonly send: Send,
   ) {}
 
+  /** Draws the list again, but only when these plugins changed. */
   hello({ plugins }: Hello): void {
     // A plugin with a mistake in its description has no type, so every list names it.
     const own = plugins.filter(({ kind }) => kind === this.kind || kind === null);
@@ -28,6 +31,7 @@ export class PluginList {
     );
   }
 
+  /** Makes the drop-down list that chooses the plugin in use. */
   private choice(plugins: PluginInfo[]): HTMLElement {
     const select = make(
       "select",
@@ -44,6 +48,7 @@ export class PluginList {
     return select;
   }
 
+  /** Returns the fault text of a plugin and, when it is in use, its controls. */
   private details({ name, active, controls, problem }: PluginInfo): HTMLElement[] {
     const parts: HTMLElement[] = [];
     if (problem) parts.push(make("p", { className: "problem" }, `${name}: ${problem}`));
@@ -54,6 +59,7 @@ export class PluginList {
     return parts;
   }
 
+  /** Makes one slider or switch of a plugin. */
   private control({ name, label, shape, min, max, value }: PluginControl): HTMLElement {
     const set = (value: number) => {
       this.send({ type: "set_control", kind: this.kind, control: name, value });

@@ -1,8 +1,9 @@
-//! Chooses between a closed loop and a branch with gears, when one motor moves three or more
-//! parts.
+//! Chooses between a closed ring and gears, when one motor moves three or more parts.
 //!
-//! Both are solved with all the data. The better one must win clearly. Otherwise the answer
-//! keeps the other one as its rival, and the joints on which they differ are not known.
+//! What goes in: the observations, and the points that the motor of one joint moves. What comes
+//! out: the better machine, with the reasons for doubt. Both kinds are solved with all the
+//! data, and the better one must win clearly. Otherwise the answer keeps the other one in
+//! `Fit::others`, and the joints on which the two differ do not count as known.
 
 use crate::{
     Fit, Observations, Structure,
@@ -14,17 +15,20 @@ use crate::{
     solver::fair_cost,
 };
 
-/// The better machine must win by this many squared standard deviations, and by this share
-/// of the whole error, because real tracks have errors that are not random.
+/// The better machine must win by this many squared standard deviations of the pixel error.
 const CLEAR_WIN: f64 = 25.0;
+/// It must also win by this share of the whole error, because the errors of real tracks are not
+/// all random.
 const CLEAR_SHARE: f64 = 0.03;
-/// A motor that turned less than this, in radians, does not show how a linkage is connected.
-/// In pictures, turns of 0.45 gave wrong answers with small errors.
+/// A motor that always turned less than this (radians, 40 degrees) does not show how a linkage
+/// is connected. In pictures, turns of 0.45 gave wrong answers with small errors.
 const WIDE_ENOUGH: f64 = 0.7;
 
-/// The machine as a loop or as a branch, whichever is better, not yet checked. `blank` holds
-/// what is known of the camera and of the other joints. `None` when neither explains the parts better
-/// than `best` does.
+/// Returns the machine with a closed ring or with gears, whichever is better. `own` are the
+/// points that the motor of `joint` moves, `single` has poses in which each joint moves alone,
+/// and `blank` holds what is known of the cameras and of the other joints. `None` when no such
+/// machine is found, or when `best` explains the pictures better. The caller must still check
+/// the answer (`agreement`).
 pub(crate) fn settle_linkage(
     best: Option<&Fit>,
     structure: &Structure,
@@ -50,8 +54,8 @@ pub(crate) fn settle_linkage(
     fit.has_unknown_part = has_unknown_part(&fit, &looks);
     let turns = (1..single.motors.len()).map(|pose| single.moved(pose, joint));
     fit.has_short_turn = turns.into_iter().all(|turn| turn.abs() < WIDE_ENOUGH);
-    // The next best machine stays as a question while the answer is in doubt, so that the next
-    // pose can be the one on which the two differ the most.
+    // While the answer is in doubt, the next best machine stays in the list even when it is
+    // clearly worse. The next pose can then be the one on which the two differ the most.
     let in_doubt = fit.has_unknown_part || fit.has_short_turn;
     let rivals = answers
         .enumerate()
@@ -64,12 +68,14 @@ pub(crate) fn settle_linkage(
     Some(fit)
 }
 
-/// What the better of two answers must gain to be believed.
+/// Returns how much lower the cost of the better answer must be to be believed. `fit` is the
+/// better answer and `cost` its cost.
 pub(crate) fn clear_win(fit: &Fit, cost: f64) -> f64 {
     (CLEAR_WIN * (fit.pixel_error / 1.177).powi(2)).max(CLEAR_SHARE * cost)
 }
 
-/// The data with one column for each joint that the answer has.
+/// Returns the data with one column of movements for each joint of the answer. A joint that
+/// shares its motor gets a copy of that column, and a passive joint a column of zeros.
 pub(crate) fn with_columns(seen: &Observations, fit: &Fit) -> Observations {
     let mut seen = seen.clone();
     for joint in seen.motor_count()..fit.screws.len() {

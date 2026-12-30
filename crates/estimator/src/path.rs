@@ -1,17 +1,23 @@
-//! Tells a point that a motor moves from one that only seems to move.
+//! Tells whether a motor really moves a point, or whether the point only seems to move.
+//!
+//! A point on the machine shifts smoothly in the picture when the motor turns. A point that
+//! slipped or was hidden for a while jumps. The order of the joints comes from which motor
+//! moves which point, so such points must not count.
 
 use nalgebra::{Matrix2, Vector2};
 
-/// A point has moved when it is this many times the noise away from its start.
+/// A point has moved when it goes this many times the noise away from its start.
 const MOVED: f64 = 4.0;
-/// With fewer sightings, a path cannot be told from noise.
+/// With fewer sightings, a smooth path cannot be told from jumps. Only the distance then
+/// counts.
 const FEWEST: usize = 4;
-/// The usual distance from the path, as a share of its length, that is still a path.
+/// A path is smooth when the usual distance of the places from it is less than this share of
+/// its length.
 const LOOSE: f64 = 0.25;
 
-/// `path` holds the turn of the motor and the shift of the point in the picture. A
-/// point on the arm shifts smoothly with the turn. One that slipped or was hidden for a
-/// while does not, and then the answer is `None`.
+/// Returns whether the motor moves the point, or `None` when that is not clear. `path` holds
+/// the movement of the motor and the shift of the point in the picture (pixels), and `noise` is
+/// the usual tracking error in pixels.
 pub(crate) fn moves_along(path: &[(f64, Vector2<f64>)], noise: f64) -> Option<bool> {
     let farthest = path.iter().map(|(_, shift)| shift.norm());
     let farthest = farthest.max_by(f64::total_cmp)?;
@@ -33,7 +39,9 @@ pub(crate) fn moves_along(path: &[(f64, Vector2<f64>)], noise: f64) -> Option<bo
     (misses[misses.len() / 2] < LOOSE * length).then_some(true)
 }
 
-/// Shift for each unit of turn and of squared turn, with little say for far-off points.
+/// Returns the smooth curve through a path: the shift for each unit of movement (first column)
+/// and for each unit of squared movement (second column). Places far from the curve count
+/// little.
 fn smooth_curve(path: &[(f64, Vector2<f64>)], noise: f64) -> Option<Matrix2<f64>> {
     let mut weights = vec![1.0; path.len()];
     let mut curve = Matrix2::zeros();

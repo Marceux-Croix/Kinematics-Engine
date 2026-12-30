@@ -1,33 +1,43 @@
-//! Adds up the effects of the unknowns on the pixels of one point.
+//! Adds up the derivatives of all pixels of one point for the solver.
 //!
-//! All pictures of a point depend on the same few unknowns. So the products are summed in a
-//! small dense block, and go into the large matrix once for each point. This is the inner
-//! loop of the solver.
+//! The solver needs the sum, over all seen pixels, of the products of the derivatives. All
+//! pictures of one point depend on the same few unknowns. So the products are first summed in a
+//! small dense block and go into the large matrix once for each point. This is the innermost
+//! loop of the solver, where most of its time goes.
 
 use crate::residuals::Row;
 use nalgebra::{DMatrix, DVector, Matrix3, Vector2, Vector3};
 
+/// The sums for one point, over pixels that depend on the same shared unknowns.
 pub(crate) struct Sums {
+    /// The indices of the shared unknowns.
     columns: Vec<usize>,
-    /// Products of the effects of two unknowns, row by row. Only the second unknown at or
-    /// after the first is filled.
+    /// Products of the effects of two unknowns, row by row. Only entries on the diagonal and to
+    /// the right of it are filled, because the block is symmetric.
     products: Vec<f64>,
+    /// Product of the effect of each unknown with the error.
     pull: Vec<f64>,
+    /// Products of the effect of each unknown with the three effects of the place of the point.
     coupling: Vec<Vector3<f64>>,
+    /// Products of the effects of the place of the point with each other.
     square: Matrix3<f64>,
+    /// Products of the effects of the place of the point with the error.
     gradient: Vector3<f64>,
 }
 
-/// What the point itself keeps.
+/// The part of the linear system that belongs to the place of one point.
 #[derive(Clone)]
 pub(crate) struct PointBlock {
+    /// Products of the three effects of the place with each other.
     pub square: Matrix3<f64>,
+    /// Products of these effects with the error.
     pub gradient: Vector3<f64>,
-    /// Shared column with its coupling to the point.
+    /// Index of each shared unknown, with its products with the three effects of the place.
     pub coupling: Vec<(usize, Vector3<f64>)>,
 }
 
 impl PointBlock {
+    /// Returns a block without any pixel.
     pub fn empty() -> Self {
         Self {
             square: Matrix3::zeros(),
@@ -38,13 +48,13 @@ impl PointBlock {
 }
 
 impl Sums {
-    /// Whether a row has the same unknowns as those before it.
+    /// Returns whether a row has the same unknowns, in the same order, as these sums.
     pub fn fits(&self, row: &Row) -> bool {
         let own = row.shared.iter().map(|(column, _)| column);
         self.columns.iter().eq(own)
     }
 
-    /// Empty sums for the unknowns of a row.
+    /// Returns empty sums for the unknowns of a row. The row itself is not added.
     pub fn for_row(row: &Row) -> Self {
         let count = row.shared.len();
         Self {
@@ -57,6 +67,8 @@ impl Sums {
         }
     }
 
+    /// Adds one seen pixel. `weight` says how much it counts. The row must have the unknowns of
+    /// these sums.
     pub fn add(&mut self, row: &Row, weight: f64) {
         let count = row.shared.len();
         self.square += row.point.transpose() * row.point * weight;
@@ -72,7 +84,8 @@ impl Sums {
         }
     }
 
-    /// Puts the sums where they belong.
+    /// Adds the sums to the large matrix and gradient of the shared unknowns, and to the block
+    /// of the point.
     pub fn spread(
         &self,
         shared: &mut DMatrix<f64>,

@@ -1,8 +1,8 @@
-//! A driver plugin behind the device interfaces. The driver is not trusted: its facts
-//! are checked, and after it fails to answer it is not asked again.
+//! A driver plugin behind the device interfaces (`MotorBus`, `OutputBus`, `InputBus`). The driver
+//! is not trusted: its facts are checked, and after it fails to answer it is not asked again.
 
 use crate::{
-    interface::{Answer, Call, Inventory, Kind},
+    interface::{Answer, Call, Inventory, Kind, Motor},
     manifest::Manifest,
     runner::{Fault, Runner, load},
 };
@@ -17,25 +17,28 @@ use std::{
     time::Duration,
 };
 
-/// Longest time for one answer while the machine runs. The safety process waits for
-/// it, so it is short.
+/// Longest time for one answer while the machine runs. The safety process waits for it, so it is
+/// short.
 const QUICK: Duration = Duration::from_millis(100);
 
-/// Clones share one driver.
+/// The devices of one driver plugin. Clones share the driver.
 #[derive(Clone)]
 pub struct DriverBus {
     link: Arc<Mutex<Link>>,
     inventory: Arc<Inventory>,
 }
 
+/// The running driver.
 struct Link {
     runner: Box<dyn Runner>,
+    /// Why the driver failed. Once set, it is not asked any more.
     broken: Option<String>,
 }
 
 impl DriverBus {
-    /// `approved` tells whether the user approved this driver. It is needed for every
-    /// driver, also one in a sandbox, because a driver can move the machine.
+    /// Loads a driver, asks it for its devices and checks its facts. `approved` tells whether the
+    /// user approved this driver, which every driver needs, also one in a sandbox, because a driver
+    /// can move the machine.
     pub fn load(folder: &Path, approved: bool) -> Result<Self, Fault> {
         let manifest = Manifest::read(folder)?;
         if manifest.kind != Kind::Driver {
@@ -60,6 +63,8 @@ impl DriverBus {
         })
     }
 
+    /// Sends one call. A crash, timeout or wrong answer breaks the link for good. An
+    /// `Answer::Failed` is an error of this call only. Both give `DeviceError::Lost`.
     fn ask(&self, call: Call) -> Result<Answer, DeviceError> {
         let mut link = self.link.lock().expect("no driver call panics");
         if let Some(reason) = &link.broken {
@@ -80,11 +85,11 @@ impl DriverBus {
         }
     }
 
-    fn motor(&self, id: &MotorId) -> Result<(), DeviceError> {
-        let known = self.inventory.motors.iter().any(|motor| motor.id == id.0);
-        known
-            .then_some(())
-            .ok_or_else(|| DeviceError::UnknownMotor(id.0.clone()))
+    /// Returns what the driver said about a motor. Fails with `DeviceError::UnknownMotor` when it
+    /// listed no such motor.
+    fn motor(&self, id: &MotorId) -> Result<&Motor, DeviceError> {
+        let motor = self.inventory.motors.iter().find(|motor| motor.id == id.0);
+        motor.ok_or_else(|| DeviceError::UnknownMotor(id.0.clone()))
     }
 }
 
@@ -117,11 +122,13 @@ fn check(inventory: &Inventory) -> Result<(), String> {
     Ok(())
 }
 
+/// Converts the seconds of a driver to a `Duration`. Fails for a negative or too large number.
 fn since_start(seconds: f64) -> Result<Duration, DeviceError> {
     Duration::try_from_secs_f64(seconds)
         .map_err(|_| DeviceError::Lost("the driver gave a time that makes no sense".into()))
 }
 
+/// Drops a value that is infinite or not a number.
 fn finite(value: Option<f64>) -> Option<f64> {
     value.filter(|value| value.is_finite())
 }
@@ -158,16 +165,21 @@ impl MotorBus for DriverBus {
     }
 
     fn set_goal(&mut self, id: &MotorId, position: f64) -> Result<(), DeviceError> {
-        self.motor(id)?;
+        let facts = self.motor(id)?;
         if !position.is_finite() {
             return Err(DeviceError::InvalidGoal(id.0.clone()));
         }
+        let position = position.clamp(facts.low, facts.high);
         let motor = id.0.clone();
         self.ask(Call::SetGoal { motor, position }).map(drop)
     }
 
     fn set_caps(&mut self, id: &MotorId, speed: f64, torque: f64) -> Result<(), DeviceError> {
         self.motor(id)?;
+        // JSON has no way to write such a number, and the driver would fail for good.
+        if !speed.is_finite() || !torque.is_finite() {
+            return Err(DeviceError::InvalidGoal(id.0.clone()));
+        }
         let motor = id.0.clone();
         self.ask(Call::SetCaps {
             motor,
@@ -246,7 +258,7 @@ impl InputBus for DriverBus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::interface::{Motor, Output};
+    use crate::interface::Output;
 
     fn inventory() -> Inventory {
         Inventory {
@@ -271,6 +283,57 @@ mod tests {
             }],
             inputs: vec![],
         }
+    }
+
+    /// Keeps the calls that it gets.
+    struct Listener(Arc<Mutex<Vec<Call>>>);
+
+    impl Runner for Listener {
+        fn call(&mut self, call: &Call) -> Result<Answer, Fault> {
+            self.0.lock().unwrap().push(call.clone());
+            Ok(Answer::Done)
+        }
+        fn drive(&mut self, _: Duration) {}
+    }
+
+    fn listened() -> (DriverBus, Arc<Mutex<Vec<Call>>>) {
+        let calls = Arc::default();
+        let runner = Box::new(Listener(Arc::clone(&calls)));
+        let link = Link {
+            runner,
+            broken: None,
+        };
+        let bus = DriverBus {
+            link: Arc::new(Mutex::new(link)),
+            inventory: Arc::new(inventory()),
+        };
+        (bus, calls)
+    }
+
+    #[test]
+    fn a_goal_outside_the_range_is_cut_to_it() {
+        let (mut bus, calls) = listened();
+        let id = MotorId("a".into());
+        for goal in [5.0, -5.0, 0.4] {
+            bus.set_goal(&id, goal).unwrap();
+        }
+        let calls = calls.lock().unwrap();
+        let sent = calls.iter().map(|call| match call {
+            Call::SetGoal { position, .. } => *position,
+            other => panic!("{other:?}"),
+        });
+        assert_eq!(sent.collect::<Vec<_>>(), [1.0, -1.0, 0.4]);
+    }
+
+    #[test]
+    fn caps_that_are_not_numbers_do_not_reach_the_driver() {
+        let (mut bus, calls) = listened();
+        let id = MotorId("a".into());
+        let refused = Err(DeviceError::InvalidGoal("a".into()));
+        assert_eq!(bus.set_caps(&id, f64::NAN, 0.5), refused);
+        assert_eq!(bus.set_caps(&id, 0.5, f64::INFINITY), refused);
+        assert!(calls.lock().unwrap().is_empty());
+        assert_eq!(bus.set_caps(&id, 0.5, 0.5), Ok(()));
     }
 
     #[test]

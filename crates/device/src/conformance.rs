@@ -1,6 +1,8 @@
-//! Checks that every backend must pass, simulated or real. They panic on the
-//! first broken promise. `wait` lets a simulated backend advance its own clock;
-//! a real backend sleeps.
+//! Checks that every backend must pass, simulated or real. A check panics on the first rule that
+//! the backend breaks.
+//!
+//! Each check takes `wait`, a function that lets a given time pass: a simulated backend advances
+//! its own clock, a real backend sleeps.
 
 mod io;
 
@@ -9,9 +11,14 @@ pub use io::{check_input_bus, check_output_bus};
 use crate::{Camera, DeviceError, MotorBus, MotorId};
 use std::time::Duration;
 
+// Time between two reads of a motor.
 const STEP: Duration = Duration::from_millis(20);
 
-/// Moves each motor by a small amount and returns it to where it was.
+/// Checks the motors. It MOVES each motor that reports its position by 0.03 radians and back.
+///
+/// It checks that `scan` is stable, that an unknown motor and a goal that is not a number are
+/// refused, that time advances, that the goal is reached within 0.01 radians and that a speed cap
+/// of 0.5 radians per second holds (with room up to 0.75).
 pub fn check_motor_bus(bus: &mut dyn MotorBus, mut wait: impl FnMut(Duration)) {
     let motors = bus.scan().expect("scan");
     assert!(!motors.is_empty(), "scan found no motors");
@@ -71,6 +78,8 @@ pub fn check_motor_bus(bus: &mut dyn MotorBus, mut wait: impl FnMut(Duration)) {
     }
 }
 
+/// Takes two pictures, 100 ms apart, and checks their size, their number of bytes and that time
+/// advances.
 pub fn check_camera(camera: &mut dyn Camera, mut wait: impl FnMut(Duration)) {
     let info = camera.info();
     let first = camera.capture().expect("first picture");

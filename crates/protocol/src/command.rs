@@ -4,99 +4,143 @@ use crate::PluginKind;
 use sequence::{Sequence, TipTarget};
 use serde::{Deserialize, Serialize};
 
-/// Joints are numbered from zero. Places are in the root frame, in the units of the
-/// model.
+/// One request from a user or a program. As JSON it is an object whose `type` field
+/// is the name of the variant in snake_case, for example `{"type":"stop"}`.
+///
+/// Joints are numbered from zero, in the order of the model's joints. A joint
+/// position is in radians for a turning joint and in the length units of the model
+/// for a sliding one. A tip is the end of a branch of the machine. Places are in the
+/// root frame (the fixed coordinate system at the base), in the units of the model.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Command {
     /// A person confirmed that the area is clear.
     AreaIsClear,
+    /// Stops every motion and the learning, and puts every output at rest.
     Stop,
+    /// Starts to learn the machine and the limits of its joints. Moves motors.
     Learn,
-    /// Finds the place of a camera that was bumped.
+    /// Moves the machine to the pose of the first learning pictures and finds the new
+    /// place of each camera that was bumped.
     LookAgain,
 
+    /// Moves one joint to a position, along a planned path.
     SetJoint {
+        /// The joint to move.
         joint: usize,
+        /// Where it should go.
         position: f64,
     },
     /// A click on a camera picture, as fractions of its width and height.
     Click {
+        /// Number of the camera, in the order of `Hello::cameras`.
         camera: usize,
+        /// From the left and from the top, each from 0 to 1. The tip moves to the
+        /// place under this spot that is as far from the camera as the tip is now.
         at: [f64; 2],
         /// Which tip to move, by its number in the report. `None` is the only tip,
         /// or the one at the end of the longest branch.
         #[serde(default)]
         tip: Option<usize>,
     },
+    /// Moves one tip to a place.
     MoveTip {
+        /// Where the tip should go.
         place: [f64; 3],
+        /// As in `Click`.
         #[serde(default)]
         tip: Option<usize>,
     },
     /// Moves several tips to their places at once.
     MoveTips {
+        /// One place for each tip that must move.
         targets: Vec<TipTarget>,
     },
-    /// Moves while it is sent again at least every 250 ms.
+    /// Moves one joint for as long as this is sent again at least every 250 ms.
     JogJoint {
+        /// The joint to move.
         joint: usize,
-        /// From -1 to 1.
+        /// Share of the highest speed, from -1 to 1. The sign gives the direction.
         speed: f64,
     },
-    /// Moves the tip in a straight line, also only while it is sent again.
+    /// Moves a tip in a straight line, also only for as long as this is sent again.
     JogTip {
+        /// The direction of the line, in the root frame.
         direction: [f64; 3],
+        /// As in `Click`.
         #[serde(default)]
         tip: Option<usize>,
     },
+    /// Ends a `JogJoint` or `JogTip` at once and holds the present position.
     EndJog,
+    /// Opens or closes the gripper that `SetGripper` named.
     Gripper {
+        /// `true` opens it, `false` closes it.
         open: bool,
     },
     /// Sets an output, such as a pump or a heater. The value is cut to its safe
     /// range, and Stop puts the output at rest.
     SetOutput {
+        /// The `id` of the output, as `Hello::outputs` lists it.
         output: String,
+        /// In the unit of the output.
         value: f64,
     },
 
-    /// Names the joint that opens the gripper. `None` when the arm has none.
+    /// Names the joint that opens and closes the gripper.
     SetGripper {
+        /// `None` when the machine has no gripper.
         joint: Option<usize>,
+        /// Position of that joint when the gripper is open.
         open: f64,
+        /// Position of that joint when the gripper is closed.
         closed: f64,
     },
-    /// The distance between the axes of two neighboring joints.
+    /// Gives the model its size: the measured distance between the axes of two
+    /// neighboring joints.
     SetLength {
+        /// The two joints.
         joints: [usize; 2],
+        /// The distance between their axes, in millimeters.
         millimeters: f64,
     },
-    /// Boxes that the arm must not touch: two opposite corners each.
+    /// Replaces the boxes that the arm must not touch.
     SetBoxes {
+        /// Two opposite corners of each box, in the root frame.
         boxes: Vec<[[f64; 3]; 2]>,
     },
 
-    /// Adds the present position as a step, as a pose or as a place of the tip.
+    /// Adds the present position as a step of the sequence.
     AddStep {
+        /// Name of the step. `None` gives it a number.
         name: Option<String>,
+        /// `true` keeps the places of the tips, `false` the positions of the motors.
         #[serde(default)]
         tip: bool,
     },
+    /// Replaces the open sequence.
     SetSequence {
+        /// The new sequence.
         sequence: Sequence,
     },
+    /// Writes the open sequence to a file that has its name.
     SaveSequence,
+    /// Opens a saved sequence in place of the present one.
     OpenSequence {
+        /// One of the names in `Hello::saved`.
         name: String,
     },
     /// Plans the sequence and shows it, and moves nothing.
     CheckSequence,
+    /// Plans and runs the open sequence. Moves motors.
     RunSequence {
-        /// A person has just confirmed that the area is clear.
+        /// A person has just confirmed that the area is clear. The command is refused
+        /// when this is `false`.
         area_is_clear: bool,
     },
+    /// Holds a running motion, or lets it go on.
     Pause {
+        /// `true` holds it, `false` lets it go on.
         paused: bool,
     },
 
@@ -104,26 +148,33 @@ pub enum Command {
     Guide,
     /// Ends the hand guiding and adds what was shown as a step.
     EndGuide,
-    /// Uses a plugin in place of a built-in part. `None` goes back to the built-in
-    /// part.
+    /// Uses a plugin in place of a built-in part.
     UsePlugin {
+        /// The part that the plugin replaces.
         kind: PluginKind,
+        /// Name of the plugin. `None` goes back to the built-in part.
         name: Option<String>,
     },
     /// Takes over the version that lies in the plugin's folder now.
     SwapPlugin {
+        /// The part whose plugin is loaded again.
         kind: PluginKind,
     },
     /// Sets a control that the plugin declares.
     SetControl {
+        /// The part whose plugin has the control.
         kind: PluginKind,
+        /// The `name` of the control, as `PluginInfo::controls` lists it.
         control: String,
+        /// The new value. A switch is 0 or 1.
         value: f64,
     },
-    /// Pulls a joint of a simulated arm as a hand would. A real arm has no use for
-    /// it.
+    /// Pulls a joint of a simulated arm as a hand would, during `Guide`. A real arm
+    /// refuses it.
     SimulatedHand {
+        /// The joint that is pulled.
         joint: usize,
+        /// Where it is pulled to. `None` lets go.
         position: Option<f64>,
     },
 }
@@ -131,6 +182,7 @@ pub enum Command {
 /// Whether a command was accepted. A motion that it starts may still take time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Answer {
+    /// `true` when the command was accepted.
     pub ok: bool,
     /// Why not, in words for the user.
     #[serde(default, skip_serializing_if = "Option::is_none")]

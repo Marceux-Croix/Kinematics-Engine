@@ -1,4 +1,11 @@
-//! Turns a finished fit into a mechanism with uncertainties.
+//! Turns a finished fit into a mechanism, the machine model that the rest of the program uses.
+//!
+//! What goes in: the `Fit`, in the frame of the first camera and named by the numbers of the
+//! joints. What comes out: a `Mechanism` with links, joints, motors, closed rings and cameras
+//! in a frame that stands upright on the base of the machine. The axes and places of the joints
+//! and the focal lengths come with their uncertainty. For the places of points and cameras and
+//! for the kinds of joints it is not calculated, and the model gets 0. A value that must not be
+//! trusted is marked as unknown, with the reason.
 
 use crate::{
     Fit, Observations, Pin,
@@ -13,14 +20,14 @@ use mechanism::{
 };
 use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
 
-/// A camera that sees fewer points of the arm than this has no known place.
+/// A camera that sees fewer points of the machine than this has no known place.
 const FEWEST_POINTS: usize = 8;
 
-/// The root frame has its origin on the first joint's axis and z up. Joint
-/// positions count from the reference pose, and each range covers
-/// only positions that the arm has already visited. Lengths have no unit until
-/// the user gives one known length. A motor that moves nothing that a camera sees has no
-/// joint, and a note says so.
+/// Returns the machine model. The root frame has its origin on the axis of the first joint, and
+/// z points up. Joint positions count from the reference pose, and each range covers only
+/// positions that the machine has already visited. Lengths have no unit until the user gives
+/// one known length. `motors` holds the address of each motor. A motor that moves nothing that
+/// a camera sees has no joint, and a note says so.
 pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> Mechanism {
     let seen = &fit.structure.as_joints(seen);
     let root = root_frame(fit);
@@ -49,7 +56,7 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
         let axis = to_root * fit.screws[joint].direction.into_inner();
         let axis = match fit.doubt(joint) {
             Some(reason) => Learned::unknown(axis, reason),
-            None => Learned::estimated(axis, tilt.max(fit.disagreement[joint])),
+            None => Learned::estimated(axis, tilt.max(fit.direction_apart(joint))),
         };
         let next = (0..fit.screws.len()).filter(|&m| fit.structure.parent[m] == Some(joint));
         let ends: Vec<Point3<f64>> = next
@@ -131,8 +138,8 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
     mechanism
 }
 
-/// The kind of a joint is no surer than its axis. Only a machine that slides everywhere has
-/// known kinds without known directions.
+/// Returns the kind of a joint (turn or slide), which is as doubtful as its axis. There is one
+/// exception: on a machine that only slides, the kinds are known and the directions are not.
 fn kind(fit: &Fit, joint: usize) -> Learned<JointKind> {
     let kind = fit.screws[joint].kind;
     match fit.doubt(joint) {
@@ -141,7 +148,8 @@ fn kind(fit: &Fit, joint: usize) -> Learned<JointKind> {
     }
 }
 
-/// The pin of a loop in the frames of its two links, with z along its axis.
+/// Returns a pin of a closed ring as its place in the frames of its two links, with z along its
+/// axis. `frame_of` gives the frame of a link, and `root` that of the base.
 fn closure(
     pin: &Pin,
     frame_of: impl Fn(usize) -> Isometry3<f64>,
@@ -162,7 +170,8 @@ fn closure(
     }
 }
 
-/// Lowest and highest joint position in the pictures.
+/// Returns the lowest and the highest position of a joint in the pictures, counted from the
+/// reference pose.
 fn visited(fit: &Fit, seen: &Observations, joint: usize) -> [f64; 2] {
     let closed = Motions::new(fit, seen).loops;
     let position = |pose: usize| match closed.get(pose) {
@@ -174,8 +183,10 @@ fn visited(fit: &Fit, seen: &Observations, joint: usize) -> [f64; 2] {
         .fold([0.0, 0.0], |[low, high], at| [low.min(at), high.max(at)])
 }
 
-/// Capsules from the joint to each next joint, or to the farthest point when no
-/// joint follows. The radius is the usual distance of the points.
+/// Returns a rough shape of a link: capsules (rods with round ends) from its joint to each next
+/// joint, or in the direction of its points when no joint follows. Each capsule has its two
+/// ends and its radius, which is the usual distance of the points from the line of the rod.
+/// Empty for a link without points.
 fn rough_shape(
     points: &[Learned<Point3<f64>>],
     mut ends: Vec<Point3<f64>>,
@@ -203,6 +214,7 @@ fn rough_shape(
         .collect()
 }
 
+/// Returns the frame of the base: the origin on the axis of the first joint, and z up.
 fn root_frame(fit: &Fit) -> Isometry3<f64> {
     let first = (0..fit.screws.len())
         .find(|&motor| fit.structure.parent[motor].is_none())
@@ -217,8 +229,10 @@ fn root_frame(fit: &Fit) -> Isometry3<f64> {
     Isometry3::from_parts(Translation3::from(anchor(fit, first).coords), rotation)
 }
 
-/// The place on a joint's axis nearest the points that the joint carries. A sliding joint
-/// has no line, so it is the point nearest the joint before it, or an end of the first link.
+/// Returns the origin of a joint: the place on its axis nearest the points on its link. A
+/// sliding joint has no line, so its origin is a point on its link: the one nearest the joint
+/// before it, or for a joint on the base the one farthest from the middle, which is an end of
+/// the link.
 fn anchor(fit: &Fit, motor: usize) -> Point3<f64> {
     let points = points_on(fit, motor);
     if points.is_empty() {
@@ -236,7 +250,8 @@ fn anchor(fit: &Fit, motor: usize) -> Point3<f64> {
     fit.screws[motor].nearest_to(&middle.into()).through
 }
 
-/// The solved points that a joint carries, without those far away.
+/// Returns the places of the points on the link of a joint, without those far away from the
+/// others.
 fn points_on(fit: &Fit, joint: usize) -> Vec<Point3<f64>> {
     let all = fit.points.iter().zip(&fit.structure.link_of_track);
     near_points(
@@ -246,7 +261,8 @@ fn points_on(fit: &Fit, joint: usize) -> Vec<Point3<f64>> {
     )
 }
 
-/// Usual error of the axis direction (radians) and of its place.
+/// Returns the usual error of the axis direction (radians) and of the place of the axis (units
+/// of length).
 fn screw_deviation(fit: &Fit, motor: usize) -> [f64; 2] {
     let start = fit.screw_start(motor);
     [0, 2].map(|offset| {
@@ -258,7 +274,7 @@ fn screw_deviation(fit: &Fit, motor: usize) -> [f64; 2] {
     })
 }
 
-/// Usual error of the focal length, as a fraction of it.
+/// Returns the usual error of the focal length, as a share of it.
 fn focal_deviation(fit: &Fit, camera: usize) -> f64 {
     let index = camera * CAMERA_SIZE;
     fit.covariance.as_ref().map_or(f64::INFINITY, |covariance| {

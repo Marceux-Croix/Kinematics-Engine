@@ -16,6 +16,9 @@
 //!
 //! When the variable `TIMES` is set, the times of the parts go to the error output.
 //!
+//! When the variable `REAL` is set, the simulated machine needs as long for its moves as a
+//! real one, and the time that a person would wait goes to the error output.
+//!
 //! When the variable `SEEN` names a folder, what the camera saw is kept there. A second
 //! run with the same words solves it again without making the pictures.
 
@@ -35,7 +38,7 @@ use std::{
     sync::{Arc, Mutex},
     time::Instant,
 };
-use timed::{Spent, TimedCamera, TimedExplorer};
+use timed::{RealTime, Spent, TimedCamera, TimedExplorer};
 use vision::{ClassicTracker, Tracker};
 
 /// Usual error of the point tracker, in pixels.
@@ -120,10 +123,18 @@ fn learn(
             None => Box::<ClassicTracker>::default(),
         }
     };
+    let mut real = env::var("REAL")
+        .is_ok()
+        .then(|| RealTime::new(drawing.clone()));
     let tools = Tools {
         bus: &mut SimMotorBus::new(world.clone()),
         cameras: &mut cameras,
-        wait: &mut |time| clock.wait(time),
+        wait: &mut |time| {
+            clock.wait(time);
+            if let Some(real) = &mut real {
+                real.wait(time);
+            }
+        },
         tracker: &tracker,
         explorer: &mut TimedExplorer(InformedExplorer::new(NOISE, seed), choosing.clone()),
         progress: &mut |_| {},
@@ -151,6 +162,10 @@ fn learn(
         Ok(fit) => fit,
         Err(error) => return failed(error.to_string()),
     };
+    if let Some(real) = &real {
+        let whole = begun.elapsed() - real.debt();
+        eprintln!("a person waits {:.1} minutes", whole.as_secs_f64() / 60.0);
+    }
     if env::var("TIMES").is_ok() {
         let solved = begun.elapsed() - watched;
         let following = watched - drawing.time() - choosing.time();

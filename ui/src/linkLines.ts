@@ -6,6 +6,8 @@ import type { DraftLine } from "./protocol";
 /** How much of the picture shows through a line whose joint is not known. */
 const GUESSED = 0.5;
 
+/** Draws each link as a line with a dot at its first end. Links of unknown joints come first and
+ * are pale. */
 export function drawLinks(
   context: CanvasRenderingContext2D,
   canvas: { width: number; height: number },

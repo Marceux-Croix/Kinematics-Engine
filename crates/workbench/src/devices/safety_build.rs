@@ -4,12 +4,14 @@
 use anyhow::Context;
 use std::{path::PathBuf, process::Command, sync::OnceLock};
 
+/// Path of the safety process, built once for all tests.
 pub fn program() -> anyhow::Result<PathBuf> {
     static BUILT: OnceLock<Result<PathBuf, String>> = OnceLock::new();
     let built = BUILT.get_or_init(|| build().map_err(|error| format!("{error:#}")));
     built.clone().map_err(anyhow::Error::msg)
 }
 
+/// Builds the safety process with cargo and returns where it is.
 fn build() -> anyhow::Result<PathBuf> {
     let output = Command::new(env!("CARGO"))
         .args(["build", "--quiet", "--message-format=json"])

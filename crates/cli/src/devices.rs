@@ -3,6 +3,8 @@
 use protocol::{ArmState, Hello};
 use std::fmt::Write;
 
+/// Lists each output and input with its present value and safe range, and, for a
+/// learned machine, the notes about single motors.
 pub fn describe(hello: &Hello, state: &ArmState) -> String {
     let mut text = String::new();
     for output in &hello.outputs {

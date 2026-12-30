@@ -2,8 +2,11 @@
 
 import type { ArmState, Hello, Joint, Learned, Mechanism, Triple } from "./protocol";
 
+/** Wraps a value as one that the program learned and checked, with no error. */
 export const known = <T>(value: T): Learned<T> => ({ value, deviation: 0, status: "verified" });
 
+/** Makes joint number `index` (from 0), which connects link `index` to link `index + 1`, 0.2 units
+ * above the parent, with a range from -1.5 to 1.5. */
 export function joint(index: number, axis: Triple, kind: "rotating" | "sliding" = "rotating"): Joint {
   return {
     name: `joint ${index + 1}`,
@@ -16,11 +19,13 @@ export function joint(index: number, axis: Triple, kind: "rotating" | "sliding" 
   };
 }
 
+/** Three links in a chain, with two joints that turn about the y axis. */
 export const model: Mechanism = {
   links: ["base", "upper", "fore"].map((name) => ({ name, shape: [[[0, 0, 0], [0, 0, 0.2], 0.02]] })),
   joints: [joint(0, [0, 1, 0]), joint(1, [0, 1, 0])],
 };
 
+/** A state report of an unlocked machine that does nothing. */
 export const ready: ArmState = {
   type: "state",
   joints: [0],
@@ -40,6 +45,7 @@ export const ready: ArmState = {
   readings: [],
 };
 
+/** The first message for a machine that is not learned yet. */
 export const fresh: Hello = {
   type: "hello",
   model: null,

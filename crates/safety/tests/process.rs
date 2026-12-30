@@ -1,10 +1,10 @@
 //! The real safety process, over its real messages.
 
-use device::{MotorBus, MotorId, conformance};
+use device::{DeviceError, MotorBus, MotorId, conformance};
 use safety::{GuardedBus, messages::Mode};
 use std::{process::Command, thread, time::Duration};
 
-fn start(motors: &str) -> Result<GuardedBus, device::DeviceError> {
+fn start(motors: &str) -> Result<GuardedBus, DeviceError> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_safety-process"));
     command.args(["--motors", motors]);
     GuardedBus::start(command)
@@ -35,4 +35,43 @@ fn a_silent_core_is_noticed() {
 fn an_unknown_backend_is_reported() {
     let error = start("quantum").err().unwrap().to_string();
     assert!(error.contains("quantum"), "{error}");
+}
+
+#[test]
+fn caps_that_are_not_numbers_are_refused() {
+    let mut bus = start("sim:desktop").unwrap();
+    let id = MotorId("1".into());
+    let refused = Err(DeviceError::InvalidGoal("1".into()));
+    assert_eq!(bus.set_caps(&id, f64::NAN, 0.5), refused);
+    assert_eq!(bus.set_caps(&id, 0.5, f64::INFINITY), refused);
+    assert_eq!(bus.set_caps(&id, 0.5, 0.5), Ok(()));
+}
+
+/// A process that ended but was not waited for still has a number, so `kill -0` finds it.
+#[cfg(unix)]
+#[test]
+fn the_process_is_gone_after_the_last_clone() {
+    let folder = tempfile::tempdir().unwrap();
+    let note = folder.path().join("number");
+    let mut command = Command::new("sh");
+    command.args([
+        "-c",
+        "echo $$ > \"$1\"; exec \"$2\" --motors sim:desktop",
+        "sh",
+    ]);
+    command.arg(&note).arg(env!("CARGO_BIN_EXE_safety-process"));
+    let bus = GuardedBus::start(command).unwrap();
+    let number = std::fs::read_to_string(note).unwrap();
+    let exists = || {
+        let mut look = Command::new("kill");
+        look.args(["-0", number.trim()]);
+        look.output().unwrap().status.success()
+    };
+    let clone = bus.clone();
+    drop(bus);
+    assert!(exists() && clone.say_alive().is_ok());
+    let begun = std::time::Instant::now();
+    drop(clone);
+    assert!(!exists());
+    assert!(begun.elapsed() < Duration::from_secs(1));
 }

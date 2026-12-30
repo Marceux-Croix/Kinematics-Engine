@@ -2,10 +2,12 @@
 
 use device::{Camera, CameraInfo, DeviceError, Frame};
 
+/// A camera that hands some of its pictures to `tell`.
 pub struct RecordedCamera {
     pub camera: Box<dyn Camera>,
     /// Each look takes several pictures of the same thing. One of them is enough.
     pub every: usize,
+    /// Pictures taken so far.
     pub taken: usize,
     pub tell: Box<dyn Fn(&Frame) + Send>,
 }

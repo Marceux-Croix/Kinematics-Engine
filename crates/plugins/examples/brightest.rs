@@ -17,6 +17,9 @@ fn main() {
     let file = File::open(&arguments[arguments.len() - 1]).expect("the picture file");
     // The program that started this one writes the file only between two calls.
     let memory = unsafe { Mmap::map(&file) }.expect("the picture file can be mapped");
+    if habit == "deaf" {
+        thread::sleep(Duration::from_secs(60));
+    }
     for line in stdin().lock().lines().map_while(Result::ok) {
         let call: Value = serde_json::from_str(&line).expect("a call is JSON");
         let answer = match call["call"].as_str() {

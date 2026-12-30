@@ -1,4 +1,8 @@
-//! Checks every request and watches every reading.
+//! The rules of the safety process: `Guard` checks every request and watches every reading.
+//!
+//! Its state is a `Mode`: `Locked` at the start, `Ready` after a person confirms that the area is
+//! clear, `Guiding` while a person moves the arm by hand, and `Stopped` after a stop or a fault. A
+//! stop is possible from every mode. `Ready` is reached again only by a new confirmation.
 
 use crate::{
     Limits,
@@ -6,6 +10,8 @@ use crate::{
     inputs::Inputs,
     messages::{Mode, Request},
     outputs::Outputs,
+    pace::Pace,
+    stall::Stall,
 };
 use device::{
     DeviceError, InputBus, InputInfo, MotorBus, MotorId, MotorInfo, MotorState, OutputBus,
@@ -15,13 +21,10 @@ use std::time::Duration;
 
 /// Bad readings in a row that stop the arm. One alone may be a bad reading.
 const STRIKES: u32 = 2;
-/// Slower than this (radians per second) counts as standing still.
+/// A motor slower than this (radians per second) counts as standing still.
 const STILL: f64 = 0.02;
-/// Being this far from the goal while standing still means that something blocks.
-const BLOCKED: f64 = 0.05;
-/// Time that a motor has to start moving toward a new goal.
-const START_CYCLES: u32 = 12;
 
+/// Owns the motors, outputs and inputs, and applies `Limits` to all that is asked of them.
 pub struct Guard {
     bus: Box<dyn MotorBus>,
     limits: Limits,
@@ -30,22 +33,36 @@ pub struct Guard {
     inputs: Option<Inputs>,
     mode: Mode,
     reason: Option<String>,
+    /// When the last request arrived, as time since the process started.
     last_word: Duration,
 }
 
+/// One motor and what the guard remembers about it.
 struct Watched {
     info: MotorInfo,
+    /// The goal that was last sent. `None` after a stop or while guiding.
     goal: Option<f64>,
+    /// The last reading.
     state: Option<MotorState>,
+    /// Bad readings in a row.
     strikes: u32,
-    since_goal: u32,
+    /// Its speed from the measured positions, for a motor that reports none.
+    pace: Pace,
+    /// Whether it moves when it is told to.
+    stall: Stall,
+    /// Speed cap in use, in radians per second.
     speed: f64,
+    /// Torque cap while ready, as a fraction of rated torque.
     torque: f64,
+    /// Used only while guiding.
     hand: Hand,
 }
 
 impl Guard {
-    /// Finds the motors and writes the limits into them. The arm starts locked.
+    /// Scans the motors and writes the speed and torque caps into them. The guard starts in
+    /// `Mode::Locked`, so nothing moves.
+    ///
+    /// Fails when the scan or a cap fails.
     pub fn new(mut bus: Box<dyn MotorBus>, limits: Limits) -> Result<Self, DeviceError> {
         let mut motors = vec![];
         for info in bus.scan()? {
@@ -58,7 +75,8 @@ impl Guard {
                 goal: None,
                 state: None,
                 strikes: 0,
-                since_goal: 0,
+                pace: Pace::default(),
+                stall: Stall::default(),
                 hand: Hand::default(),
             });
         }
@@ -75,6 +93,8 @@ impl Guard {
     }
 
     /// Adds the other outputs and inputs of the machine. Every output is put at rest.
+    ///
+    /// Fails when a list or a setting fails, or when the facts of an output make no sense.
     pub fn with_channels(
         mut self,
         outputs: Box<dyn OutputBus>,
@@ -85,39 +105,50 @@ impl Guard {
         Ok(self)
     }
 
+    /// Returns the facts of every output. Empty without `with_channels`.
     pub fn outputs(&self) -> Vec<OutputInfo> {
         self.outputs.as_ref().map_or(vec![], Outputs::infos)
     }
 
+    /// Returns the facts of every input. Empty without `with_channels`.
     pub fn inputs(&self) -> Vec<InputInfo> {
         self.inputs.as_ref().map_or(vec![], Inputs::infos)
     }
 
+    /// Returns what each output is set to, as (id, value). An output whose last setting failed is
+    /// left out.
     pub fn output_values(&self) -> Vec<(String, f64)> {
         self.outputs.as_ref().map_or(vec![], Outputs::values)
     }
 
+    /// Returns the newest reading of each input that was read.
     pub fn readings(&self) -> Vec<Reading> {
         self.inputs.as_ref().map_or(vec![], Inputs::readings)
     }
 
+    /// Returns the facts of every motor.
     pub fn motors(&self) -> Vec<MotorInfo> {
         self.motors.iter().map(|motor| motor.info.clone()).collect()
     }
 
+    /// Returns the present mode.
     pub fn mode(&self) -> Mode {
         self.mode
     }
 
+    /// Returns why the machine stopped, in words for the user. `None` when it was not stopped, or
+    /// after a new confirmation.
     pub fn reason(&self) -> Option<&str> {
         self.reason.as_deref()
     }
 
+    /// Returns the last reading of each motor that was read at least once.
     pub fn states(&self) -> Vec<MotorState> {
         self.motors.iter().filter_map(|m| m.state.clone()).collect()
     }
 
-    /// `now` is the time since the process started.
+    /// Carries out one request. A request that fails stops the machine. Every request counts as a
+    /// sign of life of the core. `now` is the time since the process started.
     pub fn obey(&mut self, request: Request, now: Duration) {
         self.last_word = now;
         let result = match request {
@@ -145,16 +176,24 @@ impl Guard {
         }
     }
 
-    /// Reads every motor once and stops the arm when something is wrong.
+    /// Runs one control cycle: reads every motor and each input that is due, sends the outputs that
+    /// are due, moves the goals of a guided arm, and stops on a fault or when the core is silent.
+    ///
+    /// `now` is the time since the process started.
     pub fn cycle(&mut self, now: Duration) {
         let mut trouble = None;
         let guiding = self.mode == Mode::Guiding;
         for motor in &mut self.motors {
             let fault = match self.bus.read(&motor.info.id) {
                 Ok(state) => {
+                    if let Some(position) = state.position {
+                        motor.pace.add(state.time, position);
+                        motor.stall.watch(position, motor.goal);
+                    }
                     let mut fault = motor.check(&state, &self.limits);
                     if guiding && let Some(position) = state.position {
-                        let speed = state.velocity.unwrap_or_default().abs();
+                        let speed = state.velocity.map(f64::abs).or(motor.pace.latest());
+                        let speed = speed.unwrap_or_default();
                         if speed > self.limits.guiding_speed {
                             fault = Some("The machine moved too fast in your hand.".into());
                         } else if let Some(goal) = motor.hand.follow(position) {
@@ -168,7 +207,6 @@ impl Guard {
                 }
                 Err(error) => Some(error.to_string()),
             };
-            motor.since_goal = motor.since_goal.saturating_add(1);
             motor.strikes = if fault.is_some() {
                 motor.strikes + 1
             } else {
@@ -196,8 +234,10 @@ impl Guard {
         }
     }
 
-    /// Puts every output at rest and holds every motor where it is. A device that
-    /// fails does not keep the others from being told.
+    /// Puts every output at rest, holds every motor where it is with the holding torque, and enters
+    /// `Mode::Stopped`. `reason` is shown to the user.
+    ///
+    /// A device that fails does not keep the others from being told.
     pub fn stop(&mut self, reason: &str) {
         if let Some(outputs) = &mut self.outputs {
             outputs.rest();
@@ -217,7 +257,8 @@ impl Guard {
         }
     }
 
-    /// Lets a person move the arm. Only an arm that stands still may change over.
+    /// Lets a person move the arm: low torque, and every output at rest. Does nothing unless the
+    /// machine is ready and stands still. Fails when a motor gives no position or takes no setting.
     fn start_guiding(&mut self) -> Result<(), DeviceError> {
         if self.mode != Mode::Ready || self.is_moving() {
             return Ok(());
@@ -244,6 +285,8 @@ impl Guard {
         Ok(())
     }
 
+    /// Holds the arm where the person left it and locks it until the area is confirmed clear. Does
+    /// nothing outside `Mode::Guiding`.
     fn end_guiding(&mut self) {
         if self.mode == Mode::Guiding {
             self.stop("Hand guiding ended.");
@@ -252,6 +295,7 @@ impl Guard {
         }
     }
 
+    /// Enters `Mode::Ready` and restores the caps of every motor. Does nothing while guiding.
     fn unlock(&mut self) -> Result<(), DeviceError> {
         if self.mode == Mode::Guiding {
             return Ok(());
@@ -266,8 +310,9 @@ impl Guard {
         Ok(())
     }
 
-    /// A goal is ignored unless the arm is ready, and is cut to the motor's range
-    /// and to one step from where the motor is.
+    /// Sends a goal, cut to one `Limits::step` from where the motor is and then to the motor's
+    /// range. A goal is ignored unless the machine is ready. Fails for an unknown motor, a goal
+    /// that is not a finite number, or a motor that gives no position.
     fn set_goal(&mut self, id: &MotorId, position: f64) -> Result<(), DeviceError> {
         if self.mode != Mode::Ready {
             return Ok(());
@@ -282,14 +327,12 @@ impl Guard {
             here.ok_or_else(|| DeviceError::Lost(format!("motor {id} gives no position")))?;
         let [low, high] = motor.info.range;
         let goal = position.clamp(here - step, here + step).clamp(low, high);
-        if motor.goal != Some(goal) {
-            motor.since_goal = 0;
-        }
         motor.goal = Some(goal);
         self.bus.set_goal(id, goal)
     }
 
-    /// Like a goal, a value is ignored unless the machine is ready.
+    /// Asks for an output value, cut to the safe range. Like a goal, it is ignored unless the
+    /// machine is ready. Fails for an unknown output or a value that is not a finite number.
     fn set_output(&mut self, id: &str, value: f64, now: Duration) -> Result<(), DeviceError> {
         if self.mode != Mode::Ready {
             return Ok(());
@@ -300,6 +343,9 @@ impl Guard {
         }
     }
 
+    /// Sets the speed and torque caps of one motor, cut to the hard limits. It can also raise a cap
+    /// that was lowered before. Outside `Mode::Ready` the caps are stored and written at the next
+    /// confirmation.
     fn lower_caps(&mut self, id: &MotorId, speed: f64, torque: f64) -> Result<(), DeviceError> {
         if !speed.is_finite() || !torque.is_finite() {
             return Err(DeviceError::InvalidGoal(id.0.clone()));
@@ -316,20 +362,26 @@ impl Guard {
         Ok(())
     }
 
+    /// Whether any motor turned faster than `STILL` at its last reading. For a motor that reports no
+    /// speed, the speed comes from its positions. A motor that was not read twice counts as still.
     fn is_moving(&self) -> bool {
         self.motors.iter().any(|motor| {
-            let speed = motor.state.as_ref().and_then(|state| state.velocity);
-            speed.is_some_and(|speed| speed.abs() > STILL)
+            let told = motor.state.as_ref().and_then(|state| state.velocity);
+            let speed = told.map(f64::abs).or(motor.pace.speed());
+            speed.is_some_and(|speed| speed > STILL)
         })
     }
 }
 
+/// Returns the motor with this id, or `DeviceError::UnknownMotor`.
 fn find<'a>(motors: &'a mut [Watched], id: &MotorId) -> Result<&'a mut Watched, DeviceError> {
     let motor = motors.iter_mut().find(|motor| motor.info.id == *id);
     motor.ok_or_else(|| DeviceError::UnknownMotor(id.0.clone()))
 }
 
 impl Watched {
+    /// Returns what is wrong with one reading, in words for the user, or `None`. The faults are: no
+    /// position, too much load, too hot, and standing still away from the goal (see `Stall`).
     fn check(&self, state: &MotorState, limits: &Limits) -> Option<String> {
         let id = &self.info.id;
         if self.info.reports_position && state.position.is_none_or(|p| !p.is_finite()) {
@@ -346,9 +398,7 @@ impl Watched {
         {
             return Some(format!("Motor {id} is too hot. Let it cool."));
         }
-        let still = state.velocity.is_some_and(|speed| speed.abs() < STILL);
-        let far = |goal: f64| state.position.is_some_and(|p| (p - goal).abs() > BLOCKED);
-        if self.since_goal > START_CYCLES && still && self.goal.is_some_and(far) {
+        if self.stall.is_blocked() {
             return Some(format!("Motor {id} does not reach its goal."));
         }
         None

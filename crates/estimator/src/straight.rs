@@ -1,27 +1,35 @@
-//! Tells which motors may slide a part, from the paths in the picture alone.
+//! Tells which joints may slide, from the paths of the points in the picture alone.
 //!
-//! When a part slides, all its points move in one direction in space. In the picture
-//! their paths are straight lines that meet in one place, or never. A point `x` that has
-//! slid by `q` is seen at `(x + q k a) / (1 + q k b)`: `a` and `b` are the same for all
-//! points, and only `k` differs, by the distance from the camera. This needs no lens.
+//! What goes in: the data with single moves. What comes out: for each joint, whether it may be
+//! a slide. When a part slides, all its points move in one direction in space. In the picture
+//! their paths are straight lines that meet in one place, or never. A point `x` that has slid
+//! by `q` is seen at `(x + q k a) / (1 + q k b)`. Here `a` and `b` are the same for all points,
+//! and only `k` differs, because it depends on the distance from the camera. The test needs no
+//! knowledge of the lens. A joint whose paths bend can only turn, so for most joints the longer
+//! comparison in `kinds` is not needed.
 
 use crate::{Observations, Structure, structure::responses_to};
 use nalgebra::{Matrix2x3, Matrix3, SymmetricEigen, Vector2, Vector3};
 
+/// A camera with fewer paths than this does not judge.
 const FEWEST_POINTS: usize = 4;
-/// The usual miss of a straight path, in times the noise or as a share of its length. A
-/// lens that bends lines makes good paths miss by a little.
+/// The largest usual error of a straight path: a multiple of the noise, or a share of the
+/// length of the path, whichever is larger. A lens that bends lines makes good paths miss by a
+/// little.
 const STRAIGHT: [f64; 2] = [3.0, 0.03];
+/// Rounds of the fit. After each one, wrong places count less.
 const ROUNDS: usize = 12;
 
-/// A point, its places after some moves of the motor, and the size of each move.
+/// The path of one point in the picture. Lengths are in widths of the picture, from its middle.
 struct Path {
+    /// The place in the reference pose.
     start: Vector2<f64>,
+    /// The later places, each with the movement of the motor.
     places: Vec<(f64, Vector2<f64>)>,
 }
 
-/// Joints whose points all move along straight paths that belong together. `single` has
-/// poses in which each joint moves alone.
+/// Returns, for each joint, whether all its points move along straight paths that belong
+/// together. `single` has poses in which each joint moves alone.
 pub(crate) fn may_slide(single: &Observations, structure: &Structure, noise: f64) -> Vec<bool> {
     (0..single.motor_count())
         .map(|motor| {
@@ -32,7 +40,8 @@ pub(crate) fn may_slide(single: &Observations, structure: &Structure, noise: f64
                     *moved = None;
                 }
             }
-            // Each camera sees its own directions. No camera may see a bend.
+            // Each camera has its own directions in the picture, so it judges alone. One camera
+            // that sees a bend is enough to exclude a slide.
             let judged: Vec<bool> = (0..single.picture_sizes.len())
                 .filter_map(|camera| {
                     let paths = paths(single, motor, camera, &moved);
@@ -45,7 +54,8 @@ pub(crate) fn may_slide(single: &Observations, structure: &Structure, noise: f64
         .collect()
 }
 
-/// Paths in widths of the picture, from its middle.
+/// Returns the paths of the points of one camera that the motor moves, in widths of the picture
+/// from its middle.
 fn paths(single: &Observations, motor: usize, camera: usize, moved: &[Option<bool>]) -> Vec<Path> {
     let [width, height] = single.picture_sizes[camera];
     let middle = Vector2::new(width, height) / 2.0;
@@ -66,6 +76,8 @@ fn paths(single: &Observations, motor: usize, camera: usize, moved: &[Option<boo
         .collect()
 }
 
+/// Returns whether one sliding motion explains all paths. `noise` is the usual tracking error,
+/// in widths of the picture.
 fn are_straight(paths: &[Path], noise: f64) -> bool {
     let toward = common_direction(paths);
     let mut misses = vec![];
@@ -83,17 +95,20 @@ fn are_straight(paths: &[Path], noise: f64) -> bool {
     miss < (STRAIGHT[0] * noise).max(STRAIGHT[1] * length)
 }
 
+/// Returns where a point of a sliding part is seen, by the formula at the top of this file.
+/// `toward` holds `a` and `b`, and `step` is `q k`.
 fn seen_at(path: &Path, toward: &Vector3<f64>, step: f64) -> Vector2<f64> {
     (path.start + toward.xy() * step) / (1.0 + toward.z * step)
 }
 
-/// The common direction in the picture. Every start, every later place and this direction
-/// lie on one line, so it is the direction most square to all these lines. Points far off
-/// lose their pull.
+/// Returns the common direction of all paths in the picture: `a` and `b` in the formula at the
+/// top of this file. The start of a point, each of its later places and this direction lie on
+/// one line. So it is the direction that is most nearly at right angles to the normals of all
+/// these lines. Places far off lose their pull.
 ///
-/// An error of a place moves its line by more the farther the direction is from the point.
-/// Without a correction for that, short paths with some noise all seem to meet in the middle
-/// of the part.
+/// An error of a place moves its line by more when the direction is farther from the point.
+/// Without a correction for that, short paths with some noise all seem to meet in the middle of
+/// the part.
 fn common_direction(paths: &[Path]) -> Vector3<f64> {
     let lines: Vec<(Vector3<f64>, Vector2<f64>)> = paths
         .iter()
@@ -112,7 +127,8 @@ fn common_direction(paths: &[Path]) -> Vector3<f64> {
             let effect = Matrix2x3::new(1.0, 0.0, -start.x, 0.0, 1.0, -start.y);
             lever += effect.transpose() * effect * *weight;
         }
-        // Points in one place cannot tell the lever apart in all directions.
+        // When all points are nearly in one place, the correction has no value in some
+        // directions. A very small amount in all directions keeps the calculation possible.
         lever += Matrix3::identity() * (1e-9 * lever.trace());
         let Some(unscale) = lever.cholesky().and_then(|half| half.l().try_inverse()) else {
             return toward;
@@ -135,8 +151,8 @@ fn common_direction(paths: &[Path]) -> Vector3<f64> {
     toward
 }
 
-/// How far the point goes for each unit of motor movement: the middle of what its places
-/// say one by one.
+/// Returns how far the point goes for each unit of motor movement (`k` in the formula at the
+/// top of this file): the middle of what each of its places shows.
 fn depth(path: &Path, toward: &Vector3<f64>) -> f64 {
     let steps = path.places.iter().filter_map(|(amount, place)| {
         let along = toward.xy() - place * toward.z;
@@ -146,6 +162,7 @@ fn depth(path: &Path, toward: &Vector3<f64>) -> f64 {
     middle(steps.collect()).unwrap_or(0.0)
 }
 
+/// Returns the middle value, or `None` for an empty list.
 fn middle(mut values: Vec<f64>) -> Option<f64> {
     values.sort_by(f64::total_cmp);
     values.get(values.len() / 2).copied()

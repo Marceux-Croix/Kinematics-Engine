@@ -6,6 +6,7 @@
 
 use crate::cell_noise::cell_value;
 
+/// Red, green and blue, each from 0 to 1.
 type Color = [f32; 3];
 
 /// Bricks with light joints between them: a pattern that repeats everywhere.

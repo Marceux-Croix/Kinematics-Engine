@@ -18,8 +18,8 @@ const LOOSE = 0.1;
  * needs some, and no unseen side is added to it. */
 const SLAB = 0.02;
 
-/** The corners to put a shell around, in the link's own frame. Null for a part that is
- * long and thin, or that has too few points. */
+/** Returns the corner points to put a shell (the tightest closed surface) around, in the link's
+ * own frame. Null for a part that is long and thin, or that has too few points. */
 export function shellOf(link: Mechanism["links"][number]): Vector3[] | null {
   const all = (link.points ?? [])
     .filter(({ status }) => status !== "unknown")
@@ -63,15 +63,19 @@ export function radiiOf(links: Mechanism["links"]): number[][] {
   );
 }
 
+/** Returns a copy of the longest vector. */
 const longest = (vectors: Vector3[]) =>
   vectors.reduce((best, each) => (each.lengthSq() > best.lengthSq() ? each : best)).clone();
 
+/** Returns how far the points reach along a direction, without the share `loose` of them at each
+ * end. */
 function extent(points: Vector3[], direction: Vector3, loose = 0): number {
   const at = points.map((point) => point.dot(direction)).sort((a, b) => a - b);
   const left = Math.floor(at.length * loose);
   return at[at.length - 1 - left]! - at[left]!;
 }
 
+/** Returns the middle value of a list that is not empty. */
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)]!;

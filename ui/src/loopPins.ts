@@ -1,4 +1,5 @@
-/** Marks the pins that close loops of links. */
+/** Marks the pins that close loops of links. A link is one rigid part; in a loop, a pin joins
+ * two links that the joints alone would leave free. */
 
 import { CylinderGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Vector3 } from "three";
 import { PARTS } from "./colors";
@@ -7,11 +8,14 @@ import type { Mechanism } from "./protocol";
 
 /** The mark's size as a share of the size of the machine. */
 const HEAD = 0.035;
+/** The axis along which the 3D library makes a cylinder. */
 const UP = new Vector3(0, 1, 0);
 
+/** The drawn pins of a model. A pin next to a joint of unknown axis is pale. */
 export class LoopPins {
   readonly group = new Group();
 
+  /** `size` is the radius of the machine, which sets the size of the marks. */
   constructor(
     private readonly model: Mechanism,
     size: number,
@@ -40,6 +44,7 @@ export class LoopPins {
     }
   }
 
+  /** Moves each pin with its first link, for these joint positions. */
   place(positions: number[]): void {
     const poses = linkPoses(this.model, positions);
     (this.model.loops ?? []).forEach(({ link_a, pose_a }, index) => {
@@ -48,6 +53,7 @@ export class LoopPins {
     });
   }
 
+  /** Frees the graphics memory and removes the pins from the scene. */
   dispose(): void {
     this.group.traverse((each) => {
       if (!(each instanceof Mesh)) return;

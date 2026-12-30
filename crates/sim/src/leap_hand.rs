@@ -90,6 +90,8 @@ fn finger(first: usize, place: [f64; 3]) -> [Body; 4] {
     ]
 }
 
+/// The four bodies of the thumb, from the palm to the tip. `first` is the link number
+/// of the first one.
 fn thumb(first: usize) -> [Body; 4] {
     [
         Body {

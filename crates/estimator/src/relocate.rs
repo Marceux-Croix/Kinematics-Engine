@@ -1,5 +1,9 @@
-//! Finds the new place of a camera that was moved, from points on the arm whose
-//! place is known. The lens stays as it was.
+//! Finds the new place of a camera that was moved, without learning the machine again.
+//!
+//! What goes in: the old camera, and points of the machine whose places are known, with the
+//! pixels where the camera sees them now. What comes out: the camera with its new place. The
+//! lens stays as it was. The method is damped least squares on the six numbers of the place
+//! (three for the turn, three for the shift).
 
 use crate::residuals::pixel_by_position;
 use mechanism::{CameraModel, Learned};
@@ -10,13 +14,17 @@ use nalgebra::{
 /// A point in the root frame and the pixel where it is seen now.
 pub type Sighting = (Point3<f64>, [f64; 2]);
 
+/// Fewer sightings than this do not show the place reliably.
 const FEWEST: usize = 10;
-/// Errors above this (in pixels) pull with constant force. The first rounds are
-/// loose, because a bump can shift the picture by a hundred pixels.
+/// Errors above this (in pixels) pull with constant force. One value for each round: the first
+/// round is loose, because a bump can shift the picture by a hundred pixels.
 const ROUNDS: [f64; 3] = [200.0, 20.0, 2.0];
-/// A usual error above this means that the points do not fit together.
+/// A usual error above this (in pixels) means that the points do not fit together.
 const TOO_FAR: f64 = 2.0;
 
+/// Returns the camera at its new place, or `None` when the sightings do not show it: there are
+/// fewer than ten, or they do not fit together. The deviation in the result is the usual error
+/// of the position, in the unit of length of the model.
 pub fn relocate(camera: &CameraModel, sightings: &[Sighting]) -> Option<CameraModel> {
     if sightings.len() < FEWEST {
         return None;
@@ -63,11 +71,14 @@ pub fn relocate(camera: &CameraModel, sightings: &[Sighting]) -> Option<CameraMo
     })
 }
 
+/// Returns the place after a small step: three numbers for the turn (radians) and three for the
+/// shift.
 fn nudge(place: &Isometry3<f64>, step: &Vector6<f64>) -> Isometry3<f64> {
     let turn = UnitQuaternion::from_scaled_axis(step.fixed_rows::<3>(0).into_owned());
     Translation3::from(step.fixed_rows::<3>(3).into_owned()) * turn * place
 }
 
+/// Returns predicted minus seen pixel, or `None` when the point is behind the camera.
 fn error(
     camera: &CameraModel,
     to_camera: &Isometry3<f64>,
@@ -77,6 +88,8 @@ fn error(
     Some(Vector2::new(predicted.x - pixel[0], predicted.y - pixel[1]))
 }
 
+/// Returns the sum of all errors. An error counts as its square up to `robust` pixels, and in
+/// proportion above.
 fn cost(camera: &CameraModel, place: &Isometry3<f64>, all: &[Sighting], robust: f64) -> f64 {
     let one = |sighting| {
         let size = error(camera, place, sighting).map_or(1e4, |error| error.norm());
@@ -89,6 +102,8 @@ fn cost(camera: &CameraModel, place: &Isometry3<f64>, all: &[Sighting], robust: 
     all.iter().map(one).sum()
 }
 
+/// Returns the linear system for the next step: the products of the derivatives with each
+/// other, and with the errors.
 fn normal(
     camera: &CameraModel,
     place: &Isometry3<f64>,

@@ -4,13 +4,19 @@ import { make, numberField } from "./elements";
 import type { Hello, Send } from "./protocol";
 import { scaleOf } from "./units";
 
+/** The field for one measured distance. A camera alone cannot tell the size of a machine, so this
+ * distance gives the model its unit of length. */
 export class SizeForm {
   readonly element = make("div", { className: "block" });
-  /** Sends the distance, or null when there is nothing to measure. */
+  /** Sends the typed distance to the program. Null when there is nothing to measure. */
   set: (() => void) | null = null;
 
+  /** `send` passes a command to the program. */
   constructor(private readonly send: Send) {}
 
+  /** Asks for the longest distance between two joint axes that the program offers, because an error
+   * of the ruler then counts least. A change of the field sends at once only when a size was set
+   * before; the first size is sent by `set`. */
   hello({ measurable, model }: Hello): void {
     this.set = null;
     const scale = scaleOf(model);

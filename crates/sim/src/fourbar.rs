@@ -90,6 +90,8 @@ fn stand(ground: f64, rng: &mut StdRng) -> Vec<Facet> {
     facets
 }
 
+/// Builds the four-bar machine for a seed: with a pin that closes the loop, or with
+/// gears instead of the pin.
 fn build(seed: u64, closed: bool) -> ArmDesign {
     let bars = four_bar_lengths(seed);
     let mut rng = StdRng::seed_from_u64(seed ^ 0xBA45);

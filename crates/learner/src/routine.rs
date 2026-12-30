@@ -17,6 +17,7 @@ use estimator::{Fit, Observations, Track};
 use std::{collections::VecDeque, time::Duration};
 use vision::{Gray, Steady, Usual};
 
+/// The sizes of the moves of the learning routine.
 pub struct Plan {
     /// Farthest move of a motor from its start, in radians.
     pub reach: f64,
@@ -63,6 +64,7 @@ pub struct Tools<'a> {
 /// What the cameras saw. Each place where a camera stood is one view, and counts
 /// as a camera in `seen`.
 pub struct Watched {
+    /// The motor positions of every look and the places of every followed point.
     pub seen: Observations,
     /// The present view of each camera, as an index of the cameras in `seen`.
     pub views: Vec<usize>,
@@ -175,17 +177,23 @@ struct Swings {
     at_start: Vec<Vec<Gray>>,
 }
 
+/// The learning run while it moves and looks.
 struct Watcher<'a> {
+    /// The motor positions of every look and the places of every followed point.
     seen: Observations,
     /// One for each camera.
     lanes: Vec<Lane>,
     make_tracker: &'a dyn Fn() -> SendTracker,
+    /// The motors and cameras.
     eyes: Eyes<'a>,
+    /// The sizes of the moves.
     plan: &'a Plan,
+    /// Motor positions at which the run began, the reference pose.
     start: Vec<f64>,
 }
 
 impl Watcher<'_> {
+    /// Looks at the start pose, swings each motor, and opens a view for each camera.
     fn begin(&mut self) -> Result<(), LearnError> {
         self.eyes.move_from_below(&self.start, self.plan.take_up)?;
         self.seen.motors.push(self.eyes.positions()?);

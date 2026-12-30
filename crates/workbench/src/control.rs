@@ -9,11 +9,14 @@ use std::{
 };
 use tokio::sync::{oneshot, watch};
 
+/// Time of one step of the control loop, 50 steps a second.
 pub const CYCLE: Duration = Duration::from_millis(20);
 
 /// A command, and where its answer goes.
 pub type Asked = (Command, oneshot::Sender<Answer>);
 
+/// The handle of the control loop, through which the rest of the program commands it
+/// and reads it.
 #[derive(Clone)]
 pub struct Control {
     pub hello: watch::Receiver<Hello>,
@@ -33,6 +36,7 @@ impl Control {
     }
 }
 
+/// Starts the control loop on its own thread, which owns the arm from then on.
 pub fn start(mut arm: Arm) -> anyhow::Result<Control> {
     let (tell_hello, hello) = watch::channel(arm.hello());
     let (tell_state, state) = watch::channel(arm.cycle());

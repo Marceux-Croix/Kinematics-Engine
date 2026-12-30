@@ -6,6 +6,7 @@ import { button, make } from "./elements";
 import { icon } from "./icons";
 import { DRAFT_LABEL } from "./words";
 
+/** One view: the 3D model, or the number of a camera. */
 export type View = "model" | number;
 
 /** The views to show, with the large one first. */
@@ -22,17 +23,21 @@ export function arrange(
   return [chosen, ...views.filter((view) => view !== chosen)];
 }
 
+/** The area of the pictures and the 3D view, with one large view. */
 export class Stage {
   private cameras: HTMLElement[] = [];
   private hasModel: boolean | null = null;
   private chosen: View | null = null;
   private hasDraft = false;
+  /** The words that show in place of the views when there is nothing to show. */
   private readonly empty = make(
     "div",
     { className: "view no-camera is-main", hidden: true },
     "No camera was found. Connect a webcam, then start the workbench program again.",
   );
 
+  /** `container` holds the views, `model` is the 3D view and `motors` the motor list, which
+   * stays last. */
   constructor(
     private readonly container: HTMLElement,
     private readonly model: HTMLElement,
@@ -42,6 +47,7 @@ export class Stage {
     model.append(this.enlarge("model", "the learned model"));
   }
 
+  /** Replaces the camera pictures with these elements and places the views. */
   setCameras(pictures: HTMLElement[]): void {
     this.cameras.forEach((picture) => picture.remove());
     this.cameras = pictures;
@@ -52,6 +58,7 @@ export class Stage {
     this.place();
   }
 
+  /** Says whether there is a learned model. A change goes back to the default large view. */
   setModel(hasModel: boolean): void {
     if (hasModel === this.hasModel) return;
     this.hasModel = hasModel;
@@ -59,6 +66,7 @@ export class Stage {
     this.place();
   }
 
+  /** Says whether the 3D view shows a draft, and labels it so. */
   setDraft(hasDraft: boolean): void {
     this.model.classList.toggle("is-draft", hasDraft);
     const caption = this.model.querySelector("figcaption");
@@ -68,6 +76,8 @@ export class Stage {
     this.place();
   }
 
+  /** Makes the button that puts a view in the large place. `what` names the view for a screen
+   * reader. */
   private enlarge(view: View, what: string): HTMLButtonElement {
     const enlarge = button("", () => {
       this.chosen = view;
@@ -78,6 +88,7 @@ export class Stage {
     return enlarge;
   }
 
+  /** Applies the order from `arrange` to the page. */
   private place(): void {
     const order = arrange(
       this.cameras.length,

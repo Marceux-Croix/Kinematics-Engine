@@ -3,9 +3,11 @@
 import { button } from "./elements";
 import { icon } from "./icons";
 
+/** The buttons that switch between the screens. */
 export class ScreenTabs {
   private readonly tabs = new Map<string, HTMLButtonElement>();
 
+  /** `show` is called with the name of the pressed screen. */
   constructor(container: HTMLElement, names: string[], show: (name: string) => void) {
     for (const name of names) {
       const tab = button(name, () => show(name), "");
@@ -14,6 +16,7 @@ export class ScreenTabs {
     }
   }
 
+  /** Marks the screen that is open and brings its button into view. */
   open(name: string): void {
     for (const [other, tab] of this.tabs) {
       if (other === name) {

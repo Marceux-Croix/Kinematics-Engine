@@ -5,6 +5,7 @@
 use crate::motor::Servo;
 use std::f64::consts::{PI, TAU};
 
+/// Motors that drive joints through gears or closed loops.
 #[derive(Clone, Debug)]
 pub struct Linkage {
     /// Hard stops of each motor, in radians.
@@ -15,6 +16,7 @@ pub struct Linkage {
     pub follows: Vec<Follow>,
 }
 
+/// How one joint follows its motor. `motor` is the number of the motor.
 #[derive(Clone, Copy, Debug)]
 pub enum Follow {
     /// `offset + ratio * motor`.
@@ -33,9 +35,13 @@ pub enum Follow {
 /// that of the rocker at `(ground, 0)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FourBar {
+    /// Length of the bar that the motor turns, in meters.
     pub crank: f64,
+    /// Length of the bar that joins the crank to the rocker, in meters.
     pub coupler: f64,
+    /// Length of the bar that swings about the second ground pivot, in meters.
     pub rocker: f64,
+    /// Distance between the two ground pivots, in meters.
     pub ground: f64,
     /// Angle of the crank when its motor is at zero.
     pub crank_at_zero: f64,

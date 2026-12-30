@@ -1,5 +1,6 @@
 /** Small helpers that make page elements. */
 
+/** Makes an element of the given tag, sets these properties and adds the children. */
 export function make<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   set: Partial<HTMLElementTagNameMap[K]> = {},
@@ -10,6 +11,7 @@ export function make<K extends keyof HTMLElementTagNameMap>(
   return element;
 }
 
+/** Makes a button that runs `onClick`. */
 export const button = (label: string, onClick: () => void, className = "btn"): HTMLButtonElement => {
   const element = make("button", { type: "button", textContent: label, className });
   element.addEventListener("click", onClick);
@@ -25,6 +27,7 @@ export const drawer = (title: string, ...children: (Node | string)[]): HTMLDetai
     make("div", { className: "drawer" }, ...children),
   );
 
+/** Makes a labeled number field with its unit. Returns the whole field and the input in it. */
 export function numberField(label: string, value: number, unit: string) {
   const input = make("input", { type: "number", step: "any", value: String(value) });
   const field = make("label", { className: "field" }, label, make("span", {}, input, unit));

@@ -1,10 +1,13 @@
-//! Finds an answer with no camera data for joints whose kinds are given.
+//! Finds a first answer when nothing is known about the cameras. The kind of each joint (turn
+//! or slide) is given.
 //!
-//! A fit of this kind can settle on a wrong answer from a poor start. The joint
-//! that moves the most points is solved first, from many axis directions. Its
-//! points then have a place in space, and each further joint is found from them.
-//! The whole procedure runs once for each guess of the focal length, and the
-//! answer that explains the pictures best is kept.
+//! What goes in: the observations and the `Structure` (which motor moves what). What comes out:
+//! a `Fit` that is usually near the right one. A calculation of this kind can settle on a wrong
+//! answer from a poor start, so the start is built step by step. First comes the joint that
+//! moves the most points, from many axis directions. Its points then have places in space, and
+//! each further joint is found from them. This runs once for each camera and for each of
+//! several guesses of the focal length, and the answers with the lowest error are kept. Then
+//! the cameras are joined, and points and joints that were left out get another chance.
 
 use crate::{
     Fit, FitError, Observations, Screw, Structure, Track,
@@ -21,25 +24,26 @@ use crate::{
 use mechanism::{JointKind, Lens};
 use nalgebra::{Isometry3, Point3, Vector3};
 
-/// Focal lengths to try, as multiples of the picture width. They span views from
-/// about 100 degrees wide to about 28 degrees.
+/// Focal lengths to try, as multiples of the picture width. Their views go from about 100
+/// degrees to about 28 degrees.
 const FOCAL_GUESSES: [f64; 4] = [0.42, 0.75, 1.2, 2.0];
 /// Focal length of a usual webcam, as a multiple of the picture width.
 const USUAL_FOCAL: f64 = 0.95;
-/// No axis can be found from fewer points.
+/// An axis cannot be found from fewer points than this.
 pub(crate) const FEWEST_POINTS: usize = 4;
 
-/// Which lens each camera starts from.
+/// The lens from which each camera starts.
 #[derive(Clone, Copy, PartialEq)]
 enum Start {
     /// The best one of several guesses.
     AnyLens,
-    /// A usual one, which stays until the cameras are joined.
+    /// That of a usual webcam, which does not change until the cameras are joined.
     UsualLens,
 }
 
-/// The whole search, with every joint driven directly or every joint geared. `single` has
-/// poses in which each motor moves alone.
+/// Runs the whole search and returns the best answer. With `geared` every joint has a free gear
+/// ratio, otherwise every turning joint turns as far as its motor. `single` has poses in which
+/// each motor moves alone. `noise` is the usual tracking error in pixels.
 pub(crate) fn solve_all(
     seen: &Observations,
     single: &Observations,
@@ -53,8 +57,9 @@ pub(crate) fn solve_all(
     if answer.as_ref().is_ok_and(is_fine) {
         return answer;
     }
-    // One camera alone hardly shows its lens on small parts. A wrong one then spoils the place
-    // of the cameras, and no small step brings it back.
+    // On small parts, one camera alone hardly shows its lens. A wrong lens then makes the
+    // places of the cameras wrong too, and no small step corrects that. So the search runs
+    // again from a usual lens.
     let cost = |fit: &Fit| fair_cost(fit, seen, &fine_options(noise));
     match (answer, from(Start::UsualLens)) {
         (Ok(any), Ok(usual)) if cost(&usual) < cost(&any) => Ok(usual),
@@ -63,6 +68,8 @@ pub(crate) fn solve_all(
     }
 }
 
+/// Runs the whole search from one kind of lens: each camera alone, then all cameras together
+/// with corrections of the order of the joints and of the links of the points.
 fn solve_from(
     start: Start,
     [seen, single]: [&Observations; 2],
@@ -80,7 +87,8 @@ fn solve_from(
     let cameras: Vec<usize> = (0..seen.picture_sizes.len()).collect();
     let alone = |camera: &usize| -> Result<Fit, FitError> {
         let fit = fit_camera([seen, single], structure, noise, *camera, (geared, start))?;
-        // A mirrored answer cannot be joined to a right one.
+        // A mirror image (near and far swapped) cannot be joined to a right answer, so each
+        // camera first decides between the two.
         Ok(match cameras.len() {
             1 => fit,
             _ => settle_mirrors(
@@ -110,8 +118,8 @@ fn solve_from(
     give_up_on_unseen_joints(&mut best);
     best = solve(best, seen, &fine_options(noise));
     let mut best = take_back_points(best, seen, single, noise);
-    // A dropped point went to the link that missed it the least, which says nothing. What its
-    // own movement showed is a better guess.
+    // A dropped point is on the link that missed it the least, which means nothing. The link
+    // from its own movement, which `structure` has, is a better guess.
     let links = structure.link_of_track.iter().zip(&best.points);
     let links = links
         .zip(&best.structure.link_of_track)
@@ -120,8 +128,8 @@ fn solve_from(
     Ok(best)
 }
 
-/// Gives points that were dropped another chance. While the fit is still rough, a
-/// whole link can look wrong, and its joint is then given up with it.
+/// Gives dropped points and joints another chance, and keeps the result while it lowers the
+/// error. In a rough fit a whole link can look wrong, and its joint is then given up with it.
 fn take_back_points(mut fit: Fit, seen: &Observations, single: &Observations, noise: f64) -> Fit {
     const ROUNDS: usize = 3;
     let fine = fine_options(noise);
@@ -142,7 +150,7 @@ fn take_back_points(mut fit: Fit, seen: &Observations, single: &Observations, no
     fit
 }
 
-/// Settings for the last solution, when the answer is nearly right.
+/// Returns the settings for the last solution, when the answer is nearly right.
 pub(crate) fn fine_options(noise: f64) -> Options {
     Options {
         fades: true,
@@ -150,11 +158,13 @@ pub(crate) fn fine_options(noise: f64) -> Options {
     }
 }
 
-/// Settings for a start that is far from its answer.
+/// Returns the settings for a start that is far from its answer.
 pub(crate) fn rough_options(noise: f64) -> Options {
     options(noise, 40, 2.0, Free::Everything)
 }
 
+/// Returns the settings of the solver. `looseness` is large for a rough start: large errors
+/// then still pull the answer into place. The error limit is `4 * looseness * noise` pixels.
 pub(crate) fn options(noise: f64, iterations: usize, looseness: f64, free: Free) -> Options {
     Options {
         iterations,
@@ -167,6 +177,8 @@ pub(crate) fn options(noise: f64, iterations: usize, looseness: f64, free: Free)
     }
 }
 
+/// Returns the best answer from the pictures of one camera alone. All guesses of its focal
+/// length are calculated at the same time, and `combine` takes the best branches from them.
 fn fit_camera(
     [seen, single]: [&Observations; 2],
     structure: &Structure,
@@ -199,8 +211,9 @@ fn fit_camera(
     combine(answers, &alone, &final_check).ok_or(failure)
 }
 
-/// Gives each unsolved joint another chance, with the points that really moved
-/// with it. The first guess of the links can leave such a joint with no points.
+/// Gives each joint that is not solved another chance, with the points that really moved with
+/// its motor. The first guess of the links can leave such a joint without points. The joint
+/// stays only when it lowers the error.
 fn add_left_out_joints(fit: &mut Fit, seen: &Observations, single: &Observations, noise: f64) {
     for motor in 0..fit.solved.len() {
         let moved: Vec<usize> = responses_to(single, motor, noise)
@@ -227,6 +240,8 @@ fn add_left_out_joints(fit: &mut Fit, seen: &Observations, single: &Observations
     }
 }
 
+/// Returns the same data with the points of all other cameras hidden. The numbers of the tracks
+/// stay the same.
 fn only_camera(seen: &Observations, camera: usize) -> Observations {
     let hide = |track: &Track| {
         if track.camera == camera {
@@ -241,7 +256,8 @@ fn only_camera(seen: &Observations, camera: usize) -> Observations {
     }
 }
 
-/// An answer in which nothing is known yet but a guess of the lens.
+/// Returns an answer in which nothing is known but a guess of the focal length, as a multiple
+/// of the picture width. The axes are placeholders.
 pub(crate) fn blank_fit(
     seen: &Observations,
     structure: &Structure,
@@ -276,6 +292,7 @@ pub(crate) fn blank_fit(
         is_strained: false,
         has_unknown_part: false,
         has_short_turn: false,
+        shared_tilt: None,
         others: vec![],
         pixel_error: f64::INFINITY,
         noise,
@@ -283,7 +300,9 @@ pub(crate) fn blank_fit(
     }
 }
 
-/// Adds one joint at a time, base first, from poses in which each motor moves alone.
+/// Builds an answer for one camera, one joint at a time and base first, from the poses in which
+/// each motor moves alone. An error means that nothing moved, or that the points ended in no
+/// sensible place.
 fn build_up(
     seen: &Observations,
     structure: &Structure,
@@ -294,8 +313,8 @@ fn build_up(
     let mut fit = blank_fit(seen, structure, focal_guess, geared, noise);
     let mut order: Vec<usize> = (0..structure.parent.len()).collect();
     order.sort_by_key(|&motor| (structure.chain(motor).len(), motor));
-    // A joint that is not solved yet does not move in the poses used so far, so
-    // points beyond it still count. Joints are marked as unsolved only at the end.
+    // A joint that is not solved yet stands still in the poses used so far, so points beyond it
+    // can already be used. For that reason joints are marked as unsolved only at the end.
     let mut solved = vec![false; structure.parent.len()];
     let mut used_poses = vec![];
     for motor in order {
@@ -317,8 +336,8 @@ fn build_up(
         fit = best_axis(fit, &alone, motor, &moved, &options(noise, 15, 2.0, free));
         used_poses.extend(poses);
         let so_far = seen.only_poses(used_poses.iter().copied());
-        // The first few joints hardly show the lens. A free one then runs away, and takes the
-        // machine with it.
+        // The first few joints hardly show the lens. A free lens would then take a very wrong
+        // value and spoil the machine with it.
         let held = Free::EverythingButLenses;
         fit = solve(fit, &so_far, &options(noise, 12, 1.5, held));
         let depth = mean_depth(&fit);
@@ -335,6 +354,8 @@ fn build_up(
     Ok(fit)
 }
 
+/// Returns the tracks whose link the joint moves, itself or through joints that it carries, and
+/// that were seen in the reference pose.
 fn tracks_moved_by(structure: &Structure, seen: &Observations, motor: usize) -> Vec<usize> {
     (0..seen.tracks.len())
         .filter(|&track| seen.tracks[track].pixels[0].is_some())
@@ -345,6 +366,8 @@ fn tracks_moved_by(structure: &Structure, seen: &Observations, motor: usize) -> 
         .collect()
 }
 
+/// Returns the place at `depth` on the line of sight of a pixel, in the frame of the camera.
+/// The distortion of the lens is ignored, because the result is only a start.
 pub(crate) fn on_ray(lens: &Lens, pixel: [f64; 2], depth: f64) -> Point3<f64> {
     Point3::new(
         depth * (pixel[0] - lens.center[0]) / lens.focal,
@@ -353,7 +376,8 @@ pub(crate) fn on_ray(lens: &Lens, pixel: [f64; 2], depth: f64) -> Point3<f64> {
     )
 }
 
-/// Starts points that earlier steps skipped at the depth of their neighbors.
+/// Gives each point that is on a link but has no place a start: on its line of sight, at the
+/// mean depth of the other points.
 pub(crate) fn place_missing_points(fit: &mut Fit, seen: &Observations) {
     let depth = mean_depth(fit);
     for (index, track) in seen.tracks.iter().enumerate() {
@@ -367,7 +391,7 @@ pub(crate) fn place_missing_points(fit: &mut Fit, seen: &Observations) {
     }
 }
 
-/// Marks joints that carry too few points as unsolved.
+/// Marks joints that move too few points as unsolved.
 fn give_up_on_unseen_joints(fit: &mut Fit) {
     for motor in 0..fit.solved.len() {
         let carried = (0..fit.points.len()).filter(|&track| {
@@ -381,6 +405,8 @@ fn give_up_on_unseen_joints(fit: &mut Fit) {
     }
 }
 
+/// Returns the mean distance of the used points from the first camera, along its line of view.
+/// Not a number when no point is used.
 pub(crate) fn mean_depth(fit: &Fit) -> f64 {
     let used = (0..fit.points.len()).filter(|&track| fit.uses(track));
     let depths: Vec<f64> = used.filter_map(|t| Some(fit.points[t]?.z)).collect();

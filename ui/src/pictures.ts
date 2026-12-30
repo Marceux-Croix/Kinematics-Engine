@@ -7,8 +7,10 @@ import type { CameraInfo, DraftLine, Line, Picture, TipMark } from "./protocol";
 import { ballAt, type TipChoice } from "./tipChoice";
 import { DRAFT_LABEL } from "./words";
 
+/** The elements and data of one camera's picture. */
 interface View {
   element: HTMLElement;
+  /** The canvas on screen, at the camera's own size. */
   canvas: HTMLCanvasElement;
   caption: HTMLElement;
   name: string;
@@ -16,11 +18,16 @@ interface View {
   picture: HTMLCanvasElement | null;
 }
 
+/** The camera pictures with their lines and tip balls. A click on a picture moves the machine. */
 export class Pictures {
   private views: View[] = [];
+  /** The camera list as text, to notice a change. */
   private shown = "";
+  /** For each camera, the learned links as lines in fractions of the picture. */
   private skeletons: Line[][] = [];
+  /** Each tip and where each camera sees it. */
   private tips: TipMark[] = [];
+  /** The lines of the draft for each camera, while there is one. */
   private draft: DraftLine[][] | null = null;
   private isClickable = false;
 
@@ -30,14 +37,15 @@ export class Pictures {
     private readonly choice: TipChoice,
   ) {}
 
-  /** Returns the new elements, or null when the cameras are the same as before. */
+  /** Makes one picture element per camera. Returns the new elements, or null when the cameras
+   * are the same as before. */
   setCameras(cameras: CameraInfo[]): HTMLElement[] | null {
     const text = JSON.stringify(cameras);
     if (text === this.shown) return null;
     this.shown = text;
     this.views = cameras.map(({ name, width, height }, index) => {
       const canvas = make("canvas", { width, height });
-      // A press on a ball chooses its tip. Let go elsewhere, it moves there.
+      // A press on a ball chooses its tip. A release elsewhere moves the tip there.
       let isDown = false;
       let pressed: number | null = null;
       const place = ({ offsetX, offsetY }: PointerEvent): [number, number] => [
@@ -84,6 +92,7 @@ export class Pictures {
     this.views.forEach(({ element }) => element.classList.toggle("clickable", isClickable));
   }
 
+  /** Takes the newest lines of the learned links and draws every picture again. */
   setSkeletons(skeletons: Line[][]): void {
     this.skeletons = skeletons;
     this.views.forEach((view, camera) => this.draw(view, camera));
@@ -100,10 +109,12 @@ export class Pictures {
     });
   }
 
+  /** Takes the newest places of the tips. The next drawing shows them. */
   setTips(tips: TipMark[]): void {
     this.tips = tips;
   }
 
+  /** Shows a new picture from a camera. `rgb` has three bytes per pixel, row by row. */
   show({ camera, width, height, rgb }: Picture): void {
     const view = this.views[camera];
     if (!view) return;
@@ -122,6 +133,7 @@ export class Pictures {
     this.draw(view, camera);
   }
 
+  /** Draws one view: the picture, then the lines, then the balls when clicks are possible. */
   private draw({ canvas, picture }: View, camera: number): void {
     const context = canvas.getContext("2d");
     if (!context || !picture) return;
@@ -131,6 +143,8 @@ export class Pictures {
     if (this.isClickable) this.drawBalls(context, canvas, camera, canvas.width / 200);
   }
 
+  /** Draws a ball at each tip that this camera sees; the chosen tip is filled. `width` is the
+   * measure for sizes on the canvas, in pixels. */
   private drawBalls(
     context: CanvasRenderingContext2D,
     canvas: HTMLCanvasElement,

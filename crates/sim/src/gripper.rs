@@ -22,6 +22,8 @@ const BLOCKS: [Block; 5] = [
 const LENGTH: f64 = 0.165;
 const MASS: f64 = 1.0;
 
+/// Adds the gripper to the last link of a design that has a true shape, with its length
+/// and mass. A design without a shape comes back unchanged.
 pub(crate) fn with_gripper(mut design: ArmDesign) -> ArmDesign {
     let Some(mesh) = &design.mesh else {
         return design;

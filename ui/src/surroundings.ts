@@ -15,11 +15,13 @@ import { KEEP_OUT } from "./colors";
 import { floorRings } from "./floorRings";
 import type { Hello } from "./protocol";
 
+/** The ground and the boxes in the 3D view. A "mesh" is a surface that the 3D library draws. */
 export class SurroundingsMesh {
   readonly group = new Group();
 
-  /** `lowest` is used when the program does not know a floor below the machine. It
-   * measures the floor along its own axis, which can point down. */
+  /** Draws the ground and the boxes again. `floor` is the height below which the arm has never
+   * been, along the program's z axis, so it is used only when z is exactly `up`; else the ground
+   * is at `lowest`, the lowest place of the drawn machine. `size` is the radius of the machine. */
   show({ floor, boxes }: Pick<Hello, "floor" | "boxes">, up: Vector3, lowest: number, size: number): void {
     this.clear();
     const height = up.z === 1 ? (floor ?? lowest) : lowest;
@@ -43,6 +45,7 @@ export class SurroundingsMesh {
     }
   }
 
+  /** Removes all shapes and frees their graphics memory. */
   private clear(): void {
     this.group.traverse((each) => {
       if (each instanceof Mesh || each instanceof LineSegments) {

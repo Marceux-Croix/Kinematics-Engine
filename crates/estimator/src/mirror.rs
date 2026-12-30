@@ -1,8 +1,10 @@
-//! Looks for a second answer that explains the pictures nearly as well.
+//! Looks for a second answer, the mirror image, that explains the pictures nearly as well.
 //!
-//! A small part far from the camera looks almost the same when near and far are
-//! swapped and its joints turn the other way. Both answers are solved and
-//! compared, so that a wrong one is never reported as certain.
+//! What goes in: an answer. What comes out: the better one of the answer and its mirror images,
+//! with a note on each joint for which both remain possible. A small part far from the camera
+//! looks almost the same when near and far are swapped and its joints turn the other way. No
+//! small step leads from one to the other. So both are solved and compared, and a wrong one is
+//! not reported as certain.
 
 use crate::{
     Fit, Observations, Screw,
@@ -16,14 +18,16 @@ use crate::{
 };
 use nalgebra::{Point3, Unit, Vector3};
 
-/// The better answer must win by this many squared standard deviations. A chance
-/// win of this size has odds of about 1 in 2000.
+/// The better answer must win by this many squared standard deviations. A win of this size by
+/// chance has odds of about 1 in 2000.
 const CLEAR_WIN: f64 = 12.0;
-/// Answers whose axes differ by less than this (radians) are the same answer.
+/// Two answers for a joint are the same when its axes differ by less than this (radians, 3
+/// degrees).
 const SAME_AXIS: f64 = 0.05;
 
-/// Takes a mirrored answer where it fits better, then notes each joint for which
-/// both answers remain possible.
+/// Takes a mirror image where it fits better. Sets `rivals` for each joint for which both
+/// answers remain possible, and puts the other answers into `others`. `rough` and `options` are
+/// the settings of the first and of the last solution.
 pub(crate) fn settle_mirrors(
     mut fit: Fit,
     seen: &Observations,
@@ -33,13 +37,15 @@ pub(crate) fn settle_mirrors(
     let mut rivals = vec![None; fit.screws.len()];
     let mut open = vec![];
     let mut left: Vec<usize> = (0..fit.screws.len()).filter(|&m| fit.solved[m]).collect();
-    // Branches do not carry each other, but the parts of a linkage hang together.
+    // Branches do not carry each other, so each one is decided alone. The parts of a linkage
+    // hang together and count as one branch.
     let base = |fit: &Fit, joint: usize| match fit.pins.is_empty() && fit.parallel.is_empty() {
         true => fit.structure.chain(joint)[0],
         false => 0,
     };
-    // All twins are solved at the same time. When one wins, those of the later joints on its
-    // branch start again from the new answer.
+    // A twin is the answer with one joint and all that it carries swapped. All twins are solved
+    // at the same time. When one wins, the later joints on its branch start again from the new
+    // answer.
     while !left.is_empty() {
         let twins = side_by_side(&left, |&motor| twin_of(&fit, seen, motor, rough, options));
         let mut changed: Vec<usize> = vec![];
@@ -77,24 +83,29 @@ pub(crate) fn settle_mirrors(
             }
         }
         if changed.len() > 1 {
-            // The branches come from answers with slightly different cameras.
+            // The branches come from answers with slightly different cameras, so all are solved
+            // together again.
             fit = solve(solve(fit, seen, rough), seen, options);
         }
         left = again;
     }
     fit.rivals = rivals;
-    // What an earlier call found is out of date.
+    // This replaces what an earlier call found.
     fit.others = open;
     fit
 }
 
-/// The answer with a part swapped, solved again.
+/// An answer in which near and far are swapped for one part, solved again.
 struct Twin {
+    /// The swapped answer.
     fit: Fit,
-    /// How much worse it is than the answer, in squared standard deviations.
+    /// How much worse it is than the answer, in squared standard deviations. Negative when it
+    /// is better.
     lead: f64,
 }
 
+/// Swaps near and far for a joint and what it carries, solves again, and compares. `None` when
+/// there is no second answer.
 fn twin_of(
     fit: &Fit,
     seen: &Observations,
@@ -103,14 +114,14 @@ fn twin_of(
     options: &Options,
 ) -> Option<Twin> {
     let mut twin = mirrored(fit, motor)?;
-    // Where the cameras disagree on a branch, the points of one of them were dropped. In the
-    // right image they fit again, so both answers are then judged by all points.
+    // When the cameras disagree on a branch, the points of one of them were dropped. In the
+    // right image they fit again, so all points must judge both answers.
     let is_split = cameras_disagree(fit, seen, fit.structure.chain(motor)[0]);
     if is_split {
         place_missing_points(&mut twin, seen);
     } else if let Some(branch) = only_branch(fit, seen, motor) {
-        // On a machine with branches, the own points of a branch usually settle it, in a
-        // small part of the time.
+        // On a machine with branches, the points of one branch usually decide alone, which
+        // takes much less time.
         let alone = settled(fit, twin.clone(), &branch, [rough, options], false);
         let turned = |joint: usize| {
             let [old, new] = [fit, &alone.fit].map(|fit| fit.screws[joint].direction);
@@ -119,7 +130,7 @@ fn twin_of(
         if alone.lead > 2.0 * CLEAR_WIN {
             return Some(alone);
         }
-        // The swap can also fall back to where it came from. Then there is no second answer.
+        // The solution can also go back to where it came from. Then there is no second answer.
         if beyond(fit, motor)
             .into_iter()
             .all(|j| turned(j) < SAME_AXIS)
@@ -130,8 +141,8 @@ fn twin_of(
     Some(settled(fit, twin, seen, [rough, options], is_split))
 }
 
-/// Solves a twin and compares it with the answer that it comes from. `by_all` also counts
-/// the points that an answer dropped.
+/// Solves a swapped answer and compares it with the answer from which it comes. With `by_all`,
+/// points that an answer dropped count too.
 fn settled(
     fit: &Fit,
     twin: Fit,
@@ -139,7 +150,7 @@ fn settled(
     [rough, options]: [&Options; 2],
     by_all: bool,
 ) -> Twin {
-    // The swapped start is rough. Points far off must pull it into place first.
+    // The swapped start is rough, so points far off must first pull it into place.
     let mut twin = solve(twin, seen, rough);
     bring_to_front(&mut twin, seen);
     let mut twin = solve(solve(twin, seen, rough), seen, options);
@@ -153,17 +164,21 @@ fn settled(
     Twin { fit: twin, lead }
 }
 
-/// The points on the branch of a joint, from the base on, in the poses in which the branch
-/// moves. `None` when these points are most of the machine.
+/// Returns the data of one branch: the points on it, in the poses in which one of its joints
+/// moves. `None` when the branch has most of the points of the machine, or when the machine has
+/// closed rings.
 fn only_branch(fit: &Fit, seen: &Observations, motor: usize) -> Option<Observations> {
+    /// A branch with more than this share of the points saves no time.
     const MOST: f64 = 0.6;
+    /// A joint that moved less than this stands still.
     const STILL: f64 = 2e-3;
     let base = |joint: usize| fit.structure.chain(joint)[0];
     let own_base = base(motor);
     let is_near = |track: usize| fit.structure.link_of_track[track].map(base) == Some(own_base);
     let used: Vec<usize> = (0..fit.points.len()).filter(|&t| fit.uses(t)).collect();
     let near = used.iter().filter(|&&track| is_near(track)).count();
-    // The parts of a loop can stand on several joints of the base.
+    // The links of a closed ring can stand on several joints of the base, so no branch is
+    // alone.
     if !fit.pins.is_empty() || near as f64 > MOST * used.len() as f64 {
         return None;
     }
@@ -180,6 +195,8 @@ fn only_branch(fit: &Fit, seen: &Observations, motor: usize) -> Option<Observati
     Some(branch)
 }
 
+/// Returns the answer without its list of other answers, so that answers do not hold each
+/// other.
 fn without_others(fit: &Fit) -> Fit {
     Fit {
         others: vec![],
@@ -187,8 +204,8 @@ fn without_others(fit: &Fit) -> Fit {
     }
 }
 
-/// The joint and every solved joint that it carries. The parts of a linkage go together,
-/// because their axes are parallel.
+/// Returns the joint and every solved joint that it carries. The parts of a linkage go
+/// together, because pins or parallel axes tie them to each other.
 fn beyond(fit: &Fit, motor: usize) -> Vec<usize> {
     let pins = fit.pins.iter().map(|pin| pin.links);
     let ties = pins.chain(fit.parallel.iter().map(|pair| pair.map(Some)));
@@ -215,7 +232,8 @@ fn beyond(fit: &Fit, motor: usize) -> Vec<usize> {
         .collect()
 }
 
-/// Swaps near and far for everything that the joint carries.
+/// Returns the answer with near and far swapped for the joint and all that it carries, or
+/// `None` when no point is on these parts. It is only a start and must be solved again.
 pub(crate) fn mirrored(fit: &Fit, motor: usize) -> Option<Fit> {
     let joints = beyond(fit, motor);
     let on_part = |track: usize| {
@@ -228,7 +246,8 @@ pub(crate) fn mirrored(fit: &Fit, motor: usize) -> Option<Fit> {
     }
     let middle = places.iter().map(|p| p.coords).sum::<Vector3<f64>>() / places.len() as f64;
     let sight = middle.normalize();
-    // Each point keeps its line of sight, so the reference picture is unchanged.
+    // Each point keeps its line of sight from the first camera, so the reference picture of
+    // that camera does not change.
     let swap = |point: Point3<f64>| {
         let depth = point.coords.dot(&sight);
         point * ((2.0 * middle.norm() - depth) / depth)
@@ -244,7 +263,7 @@ pub(crate) fn mirrored(fit: &Fit, motor: usize) -> Option<Fit> {
         let screw = screw.nearest_to(&middle.into());
         let along = sight * screw.direction.dot(&sight);
         let turned = along * 2.0 - screw.direction.into_inner();
-        // A mirror turns the sense of a rotation around, but not that of a slide.
+        // A mirror reverses the sense of a turn, but not that of a slide.
         let turned = if screw.slides() { -turned } else { turned };
         Screw {
             direction: Unit::new_normalize(turned),

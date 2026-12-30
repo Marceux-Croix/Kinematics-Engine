@@ -7,16 +7,27 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// The open sequence, the folder of saved ones, and a recording of hand guiding.
 pub struct Desk {
     folder: PathBuf,
+    /// The sequence that the user works on.
     pub sequence: Sequence,
+    /// The step that was found not possible, with the reason.
     pub problem: Option<(usize, String)>,
     recording: Option<(Recording, Instant)>,
 }
 
+/// Most characters in the name of a sequence.
 const LONGEST_NAME: usize = 60;
 
+/// Whether a step holds places of one tip or of several. Such places are right only for the
+/// model with which they were made.
+fn holds_places(action: &Action) -> bool {
+    matches!(action, Action::Tip { .. } | Action::Tips { .. })
+}
+
 impl Desk {
+    /// A desk with an empty sequence. `folder` holds the saved ones.
     pub fn new(folder: PathBuf) -> Self {
         Self {
             folder,
@@ -33,10 +44,14 @@ impl Desk {
     /// `model` is the fingerprint of the present model. Steps that hold places
     /// belong to one model, so the first one decides.
     pub fn add(&mut self, name: Option<String>, action: Action, model: &str) -> Result<(), String> {
-        let places = |step: &Step| matches!(step.action, Action::Tip { .. });
-        if !self.sequence.steps.iter().any(places) {
+        if !self
+            .sequence
+            .steps
+            .iter()
+            .any(|step| holds_places(&step.action))
+        {
             self.sequence.model = model.into();
-        } else if self.sequence.model != model && matches!(action, Action::Tip { .. }) {
+        } else if self.sequence.model != model && holds_places(&action) {
             return Err("The other places come from an earlier model of the machine.".into());
         }
         let number = self.sequence.steps.len() + 1;
@@ -48,6 +63,7 @@ impl Desk {
         Ok(())
     }
 
+    /// Takes a new sequence in place of the open one.
     pub fn replace(&mut self, sequence: Sequence) {
         self.sequence = sequence;
         self.problem = None;
@@ -65,6 +81,7 @@ impl Desk {
         names
     }
 
+    /// Writes the open sequence to the folder under its name.
     pub fn save(&self) -> Result<(), String> {
         let path = self.path(&self.sequence.name)?;
         let write = || -> Result<(), FormatErrorOrFile> {
@@ -77,6 +94,7 @@ impl Desk {
         write().map_err(|error| format!("The sequence was not saved: {error}."))
     }
 
+    /// Reads a saved sequence.
     pub fn open(&mut self, name: &str) -> Result<(), String> {
         let read = |path| -> Result<Sequence, FormatErrorOrFile> {
             Ok(from_json(&fs::read_to_string(path)?)?)
@@ -98,14 +116,17 @@ impl Desk {
         Ok(self.folder.join(format!("{name}.json")))
     }
 
+    /// Starts to record hand guiding. `motors` are the ids of the motors.
     pub fn start_recording(&mut self, motors: Vec<String>) {
         self.recording = Some((Recording::new(motors), Instant::now()));
     }
 
+    /// Whether hand guiding is being recorded.
     pub fn is_recording(&self) -> bool {
         self.recording.is_some()
     }
 
+    /// Adds the present motor positions to the recording, if there is one.
     pub fn record(&mut self, positions: &[f64]) {
         if let Some((recording, started)) = &mut self.recording {
             let time: Duration = started.elapsed();
@@ -113,6 +134,7 @@ impl Desk {
         }
     }
 
+    /// Turns the recording into a step of the sequence. Fails when nothing moved.
     pub fn end_recording(&mut self, model: &str) -> Result<(), String> {
         let (recording, _) = self.recording.take().ok_or("Nothing was recorded.")?;
         let step = recording.into_step("Shown by hand");
@@ -120,11 +142,13 @@ impl Desk {
         self.add(Some(step.name), step.action, model)
     }
 
+    /// Throws the recording away.
     pub fn drop_recording(&mut self) {
         self.recording = None;
     }
 }
 
+/// What can go wrong when a sequence file is read or written.
 #[derive(Debug, thiserror::Error)]
 enum FormatErrorOrFile {
     #[error(transparent)]
@@ -176,6 +200,19 @@ mod tests {
         assert!(desk.add(None, place, "two").is_err());
         desk.add(None, Action::Wait { seconds: 1.0 }, "two")
             .unwrap();
+        assert_eq!(desk.sequence.model, "one");
+    }
+
+    #[test]
+    fn places_of_several_tips_belong_to_one_model_too() {
+        let mut desk = desk("tips");
+        let targets = vec![sequence::TipTarget {
+            tip: 1,
+            place: [0.0; 3],
+        }];
+        desk.add(None, Action::Tips { targets }, "one").unwrap();
+        let place = Action::Tip { place: [0.0; 3] };
+        assert!(desk.add(None, place, "two").is_err());
         assert_eq!(desk.sequence.model, "one");
     }
 }

@@ -12,14 +12,20 @@ pub struct ActuationTerm {
     pub ratio: f64,
 }
 
-/// A linear map. Several terms may drive one joint, which covers coupled joints.
+/// A linear map from motor positions to joint positions: each joint is its offset plus
+/// `ratio * motor position` of each of its terms. Several terms may drive one joint,
+/// which covers coupled joints.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ActuationMap {
+    /// One entry for each pair of a motor and a joint that it moves.
     pub terms: Vec<ActuationTerm>,
+    /// Position of a joint when all its motors are at zero. Missing means zero.
     pub joint_offsets: BTreeMap<JointId, f64>,
 }
 
 impl ActuationMap {
+    /// Returns the position of `joint` for the motor positions that `motor_position` gives.
+    /// `None` when no term drives the joint, or when a motor position is missing.
     pub fn joint_position(
         &self,
         joint: JointId,

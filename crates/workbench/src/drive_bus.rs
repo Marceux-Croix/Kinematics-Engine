@@ -11,21 +11,26 @@ struct Joined {
     members: Vec<Member>,
 }
 
+/// One real motor of a drive.
 struct Member {
     /// Number of the motor in the list of the real motors.
     index: usize,
+    /// The real motor.
     id: MotorId,
+    /// Its position at the start.
     start: f64,
     /// Movement for each unit of movement of the first motor.
     way: f64,
 }
 
 impl Member {
+    /// Where this motor belongs when the first motor of its drive is at `position`.
     fn at(&self, first_start: f64, position: f64) -> f64 {
         self.start + self.way * (position - first_start)
     }
 }
 
+/// Which real motors make up each motor of a joined bus.
 pub struct Joining {
     joined: Vec<Joined>,
     /// Positions of all real motors at the start.
@@ -33,6 +38,8 @@ pub struct Joining {
 }
 
 impl Joining {
+    /// Groups the motors by the drives of the model. `start` has the position of every real
+    /// motor.
     pub fn new(model: &Mechanism, motors: &[MotorInfo], start: &[f64]) -> Self {
         let drives = MotorDrives::of(model);
         let number = |name: &MotorAddress| motors.iter().position(|m| m.id.0 == name.0);
@@ -74,6 +81,7 @@ impl Joining {
         self.joined.iter().map(|drive| drive.info.clone()).collect()
     }
 
+    /// Start positions of the motors of this bus.
     pub fn start(&self) -> Vec<f64> {
         let first = self.joined.iter().map(|drive| drive.members[0].start);
         first.collect()
@@ -92,10 +100,12 @@ impl Joining {
         real
     }
 
+    /// A `MotorBus` of the joined motors on top of the real one.
     pub fn over<'a>(&'a self, bus: &'a mut dyn MotorBus) -> DriveBus<'a> {
         DriveBus { bus, joining: self }
     }
 
+    /// The drive with this motor id.
     fn drive(&self, id: &MotorId) -> Result<&Joined, DeviceError> {
         let found = self.joined.iter().find(|drive| drive.info.id == *id);
         found.ok_or_else(|| DeviceError::Lost(format!("there is no motor {id}")))
@@ -120,6 +130,7 @@ fn joint_info(motors: &[MotorInfo], members: &[Member]) -> MotorInfo {
     info
 }
 
+/// A `MotorBus` on which one motor moves all real motors of a drive.
 pub struct DriveBus<'a> {
     bus: &'a mut dyn MotorBus,
     joining: &'a Joining,

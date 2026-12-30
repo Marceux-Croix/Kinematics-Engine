@@ -1,11 +1,13 @@
-//! Moves while a control on the screen is held: one joint, or the tip in a
-//! straight line.
+//! Jogging: moves while a control on the screen is held, either one joint or the tip (the end of
+//! the arm) in a straight line.
 
 use mechanism::{Mechanism, MotorDrives};
 use motion::{find_tip, find_tips, tip_step};
 use nalgebra::{Point3, Vector3};
 use std::time::Duration;
 
+/// What a held control asks for. The root frame is the coordinates fixed to the base of the
+/// machine.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Jog {
     /// Turns one joint. `speed` is from -1 to 1.
@@ -18,7 +20,7 @@ pub enum Jog {
     TipOf { tip: usize, direction: [f64; 3] },
 }
 
-/// Without a new word that the control is still held, the motion ends after this.
+/// A jog ends when the control is not reported as held again within this time.
 const HELD_FOR: Duration = Duration::from_millis(250);
 /// Motor radians per second at full speed.
 const JOINT_SPEED: f64 = 0.5;
@@ -29,24 +31,34 @@ const RAMP: f64 = 0.25;
 /// Time that the arm needs to follow its goal, in seconds.
 const LAG: f64 = 0.1;
 
+/// The state of one held motion.
 pub struct Jogging {
+    /// What the control asks for now.
     pub wanted: Jog,
+    /// When the control was last reported as held.
     last_word: Duration,
+    /// Part of full speed, from 0 to 1, for a soft start.
     share: f64,
+    /// Where the joints were last told to go.
     goals: Vec<f64>,
+    /// Set for a tip motion.
     line: Option<Line>,
 }
 
 /// The straight line that the tip follows.
 struct Line {
+    /// Number of the link (rigid part) that carries the tip.
     tip: usize,
+    /// Where the tip began.
     start: Point3<f64>,
+    /// Unit vector in the root frame.
     direction: Vector3<f64>,
     /// How far the tip has come.
     along: f64,
 }
 
 impl Jogging {
+    /// Starts a jog from the joint positions `present`.
     pub fn new(wanted: Jog, present: &[f64], now: Duration) -> Self {
         Self {
             wanted,
@@ -68,12 +80,14 @@ impl Jogging {
         &self.goals
     }
 
+    /// Whether the control was not reported for longer than `HELD_FOR`.
     pub fn is_released(&self, now: Duration) -> bool {
         now.saturating_sub(self.last_word) > HELD_FOR
     }
 
-    /// The next goals, `seconds` after the last. `None` when the arm cannot move
-    /// that way.
+    /// Returns the joint goals for `seconds` more of motion. `None` when the arm cannot move that
+    /// way, for example past the end of a range. The goals stand still while the arm lags behind
+    /// them.
     pub fn next(&mut self, model: &Mechanism, present: &[f64], seconds: f64) -> Option<Vec<f64>> {
         self.share = (self.share + seconds / RAMP).min(1.0);
         let time = self.share * seconds;

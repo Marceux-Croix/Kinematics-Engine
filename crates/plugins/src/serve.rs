@@ -1,5 +1,6 @@
-//! The program side of an exporter, explorer or tracker: it reads the calls of the
-//! interface, with the pictures from shared memory, and writes the answers.
+//! The plugin side of an exporter, explorer or tracker that runs as a program: it reads the calls
+//! from standard input, takes the pictures from shared memory and writes the answers. Plugin
+//! authors in Rust call `serve`.
 
 use crate::interface::{Answer, Call, Picture};
 use memmap2::Mmap;
@@ -21,6 +22,7 @@ pub fn serve(plugin: impl FnMut(Call) -> Answer) -> io::Result<()> {
     serve_on(plugin, &pictures, io::stdin().lock(), io::stdout().lock())
 }
 
+/// Answers each line of `input` with one line on `output`, with pictures taken from `pictures`.
 fn serve_on(
     mut plugin: impl FnMut(Call) -> Answer,
     pictures: &[u8],
@@ -36,7 +38,7 @@ fn serve_on(
     Ok(())
 }
 
-/// A picture in the shared memory.
+/// Where a picture lies in the shared memory: `width * height` bytes from `offset`.
 #[derive(Deserialize)]
 struct Placed {
     width: u32,
@@ -44,6 +46,8 @@ struct Placed {
     offset: usize,
 }
 
+/// Parses one call line and puts the pixels in place of each `Placed` picture. Fails when a picture
+/// does not fit in the memory.
 fn read(line: &str, pictures: &[u8]) -> serde_json::Result<Call> {
     let mut call: Value = serde_json::from_str(line)?;
     let picture = |placed: &Value| {

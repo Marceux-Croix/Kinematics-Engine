@@ -1,12 +1,12 @@
 //! Simple solids as triangles, with the small things that real parts have on their
-//! surface: screws, labels, seams and print lines. None of it is put there to be
-//! tracked.
+//! surface: screws, labels, seams and print lines. They are not added to help tracking.
 
 use crate::Facet;
 use nalgebra::{Isometry3, Point3, Vector3};
 use rand::{RngExt, rngs::StdRng};
 use std::f32::consts::TAU;
 
+/// Red, green and blue, each from 0 to 1.
 pub(crate) type Color = [f32; 3];
 
 pub(crate) const DARK: Color = [0.10, 0.11, 0.12];
@@ -173,6 +173,7 @@ pub(crate) fn dressed_block(
     facets
 }
 
+/// Returns a darker shade of a color.
 pub(crate) fn shaded(color: Color) -> Color {
     color.map(|channel| 0.55 * channel)
 }

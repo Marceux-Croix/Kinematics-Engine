@@ -9,6 +9,7 @@
 
 use estimator::{Observations, find_structure};
 
+/// Two motors: the carrier and the one that it carries.
 type Pair = (usize, usize);
 
 /// Four poses for each group of pairs: both joints of a pair turned by `reach`, in every mix

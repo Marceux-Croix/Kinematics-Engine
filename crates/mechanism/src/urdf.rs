@@ -1,11 +1,12 @@
-//! Writes a mechanism as a URDF robot file. URDF lengths are meters, and it cannot
-//! describe loops.
+//! Writes a machine description as a URDF robot file (an XML format that much robot
+//! software reads). URDF lengths are meters, and it cannot describe loops.
 
 use crate::{Joint, JointKind, Link, Mechanism};
 use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
 use std::fmt::Write;
 use thiserror::Error;
 
+/// Why a robot file cannot be written.
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
 pub enum UrdfError {
     #[error("Give one length of the machine first. A robot file needs real sizes.")]
@@ -14,6 +15,8 @@ pub enum UrdfError {
     Loop,
 }
 
+/// Returns the machine as the text of a URDF file. Fails when it has a closed loop or
+/// its real size is not set.
 pub fn to_urdf(mechanism: &Mechanism) -> Result<String, UrdfError> {
     if !mechanism.loops.is_empty() {
         return Err(UrdfError::Loop);
@@ -58,6 +61,8 @@ fn write_link(text: &mut String, link: &Link, scale: f64) {
     text.push_str("  </link>\n");
 }
 
+/// Writes the XML of one joint with its range and limits. URDF calls a turning joint
+/// "revolute" and a sliding one "prismatic".
 fn write_joint(text: &mut String, arm: &Mechanism, index: usize, joint: &Joint, scale: f64) {
     let kind = match joint.kind.value {
         JointKind::Rotating => "revolute",
@@ -109,7 +114,8 @@ fn joint_limits(arm: &Mechanism, index: usize, unit: f64) -> [f64; 2] {
         .unwrap_or([0.0, 1.0])
 }
 
-/// URDF turns about the fixed x, y and z axes, in this order.
+/// Returns the URDF `origin` element of a pose. URDF gives a rotation as three angles
+/// (roll, pitch, yaw) about the fixed x, y and z axes, in this order.
 fn origin(pose: &Isometry3<f64>) -> String {
     let t = pose.translation.vector;
     let (roll, pitch, yaw) = pose.rotation.euler_angles();
@@ -119,6 +125,7 @@ fn origin(pose: &Isometry3<f64>) -> String {
     )
 }
 
+/// Replaces the characters that have a special meaning in XML.
 fn escape(name: &str) -> String {
     name.replace('&', "&amp;")
         .replace('<', "&lt;")

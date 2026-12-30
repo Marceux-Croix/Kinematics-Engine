@@ -1,4 +1,8 @@
 //! Moves points to the link that explains them, and drops points that no link explains.
+//!
+//! The first guess of the link of a point comes from which motors move it, and a point near an
+//! axis hardly moves. With a calculated machine, the pixel errors tell better on which link a
+//! point is.
 
 use crate::{
     Fit, Observations, Structure,
@@ -7,11 +11,12 @@ use crate::{
 };
 use nalgebra::{Matrix3, Point3, Vector3};
 
-/// A track is dropped when its usual error is this many times the middle one.
+/// A track is dropped when its usual error is more than this many times the middle one of all
+/// tracks (or the noise, when that is larger).
 const BAD_TRACK: f64 = 3.0;
 
-/// Moves each point to the neighboring link that explains it best, and drops
-/// points that no link explains. Returns how many points changed.
+/// Moves each point to the neighboring link that explains it clearly better than its own, and
+/// drops points that no link explains. Returns how many points changed.
 pub(crate) fn reassign(fit: &mut Fit, seen: &Observations, noise: f64) -> usize {
     let limit = 4.0 * noise;
     let motions = Motions::new(fit, seen);
@@ -44,8 +49,8 @@ pub(crate) fn reassign(fit: &mut Fit, seen: &Observations, noise: f64) -> usize 
         fit.points[track] = Some(best.2);
         usual_errors.push((track, usual_error(fit, seen, &motions, track)));
     }
-    // While the whole fit is still rough, its middle error is large too, so good
-    // points are not dropped for the fault of the fit.
+    // While the whole fit is still rough, its middle error is large too. So good points are not
+    // dropped because the fit is bad.
     usual_errors.sort_by(|a, b| a.1.total_cmp(&b.1));
     let middle = usual_errors
         .get(usual_errors.len() / 2)
@@ -61,8 +66,8 @@ pub(crate) fn reassign(fit: &mut Fit, seen: &Observations, noise: f64) -> usize 
 }
 
 /// Puts each of the tracks on the one of `links` that explains it best, also those that were
-/// dropped before. `start` gives a first place for a point. Points that no link explains are
-/// left out.
+/// dropped before. `start` gives a first place for a point without one. A point that no link
+/// explains loses its place.
 pub(crate) fn place_again(
     fit: &mut Fit,
     seen: &Observations,
@@ -99,8 +104,9 @@ pub(crate) fn place_again(
     }
 }
 
-/// The middle error of a track. The tracker can take a whole link for something else
-/// in one picture, and an average would then condemn all its points.
+/// Returns the middle pixel error of a track, infinite when it was never seen. An average would
+/// not do: the tracker can take a whole link for something else in one picture, and all its
+/// points would then look bad.
 pub(crate) fn usual_error(fit: &Fit, seen: &Observations, motions: &Motions, track: usize) -> f64 {
     let mut errors: Vec<f64> = (0..seen.motors.len())
         .filter(|&pose| seen.tracks[track].pixels[pose].is_some())
@@ -113,13 +119,14 @@ pub(crate) fn usual_error(fit: &Fit, seen: &Observations, motions: &Motions, tra
         .unwrap_or(f64::INFINITY)
 }
 
+/// Returns the link that carries this one and the links that it carries.
 fn neighbors(structure: &Structure, link: usize) -> impl Iterator<Item = usize> {
     let carrier = structure.parent[link];
     (0..structure.parent.len())
         .filter(move |&other| Some(other) == carrier || structure.parent[other] == Some(link))
 }
 
-/// Finds the best place of one point while everything else stays still.
+/// Finds the best place of one point while everything else stands still.
 fn refine_point(fit: &mut Fit, seen: &Observations, motions: &Motions, track: usize, noise: f64) {
     for _ in 0..10 {
         let (mut square, mut pull) = (Matrix3::zeros(), Vector3::zeros());

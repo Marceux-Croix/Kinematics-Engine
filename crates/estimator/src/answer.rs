@@ -1,4 +1,17 @@
-//! Goes from the pictures to the finished answer, step by step.
+//! Goes from the observations to the finished answer, step by step.
+//!
+//! What goes in: the observations and the `Structure`, which says which motors move which
+//! points. What comes out: a `Fit` that explains the pictures, with what is not certain about
+//! it. The steps:
+//!
+//! - Solve the machine with one joint for each drive, as turns and, where possible, as slides.
+//! - Join two joints that share an axis (`merge`).
+//! - Look for a motor that moves three or more parts: a closed ring or gears
+//!   (`settle_linkage`).
+//! - Try a second joint on a motor whose points do not all follow its joint (`coupled`).
+//!
+//! A richer machine nearly always fits a little better, so an addition stays only when it
+//! clearly lowers the error.
 
 use crate::{
     Fit, Observations, Structure,
@@ -26,21 +39,27 @@ use thiserror::Error;
 
 /// Focal length of a usual webcam, as a multiple of the picture width.
 const USUAL_FOCAL: f64 = 0.95;
-/// Most joints that are added for parts that share a motor.
+/// Most tries to add a joint for a part that shares a motor.
 const MOST_ADDED: usize = 4;
 /// A second joint for one motor must lower the whole error by this share.
 const CLEAR_SHARE: f64 = 0.03;
+/// The note for a motor whose points are not all explained.
 const NOT_ALL_FOLLOW: &str = "some points that this motor moves do not follow its joint";
 
+/// Why there is no answer.
 #[derive(Debug, Error, PartialEq)]
 pub enum FitError {
+    /// No motor moved enough points.
     #[error("no point moved with any motor")]
     NothingMoved,
+    /// Points moved, but no machine was found that explains them.
     #[error("the pictures do not lead to an answer")]
     NoAnswer,
 }
 
-/// `noise` is the usual tracking error in pixels.
+/// Calculates the machine and the cameras from the observations. `structure` comes from
+/// `find_structure`, and `noise` is the usual tracking error in pixels. The answer is in the
+/// frame of the first camera. The camera with the most sightings leads the calculation.
 pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit, FitError> {
     if structure.drives.is_empty() {
         return Err(FitError::NothingMoved);
@@ -57,9 +76,9 @@ pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit
     Ok(fit)
 }
 
-/// Solves the machine with one joint for each drive. Then joins joints that are one, and
-/// adds joints for motors that move several parts. The answer is in the frame of the first
-/// camera.
+/// Solves the machine with one joint for each drive. Then joins joints that are one, and adds
+/// joints for motors that move several parts. The answer is in the frame of the first camera in
+/// `seen`.
 fn with_right_joints(
     seen: &Observations,
     structure: &Structure,
@@ -88,19 +107,23 @@ fn with_right_joints(
     state.with_notes()
 }
 
-/// The machine as it is understood so far.
+/// The machine as it is understood so far. Each step changes it.
 struct State {
+    /// The best answer so far.
     best: Result<Fit, FitError>,
-    /// What the points showed before the machine was solved.
+    /// The structure that the points showed, before the machine was solved. It changes only
+    /// when joints are joined or added.
     structure: Structure,
+    /// The observations, with one column of movements for each joint.
     seen: Observations,
-    /// The same with poses in which each joint moves alone.
+    /// The same data, with poses added in which each joint moves alone.
     single: Observations,
+    /// The usual tracking error in pixels.
     noise: f64,
 }
 
 impl State {
-    /// Makes one joint of two joints with the same axis. Tells whether there were any.
+    /// Makes one joint of two joints with the same axis. Returns whether there were any.
     fn join_same_axes(&mut self) -> bool {
         let (rough, fine) = (rough_options(self.noise), fine_options(self.noise));
         let best = self.best.as_ref().ok();
@@ -115,8 +138,8 @@ impl State {
         true
     }
 
-    /// Looks for a motor that moves three or more parts, as a loop or with gears. Tells
-    /// whether it found one.
+    /// Looks for a motor that moves three or more parts, through a closed ring or through
+    /// gears. Returns whether it found one.
     fn find_linkage(&mut self) -> bool {
         let (seen, single, noise) = (&self.seen, &self.single, self.noise);
         let best = self.best.as_ref().ok();
@@ -157,7 +180,7 @@ impl State {
         true
     }
 
-    /// Whether the joint is the only one on its motor.
+    /// Returns whether no other joint has the same motors as this one.
     fn is_alone(&self, joint: usize) -> bool {
         let drives = &self.structure.drives;
         drives
@@ -167,11 +190,11 @@ impl State {
             == 1
     }
 
-    /// Joints whose motor may move a second part.
+    /// Returns the joints whose motor may move a second part.
     fn suspects(&self) -> Vec<usize> {
         let (seen, single, noise) = (&self.seen, &self.single, self.noise);
         let Ok(fit) = &self.best else {
-            // Without an answer, any motor may be the one that moves several parts.
+            // Without an answer, any motor can be the one that moves several parts.
             return (0..self.structure.drives.len()).collect();
         };
         let poor = poor_joints(fit, &self.structure, seen, single, noise, FEWEST);
@@ -179,14 +202,14 @@ impl State {
             may_have_second_part(fit, seen, single, joint, &lost, noise).then_some(joint)
         };
         let mut suspects: Vec<usize> = poor.into_iter().filter_map(has_more).collect();
-        // Two parts that slide apart on one motor look like one slow turn. Its error can be
-        // small, so the split has to show whether there are two.
+        // Two parts that slide apart on one motor look like one slow turn with a small error.
+        // So the split itself has to show whether there are two.
         suspects.extend(slow_joints(fit, seen));
         suspects
     }
 
-    /// Gives the motor of a joint a second joint, where that is clearly better. Tells
-    /// whether it is.
+    /// Tries a second joint on the motor of a joint, and keeps it when it is clearly better.
+    /// Returns whether it was kept.
     fn add_part(&mut self, joint: usize) -> bool {
         let (noise, fine) = (self.noise, fine_options(self.noise));
         let [seen, single] = [&self.seen, &self.single].map(|data| data.with_copy_of(joint));
@@ -195,8 +218,8 @@ impl State {
         let limit = self.best.as_ref().map_or(f64::INFINITY, |fit| {
             cost(fit, &self.seen) * (1.0 - CLEAR_SHARE)
         });
-        // Two parts that slide apart look like one slow turn. Where nothing is known yet, two
-        // parts that are not certain are then no loss.
+        // Two parts that slide apart look like one slow turn. When no joint is known yet, two
+        // parts that are not certain are no loss.
         let may_be_unsure = self.best.as_ref().is_ok_and(|fit| {
             let mut all = 0..fit.solved.len();
             slow_joints(fit, &self.seen).contains(&joint)
@@ -232,13 +255,13 @@ impl State {
         true
     }
 
-    /// The answer, with what is still not explained.
+    /// Returns the final answer, with a note for each motor that still has unexplained points.
     fn with_notes(self) -> Result<Fit, FitError> {
         let mut best = self.best?;
         let mut slow = slow_joints(&best, &self.seen).into_iter();
         best.is_strained = !strained_joints(&best, &self.seen, self.noise).is_empty()
             || slow.any(|j| goes_two_ways(&self.structure, &self.single, j, self.noise));
-        // Fewer points are too few for a part, but they show that something is missing.
+        // So few points cannot make a part, but they show that something is missing.
         let poor = poor_joints(
             &best,
             &self.structure,
@@ -256,8 +279,8 @@ impl State {
     }
 }
 
-/// The answer for a given set of joints. `single` has poses in which each joint moves
-/// alone.
+/// Returns the best answer for a given set of joints, checked. `single` has poses in which each
+/// joint moves alone. The kind of each joint (turn or slide) comes from the data.
 fn solve_structure(
     seen: &Observations,
     single: &Observations,
@@ -292,17 +315,18 @@ fn solve_structure(
     Ok(checked(best, seen, noise))
 }
 
-/// The answer at its usual size, with how sure each part of it is.
+/// Returns the answer in its usual size (the mean distance of the points from the camera is 1),
+/// with how sure each part of it is.
 fn checked(mut fit: Fit, seen: &Observations, noise: f64) -> Fit {
     let fine = fine_options(noise);
-    fit.disagreement = disagreement(&fit, seen, &fine);
+    (fit.disagreement, fit.shared_tilt) = disagreement(&fit, seen, &fine);
     let depth = mean_depth(&fit);
     fit.rescale(1.0 / depth);
     fit.covariance = Some(covariance(&fit, seen, &fine));
     fit
 }
 
-/// The best answer for joints of the given kinds, with gears where they clearly help.
+/// Returns the best answer for joints of the given kinds, with gears where they clearly help.
 fn search(
     seen: &Observations,
     single: &Observations,
@@ -314,7 +338,8 @@ fn search(
     let released = direct.as_ref().ok().map(|fit| with_gears(fit, seen, &fine));
     Ok(match (direct, released) {
         (Ok(direct), Some(None)) => direct,
-        // Wrong ratios also spoil the start, so the search runs again with gears.
+        // A wrong gear ratio also spoils the start, so the whole search runs again with free
+        // ratios.
         (direct, released) => {
             let again = solve_all(seen, single, structure, noise, true).ok();
             let pruned = again.as_ref().and_then(|fit| with_gears(fit, seen, &fine));
@@ -330,17 +355,18 @@ fn search(
     })
 }
 
-/// Solves again with more data, starting from an earlier answer to part of it.
+/// Solves an earlier answer again with more data. It does not search, so the structure of the
+/// machine stays as it is. `noise` is the usual tracking error in pixels.
 pub fn refine(fit: &Fit, seen: &Observations, noise: f64) -> Fit {
     let seen = &fit.structure.as_joints(seen);
     solve(fit.clone(), seen, &fine_options(noise))
 }
 
-/// Solves again with more data like `refine`, and then checks each joint, so that
-/// `Fit::doubt` tells which ones need more.
+/// Solves again with more data as `refine` does, and then checks each joint, so that
+/// `Fit::doubt` tells which ones need more data.
 pub fn examine(fit: &Fit, seen: &Observations, noise: f64) -> Fit {
     let mut fit = refine(fit, seen, noise);
     let seen = &fit.structure.as_joints(seen);
-    fit.disagreement = disagreement(&fit, seen, &fine_options(noise));
+    (fit.disagreement, fit.shared_tilt) = disagreement(&fit, seen, &fine_options(noise));
     fit
 }

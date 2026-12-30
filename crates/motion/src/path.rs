@@ -1,6 +1,6 @@
-//! Finds a free path between two poses. The straight move is tried first. If it
-//! is blocked, two trees of random moves grow toward each other (RRT-Connect,
-//! Kuffner and LaValle, 2000), and the result is shortened.
+//! Finds a free path between two poses. The straight move is tried first. If it is
+//! blocked, two trees of random moves grow from the start and the goal toward each other
+//! (RRT-Connect, Kuffner and LaValle, 2000), and the result is shortened.
 
 use crate::ContactChecker;
 use mechanism::MotorDrives;
@@ -11,9 +11,12 @@ use thiserror::Error;
 const CHECK: f64 = 0.02;
 /// Length of one new branch, in motor radians.
 const BRANCH: f64 = 0.25;
+/// Most rounds of tree growth before the search gives up.
 const MOST_BRANCHES: usize = 4000;
+/// Number of random attempts to shorten the path.
 const SHORTCUTS: usize = 150;
 
+/// Why no path was found.
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
 pub enum NoPath {
     #[error("the machine touches something where it is now")]
@@ -24,16 +27,19 @@ pub enum NoPath {
     NotFound,
 }
 
+/// Poses reached from one end of the path, each with the pose it grew from.
 struct Tree<'a> {
     /// Motor radians for each joint unit.
     scale: &'a [f64],
+    /// For each pose, the index of its parent. The root is its own parent.
     poses: Vec<Vec<f64>>,
     parent: Vec<usize>,
 }
 
-/// `ranges` holds the lowest and highest position of each joint. The same input
-/// always gives the same path. The way goes only through poses that the motors can
-/// make, if both ends are such poses.
+/// Returns a list of poses from `start` to `goal`; the straight moves between them
+/// are free. `ranges` holds the lowest and highest position of each joint. The same
+/// input always gives the same path. The way goes only through poses that the motors
+/// can make, if both ends are such poses.
 pub fn find_path(
     checker: &ContactChecker,
     ranges: &[[f64; 2]],
@@ -89,6 +95,7 @@ pub fn find_path(
 }
 
 impl<'a> Tree<'a> {
+    /// Starts a tree at one pose.
     fn from(root: &[f64], scale: &'a [f64]) -> Self {
         Self {
             scale,
@@ -125,6 +132,7 @@ impl<'a> Tree<'a> {
         Some(self.poses.len() - 1)
     }
 
+    /// Returns the poses from `index` back to the root.
     fn back_to_root(&self, mut index: usize) -> Vec<Vec<f64>> {
         let mut path = vec![self.poses[index].clone()];
         while index != 0 {
@@ -150,6 +158,7 @@ fn shorten(checker: &ContactChecker, mut path: Vec<Vec<f64>>, rng: &mut StdRng) 
     path
 }
 
+/// Distance between two poses, with each joint weighted by `scale`.
 fn distance(a: &[f64], b: &[f64], scale: &[f64]) -> f64 {
     a.iter()
         .zip(b)

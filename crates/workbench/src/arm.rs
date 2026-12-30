@@ -60,32 +60,48 @@ pub struct Parts {
 }
 
 pub struct Arm {
+    /// The motors, outputs and inputs, reached through the safety process.
     bus: GuardedBus,
+    /// The motors that the bus found at the start.
     motors: Vec<MotorInfo>,
     cameras: Vec<SharedCamera>,
+    /// Name and picture size of each camera.
     views: Vec<CameraInfo>,
+    /// The outputs and inputs besides motors.
     channels: channels::Channels,
     knowledge: Knowledge,
+    /// Whether `hello` has something new to say.
     changed: bool,
+    /// Turns plans and held buttons into joint goals.
     mover: Mover,
+    /// Why the present motion runs.
     running: Option<Purpose>,
+    /// The look at the tips and the small correction after a move.
     correction: Option<correction::Correction>,
+    /// Set when a look with the neural network took too long.
     slow_network: std::sync::Arc<std::sync::atomic::AtomicBool>,
     planner: Planner,
+    /// A ghost motion that is not sent to the window yet.
     preview: Option<Preview>,
+    /// The running learning and the share of it that is done.
     learning: Option<(Learning, f64)>,
     /// What the learning understands so far, for the window only.
     drafts: Drafts,
+    /// Watches for cameras that were moved.
     watch: BumpWatch,
+    /// Numbers of the cameras that were moved and not found again.
     bumped: Vec<usize>,
     desk: Desk,
     plugins: PluginDesk,
     following: Following,
     record_pictures: bool,
     hand: Option<Hand>,
+    /// Where the simulated hand pulls each joint.
     pulls: Vec<Option<f64>>,
     recorder: Recorder,
+    /// Where each joint was last told to go.
     goals: Vec<Option<f64>>,
+    /// Measured position of each joint of the model.
     joints: Vec<Option<f64>>,
     /// Motor positions of the same moment, in the order of the model's actuators.
     measured: Vec<Option<f64>>,
@@ -106,6 +122,7 @@ const LONGEST_PREVIEW: Duration = Duration::from_millis(1500);
 const SAME_POSE: f64 = 0.03;
 
 impl Arm {
+    /// Scans the devices and starts the planner and the camera watch. No motor moves.
     pub fn new(parts: Parts) -> anyhow::Result<Self> {
         let mut bus = parts.bus;
         let count = parts.knowledge.joint_count();
@@ -143,6 +160,7 @@ impl Arm {
         })
     }
 
+    /// What the window and other programs need to know that changes seldom.
     pub fn hello(&self) -> Hello {
         let model = &self.knowledge.model;
         let measurable = model.iter().flat_map(Mechanism::measurable_distances);
@@ -178,10 +196,13 @@ impl Arm {
         self.drafts.take_changed()
     }
 
+    /// The newly planned motion for the ghost arm, once.
     pub fn take_preview(&mut self) -> Option<Preview> {
         self.preview.take()
     }
 
+    /// Says why no motion may start now: the machine is learning, is being guided, or the
+    /// area is not confirmed clear.
     fn may_move(&self) -> Done {
         if self.learning.is_some() {
             return Err(LEARNING.into());
@@ -204,11 +225,14 @@ impl Arm {
         self.preview = Some(Preview::default());
     }
 
+    /// The measured joint positions, or an error when a joint does not report.
     fn present(&self) -> Result<Vec<f64>, String> {
         let all: Option<Vec<f64>> = self.joints.iter().copied().collect();
         all.ok_or_else(|| "Not every joint reports its position.".into())
     }
 
+    /// Runs `act` with the model and a collision check of it and its surroundings. Fails
+    /// before the machine is learned.
     fn with_scene<T>(&mut self, act: impl FnOnce(&mut Mover, &Scene) -> T) -> Result<T, String> {
         let model = self.knowledge.model.as_ref().ok_or(NOT_LEARNED)?;
         let around = self.knowledge.surroundings();
@@ -220,6 +244,7 @@ impl Arm {
         Ok(act(&mut self.mover, &scene))
     }
 
+    /// The present position of every motor.
     fn motor_positions(&self) -> Result<Vec<f64>, String> {
         let mut bus = self.bus.clone();
         self.motors
@@ -229,6 +254,8 @@ impl Arm {
             .ok_or_else(|| "A motor does not report its position.".into())
     }
 
+    /// One step of the control loop: reads the machine, takes over finished work, sends the
+    /// next goals (moves motors) and returns the state.
     pub fn cycle(&mut self) -> ArmState {
         let alive = self.bus.say_alive();
         self.note(alive);
@@ -251,6 +278,7 @@ impl Arm {
         self.report()
     }
 
+    /// Takes over the mode of the safety process. A new stop ends every motion and is noted.
     fn follow_mode(&mut self) {
         let (mode, reason) = self.bus.mode();
         if mode == Mode::Stopped && self.mode != Mode::Stopped {
@@ -263,6 +291,7 @@ impl Arm {
         self.mode = mode;
     }
 
+    /// Reads the motors and calculates the joint positions from them.
     fn read_joints(&mut self) {
         let Some(model) = &self.knowledge.model else {
             self.joints = vec![];
@@ -306,6 +335,7 @@ impl Arm {
         }
     }
 
+    /// Sends the motor goals that bring the joints to `goals`. Moves motors.
     fn send(&mut self, goals: &[Option<f64>]) -> Result<(), DeviceError> {
         let Some(model) = &self.knowledge.model else {
             return Ok(());
@@ -326,6 +356,7 @@ impl Arm {
         Ok(())
     }
 
+    /// Gathers the state for the window and records the motor readings.
     fn report(&mut self) -> ArmState {
         let read = self.motors.iter().map(|motor| self.bus.read(&motor.id));
         let motors: Result<Vec<MotorState>, _> = read.collect();
@@ -372,6 +403,7 @@ impl Arm {
         }
     }
 
+    /// Stops and tells the user when a device fails.
     fn note(&mut self, result: Result<(), DeviceError>) {
         if let Err(error) = result {
             self.mode = Mode::Stopped;
@@ -380,6 +412,7 @@ impl Arm {
     }
 }
 
+/// The measured position of the motor with this address.
 fn measured_at(model: &Mechanism, measured: &[Option<f64>], motor: &MotorAddress) -> Option<f64> {
     let index = model.actuators.iter().position(|a| a.address == *motor)?;
     *measured.get(index)?

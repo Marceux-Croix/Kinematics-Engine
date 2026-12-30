@@ -11,15 +11,19 @@ use std::{
     time::Duration,
 };
 
+/// Length of one simulation step, in seconds.
 const STEP: f64 = 0.002;
-/// A longer pause than this, such as a sleeping laptop, is not simulated.
+/// How long the pull of a hand lasts after the last call of `hold`.
 const HOLD: Duration = Duration::from_millis(300);
 /// Push of a hand for each radian of distance, as a fraction of rated torque, and
 /// the most that it pushes.
 const HAND_STIFFNESS: f64 = 4.0;
 const HAND_STRENGTH: f64 = 0.5;
+/// Most time, in seconds, that is simulated at once. A longer pause, such as a sleeping
+/// laptop, is skipped.
 const LONGEST_CATCH_UP: f64 = 0.5;
 
+/// What changes in a simulated world.
 struct State {
     servos: Vec<Servo>,
     joints: Vec<f64>,
@@ -48,6 +52,7 @@ pub struct Truth {
 }
 
 impl SimWorld {
+    /// Makes a world with the machine at its start pose.
     pub fn new(design: ArmDesign, clock: Clock) -> Self {
         let joints = design.start.clone();
         let servos: Vec<Servo> = match &design.coupling {
@@ -130,14 +135,18 @@ impl SimWorld {
         state.joints.clone()
     }
 
+    /// Returns the true description of the machine.
     pub fn design(&self) -> &ArmDesign {
         &self.design
     }
 
+    /// Returns the time source of the world.
     pub fn clock(&self) -> &Clock {
         &self.clock
     }
 
+    /// Returns the true joint positions and link poses now. Simulates up to the present
+    /// first, or reads the newest pose of the other process.
     pub fn truth(&self) -> Truth {
         let joints = match &self.shown {
             Some(socket) => self.receive(&socket.lock().expect("viewer socket")),
@@ -191,12 +200,14 @@ impl SimWorld {
         }
     }
 
+    /// Returns the number of the motor with this address.
     pub(crate) fn servo_index(&self, address: &str) -> Option<usize> {
         let address = MotorAddress(address.into());
         let actuators = &self.design.mechanism.actuators;
         actuators.iter().position(|a| a.address == address)
     }
 
+    /// Simulates up to the present, then runs `action` on one servo.
     pub(crate) fn with_servo<T>(&self, index: usize, action: impl FnOnce(&mut Servo) -> T) -> T {
         action(&mut self.advance().servos[index])
     }
@@ -245,11 +256,14 @@ impl SimWorld {
     }
 }
 
+/// Reads 8-byte floating point numbers from a network packet.
 fn numbers(packet: &[u8]) -> impl Iterator<Item = f64> {
     let value = |bytes: &[u8; 8]| f64::from_le_bytes(*bytes);
     packet.as_chunks::<8>().0.iter().map(value)
 }
 
+/// Simulates one step of a serial machine: each servo moves, held back by a sticky
+/// place or the table, and its joint follows within the slack (free play).
 fn step(design: &ArmDesign, state: &mut State, holding: &[f64]) {
     for (index, servo) in state.servos.iter_mut().enumerate() {
         let ratio = design.mechanism.actuation.terms[index].ratio;
@@ -348,12 +362,14 @@ fn carries(design: &ArmDesign, from: LinkId, mut link: usize) -> bool {
     true
 }
 
+/// Returns the motor position that puts a joint at `position`.
 fn to_motor(design: &ArmDesign, joint: usize, position: f64) -> f64 {
     let map = &design.mechanism.actuation;
     let goal = map.motor_goal(JointId(joint), position);
     goal.expect("each simulated joint has one motor").1
 }
 
+/// Returns the joint position for a motor position.
 fn to_joint(design: &ArmDesign, joint: usize, motor: f64) -> f64 {
     let map = &design.mechanism.actuation;
     map.joint_position(JointId(joint), |_| Some(motor))

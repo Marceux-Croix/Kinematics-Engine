@@ -1,15 +1,14 @@
-//! Lets joints go straight to where the user drags them, and stops them before
+//! Looks ahead before the joints move toward where the user wants them, and stops them before
 //! contact.
 
 use motion::ContactChecker;
 
-/// The arm looks this far ahead, in motor radians. It is more than the way that a joint
-/// needs to stop.
+/// The arm looks this far ahead, in motor radians. It is more than the way that a joint needs to
+/// stop.
 const AHEAD: f64 = 0.12;
 
-/// Whether the arm may go on toward `goals`. An arm that is already too near to
-/// something may only move away from it. `per_joint` is the motor movement for each
-/// joint unit.
+/// Returns whether the arm may go on toward `goals`. An arm that is already too near to something
+/// may only move away from it. `per_joint` is the motor movement for each joint unit.
 pub fn may_go_on(
     checker: &ContactChecker,
     per_joint: &[f64],

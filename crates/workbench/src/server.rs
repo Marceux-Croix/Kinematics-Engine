@@ -18,6 +18,7 @@ use std::{net::SocketAddr, path::PathBuf};
 use tokio::sync::mpsc;
 use tower_http::services::ServeDir;
 
+/// What every request handler can reach.
 #[derive(Clone)]
 pub struct Shared {
     pub control: Control,
@@ -26,6 +27,7 @@ pub struct Shared {
     pub port: u16,
 }
 
+/// Serves the window and the HTTP interface until Ctrl-C.
 pub async fn run(
     address: SocketAddr,
     ui: PathBuf,
@@ -54,6 +56,7 @@ pub async fn run(
     }
 }
 
+/// Opens the live connection (WebSocket) of a window, if it is our own window.
 async fn connect(
     State(shared): State<Shared>,
     headers: HeaderMap,
@@ -74,6 +77,8 @@ pub fn comes_from_our_window(headers: &HeaderMap, port: u16) -> bool {
         .any(|host| origin == Some(&format!("http://{host}:{port}")))
 }
 
+/// Sends the window the model, states, drafts, plans and pictures, and takes its
+/// commands, until the connection ends.
 async fn talk(socket: WebSocket, shared: Shared) {
     let _viewer = shared.pictures.watch();
     let (mut to_window, mut from_window) = socket.split();
@@ -176,6 +181,7 @@ async fn talk(socket: WebSocket, shared: Shared) {
     }
 }
 
+/// One message as a WebSocket text message.
 fn text(message: &ToWindow) -> Message {
     let json = serde_json::to_string(message).expect("messages are plain data");
     Message::Text(json.into())

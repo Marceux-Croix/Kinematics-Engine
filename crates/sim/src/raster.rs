@@ -25,6 +25,7 @@ pub struct Hit {
     pub depth: f32,
 }
 
+/// Draws the triangle shape of an arm for one camera.
 pub(crate) struct Raster {
     camera: CameraModel,
     size: [usize; 2],
@@ -62,6 +63,7 @@ impl Raster {
         raster
     }
 
+    /// Draws everything except the arm: color and depth of each pixel at a time in seconds.
     fn without_arm(&self, time: f64) -> Vec<([f32; 3], f32)> {
         let pose = self.camera.pose.value;
         let eye = Point3::from(pose.translation.vector);
@@ -73,6 +75,7 @@ impl Raster {
         self.rays.iter().map(look).collect()
     }
 
+    /// Returns the picture as bytes of red, green and blue, row by row.
     pub fn draw(&self, mesh: &Mesh, poses: &[Isometry3<f64>], time: f64) -> Vec<u8> {
         let [width, height] = self.size;
         let now = self.around.moves().then(|| self.without_arm(time));
@@ -129,6 +132,8 @@ impl Raster {
         nearest
     }
 
+    /// Draws the arm alone at `FINE` samples per pixel side: the depth and color of each
+    /// sample. The depth is infinite where there is no arm.
     fn arm(&self, mesh: &Mesh, poses: &[Isometry3<f64>]) -> (Vec<f32>, Vec<[f32; 3]>) {
         let size = self.size.map(|side| side * FINE);
         let mut depths = vec![f32::INFINITY; size[0] * size[1]];
@@ -201,6 +206,8 @@ impl Raster {
             .collect()
     }
 
+    /// Projects the corners of a triangle (in the camera frame) into the picture. `fine`
+    /// scales pixels to samples. `None` when a corner is behind the camera.
     fn flatten(&self, corners: [Point3<f64>; 3], fine: f32) -> Option<Flat> {
         let lens = &self.camera.lens.value;
         let mut places = [[0.0; 2]; 3];

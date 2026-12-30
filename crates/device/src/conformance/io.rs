@@ -3,8 +3,10 @@
 use crate::{DeviceError, InputBus, OutputBus};
 use std::time::Duration;
 
+// An id that no backend may have.
 const ABSENT: &str = "no such channel";
 
+/// Panics when the range is empty or not finite, the rate is not above 0 or the delay is below 0.
 fn assert_facts(id: &str, range: [f64; 2], rate: f64, delay: f64) {
     assert!(
         range[0].is_finite() && range[1].is_finite() && range[0] < range[1],
@@ -14,7 +16,8 @@ fn assert_facts(id: &str, range: [f64; 2], rate: f64, delay: f64) {
     assert!(delay.is_finite() && delay >= 0.0, "{id} has no delay");
 }
 
-/// Sets every output to a value in its range and then back to rest.
+/// Checks the outputs. It SETS each output to the middle of its range, to a value above the range
+/// (which must be clamped) and then back to rest.
 pub fn check_output_bus(bus: &mut dyn OutputBus, mut wait: impl FnMut(Duration)) {
     let outputs = bus.outputs().expect("list the outputs");
     assert_eq!(
@@ -49,6 +52,8 @@ pub fn check_output_bus(bus: &mut dyn OutputBus, mut wait: impl FnMut(Duration))
     }
 }
 
+/// Checks the inputs: the list is stable, an unknown id is refused, and each input gives a finite
+/// value with a time that advances. It does not check that the value lies in the safe range.
 pub fn check_input_bus(bus: &mut dyn InputBus, mut wait: impl FnMut(Duration)) {
     let inputs = bus.inputs().expect("list the inputs");
     assert_eq!(

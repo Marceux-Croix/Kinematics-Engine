@@ -1,5 +1,6 @@
 /** Stop: a click on the button, or the space bar from anywhere. */
 
+/** Calls `stop` on a click of `button` and on a press of the space bar. */
 export function connectStop(button: HTMLElement, stop: () => void): void {
   button.addEventListener("click", stop);
   // The space bar only ever stops, also when a button has the focus. In a text field

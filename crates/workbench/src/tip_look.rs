@@ -24,16 +24,21 @@ use vision::{Steady, average};
 /// Pictures averaged for one look.
 const PICTURES: usize = 3;
 
+/// What one look at the tips needs.
 pub struct TipLook {
+    /// The learned machine.
     pub model: Mechanism,
     /// The cameras, and `false` for one that was moved.
     pub cameras: Vec<(SharedCamera, bool)>,
+    /// The first picture of each camera from the learning run.
     pub first: Arc<Mutex<Vec<Steady>>>,
     /// Joint positions of the first pictures.
     pub reference: Vec<f64>,
+    /// Present joint positions.
     pub joints: Vec<f64>,
     /// Numbers of the tips in `find_tips`.
     pub tips: Vec<usize>,
+    /// The neural tracker, when its files are there.
     pub network: Option<Arc<Model>>,
     /// Set when a look with the network took too long, so that later ones go without.
     pub too_slow: Arc<AtomicBool>,
@@ -52,6 +57,7 @@ impl TipLook {
         seen
     }
 
+    /// Takes the pictures and finds each tip. It blocks while it works.
     fn look(mut self) -> Vec<Option<Sighted>> {
         let now: Vec<_> = self
             .cameras

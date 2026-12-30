@@ -1,18 +1,25 @@
-//! Finds which way is up, for any machine. A webcam stands upright, so the vertical is
-//! square to the left-right direction of its picture, and it points to the top of it.
+//! Finds which way is up, for any machine.
+//!
+//! The model of the machine should stand upright on the screen, but nothing measures the
+//! vertical. A webcam usually stands upright, so the vertical is at right angles to the
+//! left-right direction of its picture and points to the top of it.
 
 use nalgebra::{Rotation3, Unit, Vector3};
 
-/// Cosine: a vertical is this close to square to the left-right direction (15 degrees).
+/// Largest cosine of the angle between a vertical and the left-right direction of a picture.
+/// The angle may differ from a right angle by 15 degrees. The same angle is the limit between
+/// an axis and the vertical that two cameras show.
 const SQUARE: f64 = 0.26;
 /// Cosine: with one camera, a vertical is within 60 degrees of the top of the picture.
 const TOWARD_TOP: f64 = 0.5;
 /// Sine of the angle between two cameras that is enough to compare them (17 degrees).
 const APART: f64 = 0.3;
 
-/// The direction up in the frame of the first camera. `cameras` turns that frame to the
-/// frame of each camera, and `axis` is the axis of the joint at the base. Many machines
-/// have an exactly vertical one, which is better than what the cameras say.
+/// Returns the direction up, in the frame of the first camera. `cameras` holds the turn from
+/// that frame to the frame of each camera. `axis` is the axis of the joint at the base. When it
+/// agrees with the cameras, the axis itself is the answer, because many machines have an
+/// exactly vertical one. Without such an axis, two cameras that look from different sides show
+/// the vertical well, but one camera shows it only as well as it is level.
 pub(crate) fn upward(cameras: &[Rotation3<f64>], axis: Unit<Vector3<f64>>) -> Unit<Vector3<f64>> {
     let own = |direction: Vector3<f64>| cameras.iter().map(move |turn| turn.inverse() * direction);
     let sides: Vec<Vector3<f64>> = own(Vector3::x()).collect();

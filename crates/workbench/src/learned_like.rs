@@ -11,7 +11,8 @@ use rand::{RngExt, SeedableRng, rngs::StdRng};
 use sim::{Clock, SimCamera, SimWorld, WebcamFaults, webcam_around};
 use vision::{Gray, Steady};
 
-/// Error of each axis, in degrees, and of each place, as a share of the reach.
+/// Errors that are given to the model: of each axis in degrees, and of each place as a
+/// share of the reach.
 const AXIS: f64 = 0.5;
 const PLACE: f64 = 0.01;
 const POINTS: usize = 30;
@@ -19,25 +20,31 @@ const POINTS: usize = 30;
 /// Where each tip should be.
 pub type Aim = Vec<(usize, Point3<f64>)>;
 
+/// A test setup: the true simulated machine and a slightly wrong model of it.
 pub struct Trial {
     world: SimWorld,
     cameras: Vec<SimCamera>,
+    /// The slightly wrong model.
     pub model: Mechanism,
     /// The first picture of each camera, taken at `start`.
     pub first: Vec<Steady>,
+    /// Joint positions of the first pictures.
     pub start: Vec<f64>,
+    /// The tips of the model.
     pub tips: Vec<Tip>,
     /// The spot of the true machine that each tip of the model stands for.
     spots: Vec<Point3<f64>>,
     random: StdRng,
 }
 
+/// A random direction of length 1.
 fn any_way(random: &mut StdRng) -> Vector3<f64> {
     let mut part = || random.random_range(-1.0..1.0);
     Vector3::new(part(), part(), part()).normalize()
 }
 
 impl Trial {
+    /// Builds the trial for the simulated machine of this name, with two poor cameras.
     pub fn new(name: &str) -> Self {
         let design = sim::design_by_name(name).unwrap();
         let (reach, start) = (design.reach(), design.start.clone());

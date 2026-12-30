@@ -25,6 +25,8 @@ struct Options {
     task: Task,
 }
 
+// What `arm` can be asked to do. A plain comment, because clap can show a doc comment
+// as help text.
 #[derive(Subcommand)]
 enum Task {
     /// Shows what the arm does now.
@@ -38,7 +40,9 @@ enum Task {
     Devices,
     /// Sets an output, for example a pump or a heater.
     Output {
+        /// The name of the output, as `devices` lists it.
         id: String,
+        /// In the unit of the output.
         #[arg(allow_negative_numbers = true)]
         value: f64,
     },
@@ -71,8 +75,11 @@ enum Task {
     },
     /// Gives the arm its size: the distance between the axes of two joints.
     Length {
+        /// The first joint, numbered from 1.
         first: usize,
+        /// The joint next to it.
         second: usize,
+        /// The distance between their axes.
         millimeters: f64,
     },
     /// Works with motion sequences.
@@ -92,18 +99,22 @@ enum Task {
     NewPlugin(template::NewPlugin),
 }
 
+// What `arm sequence` can be asked to do.
 #[derive(Subcommand)]
 enum SequenceTask {
     /// Lists the saved sequences.
     List,
     /// Opens a saved sequence.
     Open {
+        /// A name that `sequence list` shows.
         name: String,
     },
     /// Adds the present position as a step.
     Add {
+        /// Name of the step. Without one, the step gets a number.
         name: Option<String>,
     },
+    /// Saves the open sequence under its name.
     Save,
     /// Checks every step, and moves nothing.
     Check,
@@ -113,7 +124,9 @@ enum SequenceTask {
         #[arg(long)]
         area_is_clear: bool,
     },
+    /// Holds the running sequence.
     Pause,
+    /// Lets a held sequence go on.
     Resume,
 }
 
@@ -209,6 +222,8 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The export format that the name of a file asks for: "mjcf" for ".xml" or ".mjcf",
+/// else "urdf".
 fn format_of(file: &Path) -> &'static str {
     let ends = |end: &str| {
         let extension = file.extension();
@@ -221,6 +236,7 @@ fn format_of(file: &Path) -> &'static str {
     }
 }
 
+/// The command for a sequence task. `List` sends none and is handled before.
 fn sequence_command(task: SequenceTask) -> Command {
     match task {
         SequenceTask::List => unreachable!("answered before"),

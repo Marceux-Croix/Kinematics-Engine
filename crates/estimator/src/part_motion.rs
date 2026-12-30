@@ -1,9 +1,12 @@
-//! Finds how one rigid part moves when nothing is known of its joints, except that it turns
-//! about axes of one known direction.
+//! Finds how one rigid part moves when nothing is known of its joints, except the direction of
+//! the axes about which it turns.
 //!
-//! In every pose the part has a turn and a shift in the plane square to the axis. These and
-//! the places of its points are solved together. The size of the result is free: one camera
-//! sees a near small part and a far large one alike.
+//! What goes in: the pixels of some points of the part in several poses, the lens and the
+//! direction of the axis. What comes out: a turn and a shift of the part for each pose, in the
+//! plane at right angles to the axis, and the places of its points. All of these are solved
+//! together by damped least squares. The size of the result is free: one camera sees a near
+//! small part and a far large one alike. The step is needed for linkages, where the joints of a
+//! part can be found only after its motion is known.
 
 use crate::{Screw, residuals::pixel_by_position};
 use mechanism::Lens;
@@ -15,18 +18,23 @@ use nalgebra::{
 /// One point seen in one pose.
 #[derive(Clone, Copy)]
 pub(crate) struct Look {
+    /// The number of the pose among the poses of the calculation.
     pub pose: usize,
+    /// The number of the point among the points of the part.
     pub point: usize,
+    /// Where the point was seen.
     pub pixel: [f64; 2],
     /// How many times less exact than usual the pixel is.
     pub blur: f64,
 }
 
-/// Motion of a part in the plane square to `axis`, pose by pose.
+/// The motion of a part in the plane at right angles to an axis, pose by pose. The turn goes
+/// about the origin of the frame of the camera, then comes the shift.
 #[derive(Clone)]
 pub(crate) struct PartMotion {
+    /// The turn in each pose, in radians.
     pub turns: Vec<f64>,
-    /// Shift along the two sideways directions of the axis.
+    /// The shift in each pose, along the two directions of `Screw::sideways`.
     pub shifts: Vec<Vector2<f64>>,
     /// Places of the points at the reference pose.
     pub points: Vec<Point3<f64>>,
@@ -34,23 +42,33 @@ pub(crate) struct PartMotion {
     pub error: f64,
 }
 
-/// Poses farther out are added in steps of this size, in units of the motor.
+/// Poses farther from the reference are added in steps of this size, in the unit of the motor.
 const WIDER: f64 = 0.3;
+/// Most rounds of one solution.
 const ITERATIONS: usize = 25;
+/// The error in pixels of a point that is behind the camera.
 const BEHIND: f64 = 1e4;
 
+/// All that is needed to calculate the motion of one part.
 pub(crate) struct Part<'a> {
+    /// The lens of the camera.
     pub lens: &'a Lens,
+    /// The axis. Only its direction counts.
     pub axis: &'a Screw,
     /// Movement of the motor in each pose. The first is the reference.
     pub amounts: &'a [f64],
+    /// The sightings of the points of the part.
     pub looks: &'a [Look],
+    /// The usual tracking error in pixels.
     pub noise: f64,
 }
 
-/// The motion after the part went on about the same place, `farther` times as far. Between two
-/// looks a part can turn so far that no small step leads from one to the other.
+/// Returns the motion of a part that went on about the same place, `farther` times as far. It
+/// is the start for a new pose: between two poses a part can turn so far that no small step
+/// leads from one to the other.
 fn went_on(turn: f64, shift: Vector2<f64>, farther: f64) -> (f64, Vector2<f64>) {
+    /// A smaller turn than this (radians) counts as a straight shift, because its center is too
+    /// uncertain.
     const STRAIGHT: f64 = 1e-3;
     let next = turn * farther;
     if turn.abs() < STRAIGHT {
@@ -63,14 +81,17 @@ fn went_on(turn: f64, shift: Vector2<f64>, farther: f64) -> (f64, Vector2<f64>) 
 }
 
 impl Look {
-    /// How far off a prediction is. A place that is less exact counts less.
+    /// Returns predicted minus seen pixel, divided by the blur, so that a less exact pixel
+    /// counts less.
     fn miss(&self, found: &Point2<f64>) -> Vector2<f64> {
         (found - Point2::from(self.pixel)) / self.blur
     }
 }
 
 impl Part<'_> {
-    /// `start` holds a first guess of the points.
+    /// Finds the motion from a first guess of the places of the points. It begins with the
+    /// poses near the reference and adds the others step by step. `None` when a system cannot
+    /// be solved.
     pub fn solve(&self, start: Vec<Point3<f64>>) -> Option<PartMotion> {
         let poses = self.amounts.len();
         let mut motion = PartMotion {
@@ -108,8 +129,9 @@ impl Part<'_> {
         Some(motion)
     }
 
-    /// Poses that the start does not know follow from its points. `few` are those that it
-    /// knows, in its own order.
+    /// Finds the motion in all poses when it is known in a few of them. `points` are the places
+    /// of the points, `few` the known poses, and `rough` the motion in these, in the same
+    /// order.
     pub fn follow(
         &self,
         points: &[Point3<f64>],
@@ -133,7 +155,9 @@ impl Part<'_> {
         self.refine_all(motion)
     }
 
-    /// How many times as far the motor goes in one pose as in another one on the same side.
+    /// Returns how many times as far the motor went in `pose` as in the pose `known`. It
+    /// returns 1 when `known` is too near the reference, or when the two are on different sides
+    /// of it.
     fn farther(&self, known: usize, pose: usize) -> f64 {
         const LITTLE: f64 = 0.05;
         let [from, to] = [known, pose].map(|pose| self.amounts[pose]);
@@ -144,7 +168,7 @@ impl Part<'_> {
         }
     }
 
-    /// Solves all poses and points again from a good start.
+    /// Solves all poses and points again from a good start, and calculates the usual error.
     pub fn refine_all(&self, motion: PartMotion) -> Option<PartMotion> {
         let all: Vec<usize> = (0..self.amounts.len()).collect();
         let mut motion = self.refine(motion, &all)?;
@@ -152,8 +176,9 @@ impl Part<'_> {
         Some(motion)
     }
 
-    /// The place of one point that moves with a known motion, and how much it usually
-    /// misses. All looks must be of this point.
+    /// Returns the place of one point that moves with a known motion, and its usual error in
+    /// pixels. All sightings in `looks` must be of this point. `None` when there are fewer than
+    /// four, or when the point goes behind the camera.
     pub fn place_point(
         &self,
         motion: &PartMotion,
@@ -201,6 +226,7 @@ impl Part<'_> {
         Some((point, judge.usual_error(&alone)))
     }
 
+    /// Returns the motion of the part in space in one pose.
     fn place(&self, motion: &PartMotion, pose: usize) -> Isometry3<f64> {
         let [a, b] = self.axis.sideways();
         let shift = a * motion.shifts[pose].x + b * motion.shifts[pose].y;
@@ -210,11 +236,13 @@ impl Part<'_> {
         )
     }
 
+    /// Returns the pixel error of one sighting, or `None` when the point is behind the camera.
     fn error(&self, motion: &PartMotion, look: &Look) -> Option<Vector2<f64>> {
         let place = self.place(motion, look.pose) * motion.points[look.point];
         Some(look.miss(&self.lens.project(&place)?))
     }
 
+    /// Returns the middle pixel error over all sightings.
     fn usual_error(&self, motion: &PartMotion) -> f64 {
         let errors = self.looks.iter().map(|look| self.error(motion, look));
         let mut errors: Vec<f64> = errors.map(|e| e.map_or(BEHIND, |e| e.norm())).collect();
@@ -225,7 +253,9 @@ impl Part<'_> {
             .unwrap_or(f64::INFINITY)
     }
 
-    /// Damped least squares over the given poses. The points are eliminated first.
+    /// Improves the motion in the given poses and the places of the points, by damped least
+    /// squares. The first of `poses` must be the reference, which does not move. The points are
+    /// eliminated first, as in `solver`.
     fn refine(&self, mut motion: PartMotion, poses: &[usize]) -> Option<PartMotion> {
         let limit = 6.0 * self.noise;
         let looks: Vec<&Look> = self
@@ -313,6 +343,10 @@ impl Part<'_> {
         now.is_finite().then_some(motion)
     }
 
+    /// Returns one step: the change of the turn and shift of each pose, and the change of each
+    /// point. Both must be subtracted. `square` and `pull` are the system of the poses, `own`
+    /// that of each point, and `mixed` couples the two. `None` when the system cannot be
+    /// solved.
     #[allow(clippy::type_complexity)]
     fn step(
         &self,

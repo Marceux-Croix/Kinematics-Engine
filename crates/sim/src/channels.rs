@@ -12,6 +12,7 @@ use std::{
 pub const HEATER: &str = "heater";
 pub const THERMOMETER: &str = "thermometer";
 
+/// The outputs and sensors of a simulated machine.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChannelDesign {
     pub outputs: Vec<OutputInfo>,
@@ -60,13 +61,14 @@ impl ChannelDesign {
     }
 }
 
+/// The changing values of the devices.
 struct State {
     set: Vec<f64>,
     values: Vec<f64>,
     at: Duration,
 }
 
-/// Clones share the same devices.
+/// The simulated outputs and sensors. Clones share the same devices.
 #[derive(Clone)]
 pub struct SimChannels {
     design: Arc<ChannelDesign>,
@@ -80,6 +82,8 @@ impl SimChannels {
         Self::of(ChannelDesign::bench(), clock)
     }
 
+    /// Makes the devices of `design`, with every output at its safe value and every sensor
+    /// at rest.
     pub fn of(design: ChannelDesign, clock: Clock) -> Self {
         let state = State {
             set: design.outputs.iter().map(|output| output.safe).collect(),

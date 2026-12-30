@@ -42,14 +42,17 @@ pub struct Lesson {
     pub steady: Vec<Steady>,
     /// Motor positions in the first pictures.
     pub reference: Vec<f64>,
+    /// The lowest height that the machine reached while it was watched.
     pub floor: Option<f64>,
 }
 
+/// What a learning run tells the control loop.
 pub enum News {
     /// Share that is done, from 0 to 1.
     Progress(f64),
     /// What is understood so far. It is not the model.
     Draft(Box<Mechanism>),
+    /// The model is solved. Its limits are not searched yet.
     Learned(Box<Lesson>),
     /// The same model with measured limits, and the lowest place reached.
     Limits(Box<Mechanism>, Option<f64>),
@@ -57,18 +60,23 @@ pub enum News {
     Remark(String),
     /// Motor positions of every look, for the session record.
     Watched(Vec<Vec<f64>>),
+    /// A picture of the camera with this number, for the session record.
     Picture(usize, Frame),
+    /// The run finished.
     Done,
+    /// The run ended early, with the reason.
     Failed(String),
 }
 
 /// A learning run. It ends early when `cancel` is called.
 pub struct Learning {
+    /// Messages from the learning thread.
     pub news: mpsc::Receiver<News>,
     cancelled: Arc<AtomicBool>,
 }
 
 impl Learning {
+    /// Makes every further motor reading and goal of the run fail, so that it ends.
     pub fn cancel(&self) {
         self.cancelled.store(true, Ordering::SeqCst);
     }
@@ -77,6 +85,7 @@ impl Learning {
 /// The guarded motors, until the learning is cancelled.
 pub struct Cancellable {
     bus: GuardedBus,
+    /// Set to end the run.
     pub cancelled: Arc<AtomicBool>,
     /// While limits are searched, an arm that was stopped must not look like an arm
     /// at the end of its travel.
@@ -94,6 +103,8 @@ impl Cancellable {
         }
     }
 
+    /// Fails when the learning was cancelled, or, during the limit search, when the machine
+    /// is not ready.
     pub fn check(&self) -> Result<(), DeviceError> {
         if self.cancelled.load(Ordering::SeqCst) {
             return Err(DeviceError::Lost("learning was cancelled".into()));
@@ -129,6 +140,7 @@ impl MotorBus for Cancellable {
 pub struct Setup {
     pub bus: GuardedBus,
     pub cameras: Vec<Box<dyn Camera>>,
+    /// Obstacles that the search for the limits must keep clear of.
     pub blocks: Vec<Block>,
     pub plugins: PluginDesk,
     pub following: Following,
@@ -136,6 +148,7 @@ pub struct Setup {
     pub record_pictures: bool,
 }
 
+/// Starts a learning run on its own thread. It moves motors.
 pub fn start(setup: Setup) -> Learning {
     let (tell, news) = mpsc::channel();
     let cancelled = Arc::<AtomicBool>::default();
@@ -162,6 +175,7 @@ pub fn start(setup: Setup) -> Learning {
     Learning { news, cancelled }
 }
 
+/// The learning run: watches the machine, solves the model, then searches the limits.
 fn learn(
     mut bus: Cancellable,
     mut cameras: Vec<Box<dyn Camera>>,
@@ -264,6 +278,7 @@ fn learn(
     Ok(())
 }
 
+/// Wraps a camera so that its pictures also go to the news.
 fn recorded(index: usize, camera: Box<dyn Camera>, tell: mpsc::Sender<News>) -> Box<dyn Camera> {
     Box::new(RecordedCamera {
         camera,

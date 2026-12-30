@@ -5,6 +5,7 @@ use mechanism::Mechanism;
 use nalgebra::Point3;
 use thiserror::Error;
 
+/// Why no joint positions were found for a target.
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
 pub enum NoReach {
     #[error("the machine has no tip yet; learn it first")]
@@ -22,6 +23,8 @@ pub enum NoReach {
 /// The tip must come this near to its target, as a share of the arm's size.
 const NEAR_ENOUGH: f64 = 0.01;
 
+/// Returns joint positions that bring the tip of the machine to `target` without
+/// contact at that pose. The way there is not checked here; see `find_path`.
 pub fn tip_goal(
     model: &Mechanism,
     checker: &ContactChecker,

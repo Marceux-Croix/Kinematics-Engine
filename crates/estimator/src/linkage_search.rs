@@ -1,4 +1,9 @@
-//! Finds the loop and the machine with gears that explain best what one camera saw.
+//! Finds the machines that explain best what one camera saw of a linkage.
+//!
+//! What goes in: the observations with this camera first, and the points that one motor moves.
+//! What comes out: machines with a closed ring and machines with gears, the best first. To save
+//! time, the parts and the first machines come from a few poses, and only machines that come
+//! near the best one are solved with all poses.
 
 use crate::{
     Fit, Observations, Structure,
@@ -11,8 +16,9 @@ use crate::{
     wild_points::without_wild_points,
 };
 
-/// A crank whose first machines miss by more than this many times the least error is out.
+/// A crank is given up when its first machines have more than this many times the least error.
 const WORTH_MORE: f64 = 1.3;
+/// This many poses are enough for the first machines.
 const ENOUGH_POSES: usize = 30;
 
 /// A machine with its error, and the parts from which it was built.
@@ -23,10 +29,10 @@ pub(crate) struct Answer<'a> {
     pub parts: Parts<'a>,
 }
 
-/// The machines that the first camera shows, best first, solved with all the data in `seen`. The
-/// parts and the first machines come from `few` poses, and the parts only from those in which the
-/// motor moves alone. `own` are the points of this camera that the motor moves. All parts come
-/// back too: another camera may tell which of them are right.
+/// Returns the machines that the first camera shows, best first, and all parts that were tried.
+/// `seen` has all the data, `few` has fewer poses, and `few_single` has poses in which the
+/// motor moves alone. `own` are the points of this camera that the motor moves. Another camera
+/// may tell later which of the parts are right.
 pub(crate) fn answers<'a>(
     [seen, few, few_single]: [&'a Observations; 3],
     joint: usize,
@@ -35,8 +41,8 @@ pub(crate) fn answers<'a>(
     blank: &Fit,
     noise: f64,
 ) -> (Vec<Answer<'a>>, Vec<Parts<'a>>) {
-    // Each part that could be the crank gives its own machines. Only those that come near the
-    // best one are worth a full search.
+    // Each part that could be the crank gives machines of its own. A full search is worth its
+    // time only for those that come near the best one.
     let parts = find_parts(few_single, joint, own, structure, blank, noise);
     let contests: Vec<(Machines, Contest)> = parts
         .iter()
@@ -66,8 +72,8 @@ pub(crate) fn answers<'a>(
     (answers, parts)
 }
 
-/// The answer from all poses. Its axes stay parallel unless the pictures clearly show that they
-/// are not.
+/// Solves a machine with all poses. Its axes stay parallel unless the pictures clearly show
+/// that they are not.
 pub(crate) fn with_all<'a>(
     fit: Fit,
     seen: &Observations,
@@ -98,7 +104,8 @@ pub(crate) fn with_all<'a>(
     }
 }
 
-/// The data with fewer poses, spread evenly over the turns of the motor of `joint`.
+/// Returns the data with fewer poses, spread evenly over the turns of the motor of `joint`.
+/// Data with few poses comes back unchanged.
 pub(crate) fn thinned(seen: &Observations, joint: usize) -> Observations {
     let mut order: Vec<usize> = (1..seen.motors.len()).collect();
     if order.len() < ENOUGH_POSES {

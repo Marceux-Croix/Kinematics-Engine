@@ -65,9 +65,9 @@ test("the draft is shown beside the picture, with its label", () => {
   expect(drafted.at(-1)).toEqual(model);
   expect(figure().hidden).toBe(false);
   expect(figure().classList.contains("is-main")).toBe(false);
-  expect(figure().querySelector("figcaption")!.textContent).toBe("What it understands so far");
+  expect(figure().querySelector("figcaption")!.textContent).toBe("Learned so far");
   expect(document.querySelector(".picture figcaption")!.textContent).toBe(
-    "front camera: what it understands so far",
+    "front camera: learned so far",
   );
 });
 

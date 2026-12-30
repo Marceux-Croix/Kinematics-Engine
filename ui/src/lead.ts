@@ -4,6 +4,7 @@ import { button, make } from "./elements";
 import type { MainAction } from "./panels/panel";
 import type { Prompt } from "./prompt";
 
+/** The head of the side column: title, text, notice and main button. */
 export class Lead {
   readonly element = make("header", { className: "lead" });
   private readonly title = make("h1");
@@ -13,13 +14,16 @@ export class Lead {
   private readonly cancel = button("Not now", () => this.next?.cancel?.(), "btn");
   private readonly cost = make("p", { className: "cost" });
   private readonly act = make("div", { className: "act", hidden: true });
+  /** The action that a press on the main button runs. */
   private next: MainAction | null = null;
 
+  /** `onAction` runs when the main button is pressed. */
   constructor(private readonly onAction: (action: MainAction) => void) {
     this.act.append(this.main, this.cancel, this.cost);
     this.element.append(this.title, this.words, this.notice, this.act);
   }
 
+  /** Writes a new head. An empty part is hidden. */
   show({ title, lead, notice, action }: Prompt): void {
     this.next = action;
     write(this.title, title);

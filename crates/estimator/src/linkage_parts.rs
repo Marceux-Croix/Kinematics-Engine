@@ -1,8 +1,10 @@
-//! The rigid parts that one motor moves: a crank that turns just as the motor does, and its
-//! followers.
+//! Finds the rigid parts that one motor moves: a crank that turns just as the motor does, and
+//! the other parts (the followers).
 //!
-//! In a small turn another part can also seem to turn with the motor. So there may be several
-//! answers, and the error of the whole machine tells which one is right.
+//! What goes in: the points that one motor moves. What comes out: one or more sets of parts,
+//! each with another part as the crank. After a small turn, another part can also seem to turn
+//! with the motor. So there may be several sets, and the error of the whole machine tells later
+//! which one is right.
 
 use crate::{
     Fit, Observations, Structure,
@@ -13,32 +15,39 @@ use crate::{
     solver::{Free, solve},
 };
 
-/// Two axes that differ by less than this (radians) are one.
+/// Two axes that differ by less than this (radians, 3 degrees) are the same.
 const SAME_AXIS: f64 = 0.05;
+/// Fewer poses than this do not show the parts. The reference pose counts.
 const FEWEST_POSES: usize = 6;
+/// Fewer followers than this make no linkage. Two parts on one motor are the task of `coupled`.
 const FEWEST_FOLLOWERS: usize = 2;
+/// Most followers that are used.
 const MOST_FOLLOWERS: usize = 3;
 /// Most parts that are tried as the crank.
 const MOST_CRANKS: usize = 3;
-/// A few tracks that drift alike look like a part of their own. A third follower has at least
-/// this share of the points that the motor moves.
+/// A third follower must have at least this share of the points that the motor moves, because a
+/// few tracks with similar errors can look like a part of their own.
 const THIRD_SHARE: f64 = 0.15;
-/// When this share of the points still moves as one part that no joint explains, the machine
-/// is not known.
+/// When this share of the points still moves as one part that no joint explains, the machine is
+/// not known.
 const UNKNOWN_SHARE: f64 = 0.1;
 /// A machine that leaves out more than this share of the points is not known either.
 pub(crate) const MOST_LEFT_OUT: f64 = 1.0 / 3.0;
 
+/// A crank and its followers, as one camera shows them.
 #[derive(Clone)]
 pub(crate) struct Parts<'a> {
+    /// The poses in which only the motor of the crank moves.
     pub scene: Scene<'a>,
     /// An answer in which the joint carries only the crank.
     pub crank: Fit,
+    /// The other parts, the one with the most points first.
     pub followers: Vec<Group>,
 }
 
-/// One answer for each part that could be the crank. `own` are the points that the motor of
-/// `joint` moves.
+/// Returns one set of parts for each part that could be the crank. `own` are the points that
+/// the motor of `joint` moves, `single` has poses in which each joint moves alone, and `blank`
+/// holds a start for the lens. Empty when there are too few poses.
 pub(crate) fn find_parts<'a>(
     single: &'a Observations,
     joint: usize,
@@ -61,7 +70,8 @@ pub(crate) fn find_parts<'a>(
             cranks += 1;
             left.retain(|track| !part.tracks.contains(track));
             // A small crank looks almost the same when near and far are swapped. The other
-            // parts then turn about the wrong axis, so each has parts of its own.
+            // parts then seem to turn about another axis, so each version of the crank has its
+            // own followers.
             let twin = twin(&scene, &crank, own);
             for (part, crank) in [Some((part, crank)), twin].into_iter().flatten() {
                 found.extend(with_followers(scene.clone(), part, crank, own, structure));
@@ -71,7 +81,8 @@ pub(crate) fn find_parts<'a>(
     found
 }
 
-/// The crank with near and far swapped, when that explains about as many points.
+/// Returns the crank with near and far swapped, with the points that it explains. `None` when
+/// it is the same crank again or explains too few points.
 fn twin(scene: &Scene, crank: &Fit, own: &[usize]) -> Option<(Group, Fit)> {
     let data = scene.seen.only_poses(scene.poses[1..].iter().copied());
     let start = mirrored(crank, scene.joint)?;
@@ -89,6 +100,8 @@ fn twin(scene: &Scene, crank: &Fit, own: &[usize]) -> Option<(Group, Fit)> {
     (part.tracks.len() >= FEWEST).then_some((part, twin))
 }
 
+/// Finds the followers of a crank among the points that it does not explain. `None` when there
+/// are too few.
 fn with_followers<'a>(
     scene: Scene<'a>,
     part: Group,
@@ -128,14 +141,16 @@ fn with_followers<'a>(
 }
 
 impl<'a> Parts<'a> {
-    /// The joints of `fit` that belong to the linkage, the one with the motor first.
+    /// Returns the joints of `fit` that belong to the linkage, the one with the motor first.
+    /// `fit` must be a machine that was built from these parts, because its followers are then
+    /// the last joints.
     pub fn links(&self, fit: &Fit) -> Vec<usize> {
         let first = fit.screws.len() - self.followers.len();
         let added = first..fit.screws.len();
         std::iter::once(self.scene.joint).chain(added).collect()
     }
 
-    /// All parts with their motions, the crank first.
+    /// Returns all parts with their motions, the crank first.
     pub fn with_crank(&self) -> Vec<Group> {
         let (crank, joint) = (&self.crank, self.scene.joint);
         let turns = self.scene.amounts(crank.ratios[joint]);
@@ -151,8 +166,8 @@ impl<'a> Parts<'a> {
             .collect()
     }
 
-    /// The same parts, found again with the lens and the axis of `answer`. The first search
-    /// had to take a usual lens, and one small part had to show the axis.
+    /// Finds the parts again with the lens and the axis of `answer`. The first search had to
+    /// take a usual lens, and one small part had to show the axis.
     pub fn again(&self, answer: &Fit, own: &[usize], structure: &Structure) -> Option<Self> {
         let (scene, joint) = (&self.scene, self.scene.joint);
         let crank = self.crank_of(answer);
@@ -161,7 +176,8 @@ impl<'a> Parts<'a> {
         with_followers(scene.clone(), part, crank, own, structure)
     }
 
-    /// An answer in which the joint carries only the crank of `answer`.
+    /// Returns an answer in which the joint carries only the crank, with the lens, axis and
+    /// points of `answer`.
     pub fn crank_of(&self, answer: &Fit) -> Fit {
         let joint = self.scene.joint;
         let mut crank = self.crank.clone();
@@ -181,10 +197,12 @@ impl<'a> Parts<'a> {
         crank
     }
 
-    /// Whether `fit` leaves out too many points, or some that still move together.
+    /// Returns whether `fit` leaves out too many of the points in `own`, or some that still
+    /// move together.
     pub fn has_more(&self, fit: &Fit, own: &[usize]) -> bool {
         let left_out: Vec<usize> = own.iter().copied().filter(|&t| !fit.uses(t)).collect();
-        // With a wrong crank the axis is wrong too, and the leftovers show no parts.
+        // With a wrong crank the axis is wrong too, and the points that are left over then show
+        // no parts. So their number alone is enough.
         if left_out.len() as f64 > MOST_LEFT_OUT * own.len() as f64 {
             return true;
         }
@@ -194,6 +212,7 @@ impl<'a> Parts<'a> {
     }
 }
 
+/// Returns whether a part has at least this share of the points in `own`.
 fn is_share(part: &Group, share: f64, own: &[usize]) -> bool {
     part.tracks.len() as f64 >= share * own.len() as f64
 }

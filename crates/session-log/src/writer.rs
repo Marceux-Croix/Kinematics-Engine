@@ -9,14 +9,17 @@ use std::{
     time::Duration,
 };
 
+/// Writes one session. Writes are buffered, so call `flush` to get them to the files.
 pub struct SessionWriter {
     entries: BufWriter<File>,
     pictures: BufWriter<File>,
+    /// Size of the picture file, which is where the next picture goes.
     picture_bytes: u64,
 }
 
 impl SessionWriter {
-    /// Makes a new session folder. Fails when the folder already has a session.
+    /// Makes a new session folder and writes the start entry. Fails when the folder already has a
+    /// session.
     pub fn create(
         folder: &Path,
         motors: Vec<MotorInfo>,
@@ -47,12 +50,15 @@ impl SessionWriter {
         Ok(writer)
     }
 
+    /// Appends one event. `time` is the time since the session started.
     pub fn add(&mut self, time: Duration, event: Event) -> Result<(), LogError> {
         let mut line = serde_json::to_vec(&Entry { time, event }).map_err(std::io::Error::from)?;
         line.push(b'\n');
         Ok(self.entries.write_all(&line)?)
     }
 
+    /// Appends the picture of camera number `camera`: its pixels to the picture file and an entry
+    /// that points at them.
     pub fn add_picture(
         &mut self,
         time: Duration,
@@ -76,6 +82,7 @@ impl SessionWriter {
         )
     }
 
+    /// Writes all buffered data to the files.
     pub fn flush(&mut self) -> Result<(), LogError> {
         self.pictures.flush()?;
         Ok(self.entries.flush()?)

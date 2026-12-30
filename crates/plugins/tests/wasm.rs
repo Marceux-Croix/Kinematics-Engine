@@ -187,6 +187,29 @@ fn a_version_that_fails_later_gives_way_to_the_old_one() {
     assert!(slot.returned.as_deref().unwrap().contains("crashed"));
 }
 
+/// The old version fails once while it catches up, and works at the next call.
+#[test]
+fn an_old_version_that_fails_once_stays_in_reserve() {
+    let folder = folder();
+    let small = picture(64, 48);
+    // A place that is not a number makes the answer to the third picture a bad one.
+    let once = "(if (i32.eq (global.get $calls) (i32.const 3)) \
+                (then (global.set $x (f64.const nan))))";
+    write(folder.path(), "tracker", "1", &tracker(1.0, once));
+    let mut slot = Slot::load(folder.path(), false, &[]).unwrap();
+    slot.call(&start(&small)).unwrap();
+    slot.call(&next()).unwrap();
+    let later = "(if (i32.gt_u (global.get $calls) (i32.const 3)) (then (unreachable)))";
+    write(folder.path(), "tracker", "2", &tracker(1.0, later));
+    slot.swap(folder.path(), &[start(&small), next()]).unwrap();
+    slot.call(&next()).unwrap();
+    // Version 2 crashes, and version 1 gives its one bad answer.
+    assert!(matches!(slot.call(&next()), Err(Fault::Nonsense(_))));
+    assert_eq!(slot.manifest().version, "2");
+    assert_eq!(x_of(&slot.call(&next()).unwrap()), 13.0);
+    assert_eq!(slot.manifest().version, "1");
+}
+
 #[test]
 fn controls_stay_inside_their_limits() {
     let folder = folder();

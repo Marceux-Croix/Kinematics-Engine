@@ -97,3 +97,22 @@ fn bad_programs_are_contained() {
         assert!(slot.call(&Call::Next { now: picture(3) }).is_err());
     }
 }
+
+/// The call is far larger than the pipe to the program.
+#[test]
+fn a_program_that_does_not_read_is_given_up_in_time() {
+    let folder = plugin("deaf");
+    let mut slot = Slot::load(folder.path(), true, &[]).unwrap();
+    let call = Call::Start {
+        first: picture(5),
+        moving: vec![],
+        settings: vec![Setting {
+            name: "x".repeat(4 << 20),
+            value: 0.0,
+        }],
+    };
+    let begun = Instant::now();
+    let fault = slot.call(&call).unwrap_err();
+    assert!(matches!(fault, Fault::Slow), "{fault}");
+    assert!(begun.elapsed().as_secs_f64() < 5.0);
+}

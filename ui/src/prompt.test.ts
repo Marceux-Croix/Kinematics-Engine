@@ -21,7 +21,7 @@ test("the safety check comes before the action of any screen", () => {
 test("a screen that needs the model leads to Learn until there is one", () => {
   const places: string[] = [];
   const { action, lead } = prompt(ready, fresh, screen(true), "", (name) => places.push(name));
-  expect(lead).toContain("learn itself first");
+  expect(lead).toContain("Learn the machine first");
   action?.act?.();
   expect(places).toEqual(["Learn"]);
   expect(prompt(ready, { ...fresh, model }, screen(true), "", go).action).toBe(own);

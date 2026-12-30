@@ -1,4 +1,4 @@
-/** Shapes of the machine's links, placed by joint positions. */
+/** Shapes of the machine's links (its rigid parts), placed by joint positions. */
 
 import {
   type BufferGeometry,
@@ -16,12 +16,16 @@ import { linkPoses } from "./kinematics";
 import { radiiOf, shellOf } from "./linkShape";
 import type { Mechanism } from "./protocol";
 
+/** The axis along which the 3D library makes a capsule (a bar with round ends). */
 const UP = new Vector3(0, 1, 0);
 
+/** The drawn parts of one machine. */
 export class ArmMesh {
   readonly group = new Group();
   private readonly links: Group[];
 
+  /** `ghost` draws the pale copy that shows a goal. A part is drawn as a shell around its points
+   * when it is wide, else as bars. */
   constructor(
     private readonly model: Mechanism,
     private readonly ghost: boolean,
@@ -70,6 +74,7 @@ export class ArmMesh {
     });
   }
 
+  /** Moves every part to these joint positions. */
   place(positions: number[]): void {
     linkPoses(this.model, positions).forEach((pose, index) => {
       const link = this.links[index]!;
@@ -78,6 +83,7 @@ export class ArmMesh {
     });
   }
 
+  /** Makes one link glow, or none. The ghost never glows. */
   highlight(link: number | null): void {
     if (this.ghost) return;
     this.links.forEach((group, index) => {
@@ -88,11 +94,13 @@ export class ArmMesh {
     });
   }
 
+  /** Returns the number of the link that a drawn shape belongs to, or null. */
   linkOf(object: Object3D): number | null {
     const link: unknown = object.parent?.userData.link;
     return typeof link === "number" ? link : null;
   }
 
+  /** Frees the graphics memory and removes the parts from the scene. */
   dispose(): void {
     for (const mesh of this.links.flatMap((link) => link.children) as Mesh<BufferGeometry, MeshStandardMaterial>[]) {
       mesh.geometry.dispose();

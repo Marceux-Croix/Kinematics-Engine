@@ -1,10 +1,11 @@
 //! Joins what two cameras learned of one linkage.
 //!
-//! The cameras share no points, and the axes of a linkage are parallel, so the axes alone do not
-//! tell how the two answers lie to each other. The motions do. Each part turns alike in both
-//! answers, and one change of size, turn and place in the plane brings all its shifts from one
-//! answer to the other. How far one is shifted along the axes no picture shows, and nothing
-//! depends on it.
+//! What goes in: the parts and their motions as each of two cameras learned them alone. What
+//! comes out: one answer with both cameras and the points of both. The cameras share no points,
+//! and the axes of a linkage are parallel, so the axes alone do not tell how the two answers
+//! lie to each other. The motions do. Each part turns alike in both answers, and one change of
+//! size, turn and place in the plane brings all its shifts from one answer to the other. No
+//! picture shows how far one answer is shifted along the axes, and nothing depends on it.
 
 use crate::{Fit, Observations, Screw, bodies::Group, wild_points::usual};
 use mechanism::Lens;
@@ -12,21 +13,27 @@ use nalgebra::{Complex, Isometry3, Matrix2, Matrix3, Rotation3, Translation3, Ve
 
 /// The parts that one camera shows, in its own frame. The crank comes first.
 pub(crate) struct Shown {
+    /// The lens of the camera.
     pub lens: Lens,
     /// The axis of the crank.
     pub axis: Screw,
+    /// The parts with their motions.
     pub parts: Vec<Group>,
 }
 
-/// A change in the plane: `size_and_turn * place + shift`, with places as complex numbers.
+/// A change in the plane: `size_and_turn * place + shift`, with places as complex numbers (x is
+/// the real part, y the imaginary part). The product with a complex number is a turn and a
+/// change of size in one.
 #[derive(Clone, Copy, Debug)]
 struct Change {
+    /// Its length is the size factor, its angle the turn.
     size_and_turn: Complex<f64>,
+    /// The shift, after the change of size and the turn.
     shift: Complex<f64>,
 }
 
 impl Shown {
-    /// The middle of the points along the axis.
+    /// Returns the mean place of the points along the axis.
     fn height(&self) -> f64 {
         let along = *self.axis.direction;
         let points = self.parts.iter().flat_map(|part| &part.motion.points);
@@ -35,8 +42,9 @@ impl Shown {
     }
 }
 
-/// Puts the camera of `other` and its points into `fit`, an answer that has the parts `ours` on
-/// its joints `links`. It is camera `camera` there.
+/// Returns `fit` with camera `camera` and its points taken from `other`. `fit` has the parts
+/// `ours` on its joints `links`. `data` tells which track belongs to which camera. `None` when
+/// the motions do not show how the two lie to each other.
 pub(crate) fn join_view(
     fit: &Fit,
     links: &[usize],
@@ -45,7 +53,8 @@ pub(crate) fn join_view(
     data: &Observations,
     camera: usize,
 ) -> Option<Fit> {
-    // The crank is known in both. Each other part is the one that turns most like it.
+    // The crank comes first in both. Each other part of `other` belongs to the part of `ours`
+    // that turns most like it.
     let same = |index: usize| -> usize {
         let apart = |part: usize| -> f64 {
             let turns = |shown: &Shown, at: usize| shown.parts[at].motion.turns.clone();
@@ -79,8 +88,10 @@ pub(crate) fn join_view(
 
 /// Puts the points of every camera at the same usual height along the axes, when all axes are
 /// parallel. No picture shows how far one camera is shifted along them, so a solution can move
-/// it far away with all its points.
+/// a camera far away with all its points. The pictures do not change. With axes that are not
+/// parallel, the fit comes back unchanged.
 pub(crate) fn level(mut fit: Fit, seen: &Observations) -> Fit {
+    /// Largest angle between axes that count as parallel, in radians.
     const PARALLEL: f64 = 0.02;
     let solved = || (0..fit.screws.len()).filter(|&joint| fit.solved[joint]);
     let Some(along) = solved().next().map(|joint| *fit.screws[joint].direction) else {
@@ -118,8 +129,10 @@ pub(crate) fn level(mut fit: Fit, seen: &Observations) -> Fit {
     fit
 }
 
-/// The change that brings the second part of each pair to the motion of the first. A place that
-/// goes from `x` to `turn * x + shift` in every pose does so after the change too.
+/// Returns the change that brings the second part of each pair to the motion of the first, by
+/// least squares over all poses. `None` when the motions do not show it. The rule behind the
+/// equations: a place that goes from `x` to `turn * x + shift` in every pose must do so after
+/// the change too.
 fn change<'a>(pairs: impl Iterator<Item = (&'a Group, &'a Group)>) -> Option<Change> {
     let complex = |shift: &Vector2<f64>| Complex::new(shift.x, shift.y);
     let mut square = Matrix2::<Complex<f64>>::zeros();
@@ -143,8 +156,8 @@ fn change<'a>(pairs: impl Iterator<Item = (&'a Group, &'a Group)>) -> Option<Cha
     })
 }
 
-/// Takes places of the other camera to the frame of the first, after the change of size that
-/// comes with it.
+/// Returns the size factor and the place that take points of the other camera to the frame of
+/// the first. The size factor applies first.
 fn place_of(ours: &Shown, other: &Shown, change: Change) -> (f64, Isometry3<f64>) {
     let frame = |axis: &Screw| {
         let [a, b] = axis.sideways();

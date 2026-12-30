@@ -4,12 +4,14 @@ use device::{DeviceError, InputBus, InputInfo, OutputBus, OutputInfo, Reading};
 use protocol::OutputValue;
 use safety::GuardedBus;
 
+/// The outputs and inputs that the machine has.
 pub struct Channels {
     pub outputs: Vec<OutputInfo>,
     pub inputs: Vec<InputInfo>,
 }
 
 impl Channels {
+    /// Asks the safety process which outputs and inputs there are.
     pub fn of(bus: &mut GuardedBus) -> Result<Self, DeviceError> {
         Ok(Self {
             outputs: bus.outputs()?,
@@ -17,6 +19,7 @@ impl Channels {
         })
     }
 
+    /// What each output is set to.
     pub fn values(&self, bus: &GuardedBus) -> Vec<OutputValue> {
         let values = bus.output_values().into_iter();
         values

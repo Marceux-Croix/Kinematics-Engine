@@ -5,9 +5,12 @@ use mechanism::{CameraModel, link_poses};
 use nalgebra::{Isometry3, Point3, Vector3};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 
+/// A point on the surface of a link.
 pub struct SurfacePoint {
     pub link: usize,
+    /// Place in the frame of the link.
     pub place: Point3<f64>,
+    /// Direction away from the surface, in the frame of the link.
     outward: Vector3<f64>,
 }
 
@@ -59,6 +62,7 @@ pub fn see_points(
         .collect()
 }
 
+/// Returns whether clutter or another link is between the point and the eye.
 fn hidden(
     design: &ArmDesign,
     poses: &[Isometry3<f64>],

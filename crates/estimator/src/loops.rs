@@ -1,29 +1,36 @@
-//! Closed loops in the fit: two links that a pin holds together.
+//! Closed rings of links (loops) in the calculation.
 //!
-//! No motor drives a passive joint. Its position follows from the driven joints, because
-//! the pin must stay on both links. It is found by following the loop from the reference
-//! pose in small steps, as `mechanism::solve_passive` does, so it never flips over. How it
-//! changes with each unknown of the fit follows from the same equations.
+//! What goes in: a fit with pins, and the positions of the joints that motors drive. What comes
+//! out: the positions of all joints, and how they change with each unknown. No motor drives a
+//! passive joint. Its position follows from the other joints, because a pin must stay on both
+//! of its links. The calculation follows the ring from the reference pose in small steps, as
+//! `mechanism::solve_passive` does, so it does not flip over to the other way of closing the
+//! ring. The solver needs the changes with each unknown, which follow from the same equations.
 
 use crate::{Fit, Screw};
 use nalgebra::{DMatrix, DVector, Isometry3, Point3, Vector3};
 
-/// Two links, named by their joints, that turn about a common axis. `None` is the link on
-/// which the machine stands. The axis is given at the reference pose.
+/// A pin that holds two links together, so that both turn about a common axis.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pin {
+    /// The two links, named by the numbers of their joints. `None` is the base on which the
+    /// machine stands.
     pub links: [Option<usize>; 2],
+    /// The common axis at the reference pose.
     pub axis: Screw,
 }
 
-/// Numbers per pin: two for its direction and two for its place.
+/// Unknowns of each pin: two for the direction of its axis and two for the place of the axis.
 pub(crate) const PIN_SIZE: usize = 4;
-/// Largest change of a driven joint between two solved poses.
+/// Largest change of a driven joint in one step along the ring, in radians or units of length.
 const STRIDE: f64 = 0.1;
+/// Most steps along the ring for one pose.
 const MOST_STRIDES: usize = 200;
+/// Most rounds that close the ring after each step.
 const ITERATIONS: usize = 12;
-/// The pin is held at two places on its axis, this share of its distance from the camera
-/// to each side.
+/// A pin is checked at two places on its axis, so that the links can also not tilt against each
+/// other. This is the distance of each place from the middle, as a share of the distance to the
+/// camera.
 const HALF: f64 = 0.05;
 
 /// The state of all loops in one pose.
@@ -33,13 +40,17 @@ pub(crate) struct Closed {
     pub positions: Vec<f64>,
     /// For each joint, how its position changes with the shared unknowns.
     pub slopes: Vec<Vec<(usize, f64)>>,
-    /// What keeps the pins apart, as shares of their distance from the camera, and how it
-    /// changes with the shared unknowns.
+    /// How far the pins are open: for each pin the distance between its two links at both
+    /// places (six numbers), as shares of the distance of the pin from the camera.
     pub gap: DVector<f64>,
+    /// How `gap` changes with the shared unknowns. Empty when it was not asked for.
     pub gap_slopes: DMatrix<f64>,
 }
 
-/// `driven` holds the positions of the driven joints. Those of passive joints do not matter.
+/// Calculates the positions of the passive joints in one pose, so that the pins stay together
+/// as well as possible. `driven` holds the position of every joint; those of passive joints are
+/// ignored. With `with_slopes` the result also tells how the positions and the gaps change with
+/// the unknowns.
 pub(crate) fn close(fit: &Fit, driven: &[f64], with_slopes: bool) -> Closed {
     let passive: Vec<usize> = (0..driven.len()).filter(|&j| fit.is_passive(j)).collect();
     let mut positions = driven.to_vec();
@@ -97,18 +108,23 @@ pub(crate) fn close(fit: &Fit, driven: &[f64], with_slopes: bool) -> Closed {
     closed
 }
 
+/// Returns a matrix with a very small amount added to its diagonal, so that it can always be
+/// inverted.
 fn damped(square: DMatrix<f64>) -> DMatrix<f64> {
     let size = square.nrows();
     let damping = 1e-9 * square.trace().max(1e-12);
     square + DMatrix::identity(size, size) * damping
 }
 
+/// Returns the change of the unknowns that explains `error` best, when `effect` tells how each
+/// unknown changes it. `None` when the system cannot be solved.
 fn least_squares(effect: &DMatrix<f64>, error: &DVector<f64>) -> Option<DVector<f64>> {
     let square = damped(effect.tr_mul(effect));
     Some(square.cholesky()?.solve(&effect.tr_mul(error)))
 }
 
-/// Two places on the axis of a pin, and one over its distance from the camera.
+/// Returns two places on the axis of a pin, and one divided by the distance of the pin from the
+/// camera.
 fn places(pin: &Pin) -> ([Point3<f64>; 2], f64) {
     let distance = pin.axis.through.coords.norm().max(1e-9);
     let along = pin.axis.direction.into_inner() * (HALF * distance);
@@ -118,17 +134,20 @@ fn places(pin: &Pin) -> ([Point3<f64>; 2], f64) {
     )
 }
 
+/// Returns the joints from the base to a link. Empty for the base itself.
 fn chain(fit: &Fit, link: Option<usize>) -> Vec<usize> {
     link.map_or(vec![], |link| fit.structure.chain(link))
 }
 
+/// Returns the motion of the link at the end of a chain, for the given joint positions.
 fn motion(fit: &Fit, positions: &[f64], chain: &[usize]) -> Isometry3<f64> {
     chain.iter().fold(Isometry3::identity(), |total, &joint| {
         total * fit.screws[joint].motion(positions[joint])
     })
 }
 
-/// The distance between the two links at both places of each pin.
+/// Returns the distance between the two links at both places of each pin, as shares of the
+/// distance from the camera.
 fn gap(fit: &Fit, positions: &[f64]) -> DVector<f64> {
     let mut gap = DVector::zeros(6 * fit.pins.len());
     for (index, pin) in fit.pins.iter().enumerate() {
@@ -145,8 +164,9 @@ fn gap(fit: &Fit, positions: &[f64]) -> DVector<f64> {
     gap
 }
 
-/// Calls `visit` for each joint that moves a place of a pin, with the row, the joint, the
-/// motion before it, the sign, and the place as seen from the joint after its movement.
+/// Calls `visit` for each joint that moves a place of a pin. It gets the row in the list of
+/// gaps, the number of the joint, the motion of the joints before it, the factor for the gap
+/// (negative for the second link), and the place as this joint has it after its own movement.
 fn visit(
     fit: &Fit,
     positions: &[f64],
@@ -168,6 +188,7 @@ fn visit(
     }
 }
 
+/// Returns how the gaps change with the position of each passive joint.
 fn by_position(fit: &Fit, positions: &[f64], passive: &[usize]) -> DMatrix<f64> {
     let mut effect = DMatrix::zeros(6 * fit.pins.len(), passive.len());
     visit(fit, positions, |row, joint, before, sign, far| {
@@ -179,6 +200,7 @@ fn by_position(fit: &Fit, positions: &[f64], passive: &[usize]) -> DMatrix<f64> 
     effect
 }
 
+/// Returns how the gaps change with each shared unknown while the passive joints stand still.
 fn by_unknown(fit: &Fit, positions: &[f64]) -> DMatrix<f64> {
     let mut effect = DMatrix::zeros(6 * fit.pins.len(), fit.shared_size());
     visit(fit, positions, |row, joint, before, sign, far| {
@@ -222,6 +244,7 @@ fn by_unknown(fit: &Fit, positions: &[f64]) -> DMatrix<f64> {
     effect
 }
 
+/// Adds a vector to three rows of one column.
 fn add(effect: &mut DMatrix<f64>, row: usize, column: usize, value: &Vector3<f64>) {
     let mut place = effect.fixed_view_mut::<3, 1>(row, column);
     place += value;
@@ -326,6 +349,7 @@ mod tests {
             is_strained: false,
             has_unknown_part: false,
             has_short_turn: false,
+            shared_tilt: None,
             others: vec![],
             pixel_error: 0.3,
             noise: 0.3,
