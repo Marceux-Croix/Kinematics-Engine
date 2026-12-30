@@ -44,6 +44,7 @@ mod bodies;
 mod cameras;
 mod choose_facts;
 mod coupled;
+mod decided;
 mod dolly;
 mod drives;
 mod evidence;

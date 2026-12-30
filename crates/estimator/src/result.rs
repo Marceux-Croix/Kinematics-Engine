@@ -8,6 +8,7 @@
 
 use crate::{
     Fit, Observations, Pin,
+    decided::is_decided,
     model::{CAMERA_SIZE, ONLY_SLIDES},
     place_errors::place_errors,
     residuals::Motions,
@@ -28,7 +29,8 @@ const FEWEST_POINTS: usize = 8;
 /// z points up. Joint positions count from the reference pose, and each range covers only
 /// positions that the machine has already visited. Lengths have no unit until the user gives
 /// one known length. `motors` holds the address of each motor. A motor that moves nothing that
-/// a camera sees has no joint, and a note says so.
+/// a camera sees has no joint, and a note says so. A link gets only points that are surely on
+/// it.
 pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> Mechanism {
     let seen = &fit.structure.as_joints(seen);
     let root = root_frame(fit);
@@ -55,6 +57,7 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
         let points: Vec<_> = places.points[joint]
             .iter()
             .zip(&errors.points[joint])
+            .filter(|((track, _), _)| is_decided(fit, seen, *track))
             .map(|((_, point), error)| with_error(*point, *error))
             .collect();
         let [tilt, shift] = screw_deviation(fit, joint);
