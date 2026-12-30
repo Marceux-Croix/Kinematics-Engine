@@ -1,7 +1,7 @@
 # Test results
 
 In the simulation, the program learned the whole robot arm in 15 of 20 runs of the last complete test, with one webcam in a
-recommended position. With two webcams it was 18 of 18. For other machines it is not reliable yet.
+recommended position. With two webcams it was 18 of 19, and one run has not ended. For other machines it is not reliable yet.
 
 All tests used simulated machines and simulated webcams. The robots have the shape of real products, and the pictures have the
 faults of a cheap webcam: noise, blur, unstable focus and compression. No test with a real robot has been done yet.
@@ -40,8 +40,8 @@ Again no joint was wrong in the runs that have ended. But one webcam did **not**
 
 | | Requirement | One webcam, 1920 x 1080 | Two webcams, 1920 x 1080 | One webcam, 1280 x 720 |
 |---|---|---|---|---|
-| Runs that learned all six joints, recommended positions | at least 16 of 20 | **15 of 20, not met** | 18 of 18, two runs have not ended | **13 of 20, not met** |
-| Typical (median) error of the tip position, recommended positions | at most 2% of the arm's length | 0.24% | 0.18% | 0.32% |
+| Runs that learned all six joints, recommended positions | at least 16 of 20 | **15 of 20, not met** | 18 of 19, one run has not ended | **13 of 20, not met** |
+| Typical (median) error of the tip position, recommended positions | at most 2% of the arm's length | 0.24% | 0.19% | 0.32% |
 | Runs that learned all six joints, random positions | goal: 8 of 10 | 7 of 10 | 6 of 10 | 5 of 10 |
 
 The [report of the third test](../trials/scene-trial-exam-3.md) has all runs and the causes. The causes were corrected. A

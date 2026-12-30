@@ -54,7 +54,7 @@ Every test so far used simulated machines. No real machine has been learned yet.
 
 | Simulated machine | Does it work? | Test |
 |---|---|---|
-| Robot arms with six joints: the shapes of the SO-101, the Dobot CR10 and the Techman TM12 | **Yes, mostly** | With one webcam in a recommended position, the program learned the whole arm in 15 of 20 runs. With two webcams it was 18 of 18 |
+| Robot arms with six joints: the shapes of the SO-101, the Dobot CR10 and the Techman TM12 | **Yes, mostly** | With one webcam in a recommended position, the program learned the whole arm in 15 of 20 runs. With two webcams it was 18 of 19, and one run has not ended |
 | Four-bar linkage: four connected bars, moved by one motor | **Partly** | It learned all bars in 22 of 40 runs, always correctly. In the others it said that it was not sure |
 | Robot hand with 16 motors | **Not reliably** | Four runs found 14, 12, 11 and 0 of the joints |
 | Machine with parts that slide | **No** | Six runs, and the program did not learn a moving part |
