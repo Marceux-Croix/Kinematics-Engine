@@ -1,6 +1,6 @@
 //! A pinboard wall with potted plants whose leaves sway, and a checked tablecloth.
 
-use super::paint::{Color, grain, lit, smooth};
+use crate::paint::{Color, grain, lit, smooth};
 use crate::{cell_noise::cell_value, scene::WALL_AWAY};
 use std::f64::consts::TAU;
 

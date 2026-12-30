@@ -31,6 +31,15 @@ pub fn grain(color: Color, place: [f64; 2], size: f64, strength: f64) -> Color {
     lit(color, 1.0 + 2.0 * strength * (value - 0.5))
 }
 
+/// Distance from a place to the straight line between two ends.
+pub fn off_segment([x, y]: [f64; 2], from: [f64; 2], to: [f64; 2]) -> f64 {
+    let along = [to[0] - from[0], to[1] - from[1]];
+    let at = [x - from[0], y - from[1]];
+    let length = along[0] * along[0] + along[1] * along[1];
+    let part = ((at[0] * along[0] + at[1] * along[1]) / length.max(1e-12)).clamp(0.0, 1.0);
+    (at[0] - part * along[0]).hypot(at[1] - part * along[1])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -44,6 +53,12 @@ mod tests {
             assert!((0.0..=1.0).contains(&value(at)));
         }
         assert_ne!(value(0.0), value(0.5));
+    }
+
+    #[test]
+    fn the_distance_to_a_line_stops_at_its_ends() {
+        let off = |place| off_segment(place, [0.0, 0.0], [1.0, 0.0]);
+        assert_eq!([off([0.5, 0.2]), off([1.3, 0.4])], [0.2, 0.5]);
     }
 
     #[test]

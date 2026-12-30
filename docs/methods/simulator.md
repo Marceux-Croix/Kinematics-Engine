@@ -99,7 +99,8 @@ The simulator draws what each webcam would see.
 - **Lens:** the picture is bent a little, as in a real webcam ($k_1 = -0.08$, $k_2 = 0.02$; the
   [calculation](calculation.md#predict-the-pictures) explains these numbers).
 - **Background:** around the real shapes there are different rooms, for example a plain wall, a desk, a shelf, a carpet, a curtain that moves, screens
-  that change, and a person who walks by.
+  that change, a person who walks by, a workbench with tools on a pegboard, a window with blinds, and laboratory
+  shelves.
 
 **Files:** `crates/sim/src/render.rs`, `crates/sim/src/raster.rs`, `crates/sim/src/mesh.rs`, `crates/sim/src/scene.rs`,
 `crates/sim/src/film.rs`
