@@ -7,6 +7,7 @@ use crate::{
     outline::Sight,
     parallel, region,
     solid::{Cube, Solid},
+    standing,
     trust::Trust,
     views::different,
 };
@@ -74,7 +75,11 @@ impl<'a> Looks<'a> {
 
     /// The solid of each part in `links`. `None` for a part with too few points.
     pub fn carve(&self, links: &[usize], size: f64) -> Vec<Option<Solid>> {
-        let made = parallel::each(links, |&link| self.part(link, size));
+        let own = |&link: &usize| region::kept_points(self.mechanism, link);
+        let all: Vec<usize> = (0..self.mechanism.links.len()).collect();
+        let mut points: Vec<_> = all.iter().map(own).collect();
+        standing::confirmed(self.mechanism, self.sights, &self.poses, &mut points);
+        let made = parallel::each(links, |&link| self.part(link, &points[link], size));
         let has_solid: Vec<bool> = made.iter().map(Option::is_some).collect();
         let parts: Vec<Part> = made.into_iter().flatten().collect();
         let trusts = self.trusts(&parts);
@@ -117,8 +122,8 @@ impl<'a> Looks<'a> {
             .collect()
     }
 
-    fn part(&self, link: usize, size: f64) -> Option<Part> {
-        let (grid, inside) = region::region(self.mechanism, link, size)?;
+    fn part(&self, link: usize, points: &[Point3<f64>], size: f64) -> Option<Part> {
+        let (grid, inside) = region::region(self.mechanism, link, points, size)?;
         let mut counts = vec![false; self.sights.len()];
         for (number, camera) in self.mechanism.cameras.iter().enumerate() {
             let own = |index: &usize| self.sights[*index].camera == number;
@@ -136,7 +141,7 @@ impl<'a> Looks<'a> {
             link,
             grid,
             inside,
-            points: region::kept_points(self.mechanism, link)?,
+            points: points.to_vec(),
             counts,
         })
     }
@@ -287,6 +292,36 @@ mod tests {
         for side in [-0.135, 0.135] {
             assert_eq!(at(Point3::new(0.6, side, 0.135)), Cube::Carved);
         }
+    }
+
+    #[test]
+    fn a_point_that_the_pictures_contradict_does_not_start_the_part() {
+        let mut machine = machine();
+        // The pictures come from the true bar. One followed point is beside it, in free space.
+        let sights = sights(&machine, Mark::Free);
+        let beside = Point3::new(0.5, 0.45, 0.0);
+        machine.links[1]
+            .points
+            .push(Learned::estimated(beside, 0.0));
+        let looks = Looks::new(&machine, &sights).unwrap();
+        let solid = looks.carve(&[1], 1.0).remove(0).unwrap();
+        let top = solid.grid.first.y + solid.grid.step * solid.grid.size[1] as f64;
+        assert!(top < 0.3, "{top}");
+    }
+
+    #[test]
+    fn a_part_with_many_contradicted_points_gets_no_shape() {
+        let mut machine = machine();
+        let sights = sights(&machine, Mark::Free);
+        let count = machine.links[1].points.len();
+        for at in 0..count / 5 {
+            let beside = Point3::new(0.5 + 1e-4 * at as f64, 0.45, 0.0);
+            machine.links[1]
+                .points
+                .push(Learned::estimated(beside, 0.0));
+        }
+        let looks = Looks::new(&machine, &sights).unwrap();
+        assert!(looks.carve(&[1], 1.0).remove(0).is_none());
     }
 
     #[test]
