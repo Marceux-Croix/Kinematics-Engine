@@ -35,7 +35,10 @@ The core of the program must not know which arm it moves or which operating syst
 
 The program must learn a machine without being told what it is.
 
-- You never select a type of machine and never describe how it is built.
+- You never select a type of machine, and the program never asks you to describe how it is built.
+- One kind of help is allowed since 2026-12-30: after the program has learned the machine by itself, you may state how
+  two axes lie to each other (parallel, at a right angle, or meeting). The program weighs this against the pictures and
+  never requires it ([decision 0011](decisions/0011-evidence-from-outside-the-pictures.md)).
 - There is no library of machine types, and no code that runs for only one type of machine.
 - A value that fits only one kind of machine (one motor for each joint, rotating joints only,
   one chain of parts, a fixed number of joints) is an assumption. The program must find it from

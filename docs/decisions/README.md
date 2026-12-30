@@ -19,3 +19,4 @@ Each row is one decision.
 | [0008](0008-laptop-speed-is-estimated.md) | Laptop speed is estimated, not measured on two named laptops | Accepted |
 | [0009](0009-any-machine-without-a-type.md) | The program never asks what kind of machine it is learning | Accepted |
 | [0010](0010-locotrack-follows-the-points.md) | A neural network (LocoTrack) follows the points | Accepted |
+| [0011](0011-evidence-from-outside-the-pictures.md) | Facts from outside the pictures count as evidence | Accepted |
