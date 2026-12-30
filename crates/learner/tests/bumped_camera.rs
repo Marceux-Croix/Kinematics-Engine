@@ -158,6 +158,7 @@ fn learn_with_a_bump(at: Duration) -> Observations {
             explorer: &mut InformedExplorer::new(NOISE, 1),
             progress: &mut |_| {},
             draft: &mut |_| {},
+            rest: &mut |_| {},
         },
         &Plan::default(),
     )

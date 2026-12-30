@@ -74,6 +74,7 @@ impl Scene {
             explorer,
             progress: &mut |_| {},
             draft: &mut |_| {},
+            rest: &mut |_| {},
         });
         let time = clock.now() - began;
         println!("the machine moved for {:.0} s", time.as_secs_f64());

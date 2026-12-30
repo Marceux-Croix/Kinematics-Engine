@@ -11,6 +11,7 @@ use crate::{
     lane::{Followed, Lane, SendTracker},
     look::{Eyes, LearnError},
     look_again::is_bumped,
+    rest::Rest,
     routine::Plan,
 };
 use estimator::{Fit, Observations, Track};
@@ -49,6 +50,8 @@ pub(crate) struct Watcher<'a> {
     pub start: Vec<f64>,
     /// How many views `seen` had before this run.
     earlier_views: usize,
+    /// Hears each picture of the resting machine.
+    rest: &'a mut dyn FnMut(Rest),
 }
 
 impl<'a> Watcher<'a> {
@@ -60,6 +63,7 @@ impl<'a> Watcher<'a> {
         make_tracker: &'a dyn Fn() -> SendTracker,
         plan: &'a Plan,
         start: Vec<f64>,
+        rest: &'a mut dyn FnMut(Rest),
     ) -> Self {
         Self {
             firm: FirmPlaces::after(seen.tracks.len()),
@@ -70,6 +74,7 @@ impl<'a> Watcher<'a> {
             eyes,
             plan,
             start,
+            rest,
         }
     }
 
@@ -172,8 +177,15 @@ impl<'a> Watcher<'a> {
                 self.eyes.move_from_below(&goal, self.plan.take_up)?;
             }
             self.seen.motors.push(self.eyes.positions()?);
-            for (pictures, picture) in moves.iter_mut().zip(self.eyes.look()?) {
-                pictures.push(picture);
+            let motors = &self.seen.motors[self.seen.motors.len() - 1];
+            let pictures = self.eyes.look()?.into_iter();
+            for ((lane, own), picture) in self.lanes.iter().zip(&mut moves).zip(pictures) {
+                (self.rest)(Rest::Seen {
+                    view: lane.view,
+                    motors,
+                    picture: &picture,
+                });
+                own.push(picture);
             }
         }
         for (lane, pictures) in self.lanes.iter_mut().zip(moves) {
@@ -239,6 +251,10 @@ impl<'a> Watcher<'a> {
         let (first, swings) = self.look_undisturbed()?;
         for camera in bumped {
             let old = self.lanes[camera].view;
+            (self.rest)(Rest::Moved {
+                view: old,
+                pictures: self.seen.motors.len() - from,
+            });
             for track in &mut self.seen.tracks {
                 if track.camera == old {
                     track.pixels[from..].fill(None);

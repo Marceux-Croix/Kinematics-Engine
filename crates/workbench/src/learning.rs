@@ -7,6 +7,7 @@ use crate::{
     helps::recording::Recording,
     knowledge::lowest,
     limits::{Limits, joints},
+    part_shapes::Albums,
     plugin_desk::PluginDesk,
     recorded_camera::RecordedCamera,
 };
@@ -243,6 +244,7 @@ fn learn(
         Some(plugin) => plugin,
         None => &mut own,
     };
+    let mut albums = Albums::default();
     let mut early = EarlyDrafts::new(names.clone(), noise);
     let tools = Tools {
         bus: &mut bus,
@@ -256,6 +258,7 @@ fn learn(
                 let _ = tell.send(News::Draft(Box::new(model)));
             }
         },
+        rest: &mut |news| albums.hear(news),
     };
     let watched = watch_arm(tools, &Plan::default());
     if let Some(failure) = chosen.failure() {
@@ -273,6 +276,7 @@ fn learn(
     let structure = find_structure(&seen, noise);
     let fit = fit(&seen, &structure, noise)?;
     let mut model = to_mechanism(&fit, &seen, &names);
+    albums.give_shapes(&mut model);
     let full = model.clone();
     // Only the present place of each camera matters from here on.
     let cameras = draft_model::present(&model.cameras, &watched.views);
@@ -289,6 +293,7 @@ fn learn(
             motors: names.iter().map(|name| name.0.clone()).collect(),
             noise,
             views: watched.views.clone(),
+            albums,
         },
         fit,
         full,

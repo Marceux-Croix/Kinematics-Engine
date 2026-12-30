@@ -1,5 +1,6 @@
 //! Keeps small copies of the pictures of one camera, with the joint positions they show.
 
+use std::sync::Arc;
 use vision::Gray;
 
 /// A picture is made smaller by a whole number until it is at most this many pixels wide. At
@@ -9,14 +10,16 @@ const WIDEST: usize = 960;
 const MOST: usize = 300;
 
 /// A small picture and the joint positions at that time.
+#[derive(Clone)]
 pub(crate) struct Page {
     pub positions: Vec<f64>,
     /// Brightness from 0 to 255, row by row from the top.
-    pub values: Vec<u8>,
+    pub values: Arc<Vec<u8>>,
 }
 
 /// The pictures of one camera that did not move. A camera that was moved counts as a new one
 /// and needs an album of its own.
+#[derive(Clone)]
 pub struct Album {
     /// Index of the camera in `Mechanism::cameras`.
     pub(crate) camera: usize,
@@ -55,10 +58,29 @@ impl Album {
         );
         self.pages.push(Page {
             positions: positions.to_vec(),
-            values: self.small(picture),
+            values: Arc::new(self.small(picture)),
         });
         if self.pages.len() > MOST {
             self.drop_one();
+        }
+    }
+
+    /// Removes the newest pictures, when they turn out to be wrong. When the album is full, this
+    /// can also remove a few older ones.
+    pub fn drop_newest(&mut self, count: usize) {
+        self.pages.truncate(self.pages.len().saturating_sub(count));
+    }
+
+    /// Returns the same pictures with other positions. `convert` gives the joint positions, for
+    /// example from the positions of the motors. The pictures themselves are not copied.
+    pub fn with_positions(&self, convert: impl Fn(&[f64]) -> Vec<f64>) -> Self {
+        let page = |page: &Page| Page {
+            positions: convert(&page.positions),
+            values: Arc::clone(&page.values),
+        };
+        Self {
+            pages: self.pages.iter().map(page).collect(),
+            ..*self
         }
     }
 
@@ -120,6 +142,25 @@ mod tests {
         album.add(&picture, &[0.0]);
         assert_eq!([album.width, album.height, album.shrink], [960, 2, 2]);
         assert!(album.pages[0].values.iter().all(|&value| value == 20));
+    }
+
+    #[test]
+    fn the_newest_pictures_can_go_and_positions_can_change() {
+        let picture = Gray {
+            width: 2,
+            height: 2,
+            values: vec![5.0; 4],
+        };
+        let mut album = Album::new(3);
+        for index in 0..4 {
+            album.add(&picture, &[index as f64]);
+        }
+        album.drop_newest(1);
+        let twice = album.with_positions(|positions| vec![2.0 * positions[0], 1.0]);
+        let positions: Vec<_> = twice.pages.iter().map(|page| &page.positions[..]).collect();
+        assert_eq!(positions, [[0.0, 1.0], [2.0, 1.0], [4.0, 1.0]]);
+        assert_eq!((twice.camera, twice.width), (3, 2));
+        assert!(Arc::ptr_eq(&twice.pages[0].values, &album.pages[0].values));
     }
 
     #[test]

@@ -40,6 +40,7 @@ fn watch(
         seen: earlier.seen.clone(),
         motors: motors.collect(),
     };
+    let mut albums = earlier.albums.clone();
     let mut explorer = JointExplorer::new(&before, &MotorId(motor), earlier.noise, 1)?;
     let tools = Tools {
         bus: &mut bus,
@@ -51,6 +52,7 @@ fn watch(
             let _ = tell.send(News::Progress(done));
         },
         draft: &mut |_| {},
+        rest: &mut |news| albums.hear(news),
     };
     let watched = watch_again(tools, &Plan::default(), before)?;
     let _ = tell.send(News::Watched(watched.seen.motors.clone()));
@@ -59,6 +61,7 @@ fn watch(
         views: watched.views,
         motors: earlier.motors.clone(),
         noise: earlier.noise,
+        albums,
     };
     Ok(News::LookedAgain(Box::new((recording, watched.steady))))
 }

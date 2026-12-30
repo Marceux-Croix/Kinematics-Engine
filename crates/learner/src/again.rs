@@ -52,7 +52,7 @@ pub fn watch_again(tools: Tools, plan: &Plan, earlier: Earlier) -> Result<Watche
         pictures: plan.pictures,
     };
     let start = return_to(&mut eyes, &seen.motors[0], plan.take_up)?;
-    let mut watcher = Watcher::new(seen, eyes, tools.tracker, plan, start);
+    let mut watcher = Watcher::new(seen, eyes, tools.tracker, plan, start, tools.rest);
     watcher.open_views()?;
     // The new points must show which motor moves them. Without these moves, joints that were known
     // before can get lost. Half the reach also works, but it saves only half a minute.

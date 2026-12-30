@@ -66,6 +66,7 @@ pub fn solve(job: Job) -> Result<Solved, String> {
     let mut model = to_mechanism(&answer, seen, &names);
     model.millimeters_per_unit =
         scale.map(|scale| Learned::estimated(scale.millimeters_per_unit, scale.deviation));
+    recording.albums.give_shapes(&mut model);
     let placement = Placement::of(&answer, &model).ok_or("the answer has no camera")?;
     Ok(Solved {
         recording,
@@ -92,6 +93,7 @@ mod tests {
             motors: (0..design.start.len()).map(|m| m.to_string()).collect(),
             noise: 0.4,
             views: vec![0],
+            albums: Default::default(),
         });
         let job = |base, facts, before| {
             solve(Job {

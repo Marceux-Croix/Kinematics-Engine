@@ -77,6 +77,7 @@ fn main() {
         explorer,
         progress: &mut |_| {},
         draft: &mut |_| {},
+        rest: &mut |_| {},
     };
     // The judge ends the program.
     if let Err(error) = watch_arm(tools, &plan) {

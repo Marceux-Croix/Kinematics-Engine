@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+body = { workspace = true }
 anyhow = "1.0.105"
 axum = { version = "0.8.9", features = ["ws"] }
 bytes = "1.12.2"

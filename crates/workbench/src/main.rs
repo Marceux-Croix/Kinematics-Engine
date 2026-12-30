@@ -22,6 +22,7 @@ mod learning;
 mod limits;
 mod looking;
 mod overlay;
+mod part_shapes;
 mod pictures;
 mod planning;
 mod plugin_desk;

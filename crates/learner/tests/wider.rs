@@ -49,6 +49,7 @@ fn a_far_turn_ends_at_a_stop_and_the_machine_comes_back() {
             explorer: &mut FarTurns(vec![1.0, -1.0]),
             progress: &mut |_| {},
             draft: &mut |_| {},
+            rest: &mut |_| {},
         },
         &plan,
     )

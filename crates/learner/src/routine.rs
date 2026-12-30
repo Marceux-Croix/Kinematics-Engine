@@ -9,6 +9,7 @@ use crate::{
     explore::Explorer,
     lane::{Lane, SendTracker},
     look::{Eyes, LearnError},
+    rest::Rest,
     watcher::Watcher,
 };
 use device::{Camera, MotorBus, MotorId};
@@ -58,6 +59,8 @@ pub struct Tools<'a> {
     /// Hears each new answer of the explorer, for a display. Before the first answer it hears
     /// what the cameras saw so far.
     pub draft: &'a mut dyn FnMut(Draft),
+    /// Hears each picture of the resting machine.
+    pub rest: &'a mut dyn FnMut(Rest),
 }
 
 /// What the cameras saw. Each place where a camera stood is one view, and counts
@@ -90,7 +93,7 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
     };
     let start = eyes.positions()?;
     let seen = Observations::default();
-    let mut watcher = Watcher::new(seen, eyes, tools.tracker, plan, start);
+    let mut watcher = Watcher::new(seen, eyes, tools.tracker, plan, start, tools.rest);
     watcher.begin()?;
     let guide = Guide {
         explorer: tools.explorer,

@@ -1,5 +1,6 @@
 //! What a learning run leaves for the helps: all that was seen, and how to read it.
 
+use crate::part_shapes::Albums;
 use estimator::Observations;
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +16,9 @@ pub struct Recording {
     pub noise: f64,
     /// The present view of each camera, as a camera number of `seen`.
     pub views: Vec<usize>,
+    /// The pictures, for the shapes of the parts. They are not stored.
+    #[serde(skip)]
+    pub albums: Albums,
 }
 
 impl Recording {
