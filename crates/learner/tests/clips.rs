@@ -141,7 +141,7 @@ fn watch(tracker: &mut dyn Tracker, arm: &str, scene: Scene, place: [f64; 3], se
 
 fn watch_with_the_usual_tracker(arm: &str, scene: Scene, place: [f64; 3], seed: u64) {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models/locotrack");
-    let files = TrackerFiles::in_folder(&folder).expect("run scripts/get-runtime first");
+    let files = TrackerFiles::in_folder(&folder).expect("the model files are in the repository");
     let model = Arc::new(Model::load(&files).unwrap());
     let fault = Arc::default();
     let tracker = &mut NeuralTracker::new(model, Arc::clone(&fault));

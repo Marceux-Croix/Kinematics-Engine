@@ -205,14 +205,14 @@ fn learn(
             solved.as_secs_f64()
         );
     }
-    let errors = axis_errors(&world, &model, &start, &fit);
+    let errors = axis_errors(&world, &true_cameras, &start, &fit, &seen);
     let known = |motor: &usize| is_known(&fit, *motor);
     let mut of_known: Vec<f64> = (0..errors.len()).filter(known).map(|m| errors[m]).collect();
     of_known.sort_by(f64::total_cmp);
     let misled = of_known.iter().filter(|error| **error > MISLED).count();
     let half = of_known.get(of_known.len() / 2);
     let half = half.map_or(String::new(), |error| format!("{error:.3}"));
-    let [tip, worst] = tip_error(&world, &model, &start, &fit, &seen);
+    let [tip, worst] = tip_error(&world, &true_cameras, &start, &fit, &seen);
     if let Some(shapes) = shapes {
         let run = Run {
             world: &world,

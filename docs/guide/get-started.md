@@ -5,7 +5,7 @@ robot arm and two simulated webcams. Real robots and real webcams cannot be conn
 
 ```bash
 (cd ui && npm ci && npm run build)   # builds the window
-./scripts/get-runtime.sh             # downloads the neural network library, once (Windows: scripts\get-runtime.ps1)
+./scripts/get-runtime.sh             # optional: a faster library, once (Windows: scripts\get-runtime.ps1)
 cargo build --release --workspace
 cargo run --release -p workbench
 ```
@@ -13,6 +13,15 @@ cargo run --release -p workbench
 Open <http://localhost:8740>.
 
 **The space bar stops the robot at any time, on every screen.**
+
+## The optional library
+
+A neural network follows points on the robot in the pictures. The program can always run it, on macOS, Windows and Linux.
+`scripts/get-runtime` downloads a library that runs the same network faster (ONNX Runtime from Microsoft, MIT License).
+One learning run took 21 minutes with the library and 22 without it, with the same result.
+
+On Windows, that library also needs the Microsoft Visual C++ Redistributable (x64), which many computers have. Without it, the
+program uses its own part.
 
 ## 1. Connect
 
@@ -45,7 +54,7 @@ shows the move first. Then the robot makes the move.
 
 | Problem | Solution |
 |---|---|
-| The message "The simple tracker is used, which finds fewer points" | Run `scripts/get-runtime` once. If the script reports a missing Visual C++ library on Windows, install the current Microsoft Visual C++ Redistributable (x64) |
+| The message "The simple tracker is used, which finds fewer points" | The folder `models/locotrack` is missing or damaged. Get the repository again |
 | The page does not open | Build the window: `(cd ui && npm run build)` |
 | Another program uses the port | Start with another one: `cargo run --release -p workbench -- --port 8750` |
 | A joint was not learned | See [the messages and what helps](learning.md#messages) |

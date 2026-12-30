@@ -26,7 +26,7 @@ pub(crate) fn open(path: &Path) -> Result<RtenNetwork, ModelError> {
 }
 
 fn failed(error: impl std::fmt::Display) -> ModelError {
-    ModelError::Rten(error.to_string())
+    ModelError::BuiltIn(error.to_string())
 }
 
 impl Network for RtenNetwork {

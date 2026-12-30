@@ -94,10 +94,10 @@ fn solve(
         Ok(fit) => fit,
         Err(error) => return error.to_string(),
     };
-    let errors = axis_errors(world, camera, start, &fit);
+    let errors = axis_errors(world, std::slice::from_ref(camera), start, &fit, seen);
     let known = (0..errors.len()).filter(|&m| is_known(&fit, m)).count();
     let errors: Vec<_> = errors.iter().map(|e| format!("{e:.2}")).collect();
-    let [tip, worst] = tip_error(world, camera, start, &fit, seen);
+    let [tip, worst] = tip_error(world, std::slice::from_ref(camera), start, &fit, seen);
     format!(
         "{} tip {tip:.4} {worst:.4} pixel {:.2} known {known}",
         errors.join(" "),

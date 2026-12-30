@@ -19,9 +19,8 @@ pub enum ModelError {
     Library(String),
     #[error("the neural tracker failed: {0}")]
     Run(#[from] ort::Error),
-    /// Only a build with the feature `rten` gives this.
     #[error("the neural tracker failed: {0}")]
-    Rten(String),
+    BuiltIn(String),
 }
 
 /// Points for one run. More need more memory and are not faster.
@@ -51,16 +50,22 @@ pub(crate) struct Found {
 }
 
 impl Model {
-    /// Loads the two model files and what runs them.
+    /// Loads the two model files. The runtime library runs them, or the engine that is built in
+    /// when the library is missing or does not start, for example because Windows has no
+    /// Visual C++ library.
     pub fn load(files: &TrackerFiles) -> Result<Self, ModelError> {
-        Self::load_with(Engine::CHOSEN, files)
+        let library = files.library.as_deref().map(Engine::OnnxRuntime);
+        match library.map(|engine| Self::load_with(engine, files)) {
+            Some(Ok(model)) => Ok(model),
+            _ => Self::load_with(Engine::Rten, files),
+        }
     }
 
     pub(crate) fn load_with(engine: Engine, files: &TrackerFiles) -> Result<Self, ModelError> {
         use_few_pools();
         let copies = |file: &Path, most| {
             (0..vision::workers().min(most))
-                .map(|_| engine.open(files, file).map(Mutex::new))
+                .map(|_| engine.open(file).map(Mutex::new))
                 .collect::<Result<_, _>>()
         };
         Ok(Self {

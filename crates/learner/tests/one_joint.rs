@@ -105,7 +105,13 @@ impl Scene {
 
     fn judge(&self, seen: &Observations) -> Judgment {
         let fit = fit(seen, &find_structure(seen, NOISE), NOISE).unwrap();
-        let errors = axis_errors(&self.world, &self.model, &self.start, &fit);
+        let errors = axis_errors(
+            &self.world,
+            std::slice::from_ref(&self.model),
+            &self.start,
+            &fit,
+            seen,
+        );
         let errors = errors.into_iter().enumerate();
         let all: Judgment = errors
             .map(|(m, error)| (error, is_known(&fit, m)))

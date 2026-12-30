@@ -58,7 +58,8 @@ impl Arm {
             let place = tip.place(model, present)?;
             let seen = self.views.iter().enumerate().map(|(camera, view)| {
                 let eye = model.cameras.get(camera)?;
-                let sees = self.knowledge.learned && !self.bumped.contains(&camera);
+                let sees =
+                    self.knowledge.learned && eye.pose.is_known() && !self.bumped.contains(&camera);
                 let pixel = eye.project(&place).filter(|_| sees)?;
                 let size = [f64::from(view.width), f64::from(view.height)];
                 Some([pixel.x / size[0], pixel.y / size[1]])

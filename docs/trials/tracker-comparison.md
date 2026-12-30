@@ -142,8 +142,8 @@ the memory reserve off saves 0.2 GB; the one timed run was 15 to 25% slower.
 
 On Windows, ONNX Runtime (the library that runs the two model files) needs the Microsoft Visual C++ library. The
 question was whether an engine written in Rust can run the same files. One can: **rten** finds the same points. It
-takes about 1.2 times as long and about 0.3 GB more memory. ONNX Runtime stays the usual one. A program built with
-the feature `neural/rten` uses rten.
+takes about 1.2 times as long and about 0.3 GB more memory. The program uses ONNX Runtime when its library is
+there and starts, and rten otherwise.
 
 All candidates have the MIT License or the Apache License 2.0 (ONNX Runtime: MIT). Each row is one candidate.
 
@@ -210,7 +210,7 @@ pixels. Both ran at the same time, each on its own 4 cores of the busy server.
 
 ### Windows
 
-The program and `scene_trial` were cross-built for `x86_64-pc-windows-gnu` with `neural/rten`. They import only
+The program and `scene_trial` were cross-built for `x86_64-pc-windows-gnu` with rten. They import only
 libraries that are part of Windows (`KERNEL32.dll`, `msvcrt.dll`, `ntdll.dll` and others). For comparison,
 `onnxruntime.dll` 1.23.2 imports `MSVCP140.dll`, `MSVCP140_1.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll`, which
 belong to the Microsoft Visual C++ library. The programs built with rten were not started on a Windows computer.

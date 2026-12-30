@@ -28,21 +28,15 @@ fn picture(right: usize, down: usize) -> Gray {
     }
 }
 
-/// Where one engine finds the points of the first picture. More points than one run takes,
-/// and a number of pictures other than the one that the model files were made with.
-fn found(engine: Engine, points: &[[f32; 2]]) -> Vec<Vec<Found>> {
+/// The files, with the library that `scripts/get-runtime` puts there.
+fn files() -> TrackerFiles {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models/locotrack");
-    let library = format!(
-        "{}onnxruntime{}",
-        std::env::consts::DLL_PREFIX,
-        std::env::consts::DLL_SUFFIX
-    );
-    let files = TrackerFiles {
-        library: folder.join(library),
-        features: folder.join("features.onnx"),
-        head: folder.join("head.onnx"),
-    };
-    let model = Model::load_with(engine, &files).expect("run scripts/get-runtime first");
+    TrackerFiles::in_folder(&folder).expect("the model files are in the repository")
+}
+
+/// Where a loaded model finds the points of the first picture. More points than one run takes,
+/// and a number of pictures other than the one that the model files were made with.
+fn found(model: &Model, points: &[[f32; 2]]) -> Vec<Vec<Found>> {
     let pictures = [picture(0, 0), picture(12, 5), picture(24, 10)];
     let features = model.features(&pictures).expect("the first model runs");
     let features: Vec<_> = features.iter().collect();
@@ -57,8 +51,14 @@ fn both_engines_find_the_same_points() {
     let points: Vec<[f32; 2]> = (0..70)
         .map(|i| [(i % 10) as f32 * 56.0 + 2.0, (i / 10) as f32 * 63.0 + 2.0])
         .collect();
-    let usual = found(Engine::OnnxRuntime, &points);
-    let other = found(Engine::Rten, &points);
+    let files = files();
+    let library = files
+        .library
+        .as_deref()
+        .expect("run scripts/get-runtime first");
+    let usual = Model::load_with(Engine::OnnxRuntime(library), &files).unwrap();
+    let usual = found(&usual, &points);
+    let other = found(&Model::load_with(Engine::Rten, &files).unwrap(), &points);
     assert_eq!(usual.len(), points.len());
     assert_eq!(other.len(), points.len());
     let mut followed = 0;

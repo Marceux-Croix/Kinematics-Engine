@@ -18,6 +18,6 @@ try {
     # have it already.
     $cpp = Join-Path $env:SystemRoot 'System32\msvcp140.dll'
     if (-not (Test-Path $cpp) -or (Get-Item $cpp).VersionInfo.FileVersionRaw -lt [Version]'14.40') {
-        Write-Warning 'The Microsoft Visual C++ Redistributable (x64) is missing or too old. Install the latest one from Microsoft, or the program uses its simple tracker, which finds fewer points.'
+        Write-Warning 'The Microsoft Visual C++ Redistributable (x64) is missing or too old. Install the latest one from Microsoft, or the program uses its own engine, which is a little slower.'
     }
 } finally { Remove-Item -Recurse -Force $work }

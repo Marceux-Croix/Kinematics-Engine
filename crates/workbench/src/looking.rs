@@ -50,7 +50,10 @@ pub fn sightings(
     };
     let cameras = model.cameras.iter().zip(first.cameras).zip(now);
     for (camera, ((eye, steady), now)) in cameras.enumerate() {
-        let Some(now) = now else { continue };
+        // A camera that saw too little during the learning has no place.
+        let Some(now) = now.as_ref().filter(|_| eye.pose.is_known()) else {
+            continue;
+        };
         let first = steady.first();
         let inside = |p: [f64; 2]| {
             (EDGE..first.width as f64 - EDGE).contains(&p[0])

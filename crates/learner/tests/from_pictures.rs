@@ -91,7 +91,7 @@ fn learn_with(design: ArmDesign, cameras: usize, poor: Option<u64>, plan: &Plan)
             return outcome;
         }
     };
-    let all_errors = axis_errors(&world, &models[0], &start, &fit);
+    let all_errors = axis_errors(&world, &models, &start, &fit, &seen);
     let mut errors: Vec<f64> = vec![];
     for (motor, error) in all_errors.into_iter().enumerate() {
         let known = is_known(&fit, motor);
@@ -114,8 +114,7 @@ fn learn_with(design: ArmDesign, cameras: usize, poor: Option<u64>, plan: &Plan)
         fit.ratios
     );
     println!("  focal x{focal:.3}, {:.2} px", fit.pixel_error);
-    [outcome.tip_error, outcome.worst_tip_error] =
-        tip_error(&world, &models[0], &start, &fit, &seen);
+    [outcome.tip_error, outcome.worst_tip_error] = tip_error(&world, &models, &start, &fit, &seen);
     println!("  tip error {:.2}% of reach", 100.0 * outcome.tip_error);
     errors.sort_by(f64::total_cmp);
     outcome.known = errors.len();

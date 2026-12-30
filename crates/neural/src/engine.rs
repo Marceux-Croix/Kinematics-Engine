@@ -1,11 +1,11 @@
 //! What a library that runs model files must do, and the choice of that library.
 //!
-//! There are two. ONNX Runtime is the usual one. rten, built with the feature `rten`, is
-//! written in Rust: on Windows the program then needs no library from Microsoft. rten took
-//! about 1.2 times as long and 0.3 GB more memory (`docs/trials/tracker-comparison.md`), so
-//! it is not the usual one.
+//! There are two. ONNX Runtime is a library that is loaded at start; it is faster. rten is
+//! written in Rust and is always built in, so the neural tracker also works without the
+//! library. rten took about 1.2 times as long and 0.3 GB more memory
+//! (`docs/trials/tracker-comparison.md`).
 
-use crate::{ModelError, TrackerFiles};
+use crate::ModelError;
 use std::path::Path;
 
 /// One named array of numbers that goes into a model file or comes out of it.
@@ -30,31 +30,19 @@ pub(crate) trait Network: Send {
     fn run(&mut self, inputs: &[Input], outputs: &[&str]) -> Result<Vec<Array>, ModelError>;
 }
 
-/// The library that runs the model files.
+/// What runs the model files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Engine {
-    OnnxRuntime,
-    #[cfg(feature = "rten")]
+pub(crate) enum Engine<'a> {
+    /// ONNX Runtime, with the path of its library.
+    OnnxRuntime(&'a Path),
     Rten,
 }
 
-impl Engine {
-    /// The one that this build uses.
-    #[cfg(not(feature = "rten"))]
-    pub const CHOSEN: Self = Self::OnnxRuntime;
-    #[cfg(feature = "rten")]
-    pub const CHOSEN: Self = Self::Rten;
-
-    /// Whether it needs the runtime library file next to the model files.
-    pub fn needs_library(self) -> bool {
-        self == Self::OnnxRuntime
-    }
-
+impl Engine<'_> {
     /// Loads one copy of a model file.
-    pub fn open(self, files: &TrackerFiles, model: &Path) -> Result<Box<dyn Network>, ModelError> {
+    pub fn open(self, model: &Path) -> Result<Box<dyn Network>, ModelError> {
         Ok(match self {
-            Self::OnnxRuntime => Box::new(crate::onnx_runtime::open(&files.library, model)?),
-            #[cfg(feature = "rten")]
+            Self::OnnxRuntime(library) => Box::new(crate::onnx_runtime::open(library, model)?),
             Self::Rten => Box::new(crate::rten_network::open(model)?),
         })
     }

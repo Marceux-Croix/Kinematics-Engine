@@ -137,9 +137,8 @@ cargo build --release --workspace
 cargo run --release -p workbench
 ```
 
-On Windows, use `scripts\get-runtime.ps1` in the second line. That library needs the Microsoft Visual C++ library. To
-do without it, leave the second line out and add `--features neural/rten` to the last two lines. The part that
-follows points then takes about 1.2 times as long ([measured](docs/trials/tracker-comparison.md#without-a-library-from-microsoft-2026-12-30)).
+The second line is optional: it makes the learning a little faster. On Windows, use `scripts\get-runtime.ps1`
+([details](docs/guide/get-started.md#the-optional-library)).
 
 Then open <http://localhost:8740>, press **The area is clear**, and
 press **Learn this machine**. The space bar stops the robot at any time.

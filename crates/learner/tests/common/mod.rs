@@ -2,7 +2,7 @@
 
 use device::MotorBus;
 use estimator::{Fit, Observations, to_mechanism};
-use mechanism::CameraModel;
+use mechanism::{CameraModel, Mechanism};
 use motion::find_tip;
 use nalgebra::{Point3, Vector3};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
@@ -10,9 +10,19 @@ use sim::*;
 
 /// Angle in degrees between the learned and the true axis of the joint of each motor. A
 /// motor that no camera saw move anything has no learned axis, which counts as 90 degrees.
-pub fn axis_errors(world: &SimWorld, camera: &CameraModel, start: &Truth, fit: &Fit) -> Vec<f64> {
+///
+/// `cameras` are the true ones. A camera that saw too little has no place in the answer, so
+/// the first one with a place compares the two frames.
+pub fn axis_errors(
+    world: &SimWorld,
+    cameras: &[CameraModel],
+    start: &Truth,
+    fit: &Fit,
+    seen: &Observations,
+) -> Vec<f64> {
     let mechanism = &world.design().mechanism;
-    let to_camera = camera.pose.value.inverse();
+    let judge = placed(&learned(world, fit, seen));
+    let to_camera = cameras[judge].pose.value.inverse();
     let joints = mechanism.joints.iter().enumerate();
     joints
         .map(|(motor, joint)| {
@@ -20,9 +30,26 @@ pub fn axis_errors(world: &SimWorld, camera: &CameraModel, start: &Truth, fit: &
             let truth: Vector3<f64> =
                 to_camera * (start.link_poses[motor + 1] * (joint.axis.value * sign));
             let learned = fit.structure.joint_of(motor);
-            learned.map_or(90.0, |j| truth.angle(&fit.screws[j].direction).to_degrees())
+            learned.map_or(90.0, |j| {
+                truth
+                    .angle(&(fit.to_camera[judge] * fit.screws[j].direction.into_inner()))
+                    .to_degrees()
+            })
         })
         .collect()
+}
+
+/// The learned model with the motor names of the design.
+fn learned(world: &SimWorld, fit: &Fit, seen: &Observations) -> Mechanism {
+    let actuators = world.design().mechanism.actuators.iter();
+    let names: Vec<_> = actuators.map(|a| a.address.clone()).collect();
+    to_mechanism(fit, seen, &names)
+}
+
+/// The first camera with a known place in a learned model.
+pub fn placed(learned: &Mechanism) -> usize {
+    let mut cameras = learned.cameras.iter();
+    cameras.position(|c| c.pose.is_known()).unwrap_or(0)
 }
 
 /// Whether the joint of a motor is known.
@@ -36,14 +63,15 @@ pub fn is_known(fit: &Fit, motor: usize) -> bool {
 /// tip with where that spot on the arm really is.
 pub fn tip_error(
     world: &SimWorld,
-    camera: &CameraModel,
+    cameras: &[CameraModel],
     start: &Truth,
     fit: &Fit,
     seen: &Observations,
 ) -> [f64; 2] {
     let design = &world.design().mechanism;
-    let names: Vec<_> = design.actuators.iter().map(|a| a.address.clone()).collect();
-    let learned = to_mechanism(fit, seen, &names);
+    let learned = learned(world, fit, seen);
+    let judge = placed(&learned);
+    let camera = &cameras[judge];
     let Some(tip) = find_tip(&learned) else {
         return [f64::INFINITY; 2];
     };
@@ -56,10 +84,12 @@ pub fn tip_error(
         return [f64::INFINITY; 2];
     };
     let screw = fit.screws[second];
-    let learned_distance = screw.through.coords.cross(&screw.direction).norm();
+    let through = fit.to_camera[judge] * screw.through;
+    let direction = fit.to_camera[judge] * screw.direction.into_inner();
+    let learned_distance = through.coords.cross(&direction).norm();
     let size = true_distance / learned_distance;
     let to_world = |point: Point3<f64>| -> Point3<f64> {
-        let in_camera = learned.cameras[0].pose.value.inverse() * point;
+        let in_camera = learned.cameras[judge].pose.value.inverse() * point;
         camera.pose.value * Point3::from(in_camera.coords * size)
     };
 

@@ -59,8 +59,8 @@ mod tests {
         let kept = body(Point3::origin());
         (new.links[3].body, new.links[4].body) = (None, Some(kept.clone()));
         let placement = |scale: f64| Placement {
-            camera: Isometry3::identity(),
-            points: vec![Some(Point3::new(0.0, 0.0, scale))],
+            cameras: vec![Some(Isometry3::identity())],
+            points: vec![Some(Point3::origin()), Some(Point3::new(0.0, 0.0, scale))],
         };
         shapes(&old, &placement(1.0), &mut new, &placement(2.0));
         let moved = new.links[3].body.as_ref().unwrap();

@@ -64,7 +64,7 @@ fn the_classical_tracker_keeps_points_while_the_arm_swings() {
 #[test]
 fn the_neural_tracker_keeps_most_points_while_the_arm_swings() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models/locotrack");
-    let files = TrackerFiles::in_folder(&folder).expect("run scripts/get-runtime first");
+    let files = TrackerFiles::in_folder(&folder).expect("the model files are in the repository");
     let model = Arc::new(Model::load(&files).unwrap());
     let fault = Arc::default();
     let (right, wrong) = shares(&mut NeuralTracker::new(model, Arc::clone(&fault)));

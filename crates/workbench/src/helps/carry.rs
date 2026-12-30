@@ -11,38 +11,62 @@ use serde::{Deserialize, Serialize};
 /// The reason that `to_mechanism` gives for a range that no limit search measured.
 const NOT_MEASURED: &str = "the limits are not measured yet";
 
-/// Where an answer lies: the first camera in the base frame, and the points as that camera
-/// sees them.
+/// Where an answer lies: its cameras in the base frame, and its points in one common frame.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Placement {
-    pub camera: Isometry3<f64>,
+    /// The place of each camera in the frame of the base. `None` for one that saw too little.
+    pub cameras: Vec<Option<Isometry3<f64>>>,
     pub points: Vec<Option<Point3<f64>>>,
 }
 
 impl Placement {
     /// `model` is `to_mechanism` of `fit`, with all its cameras.
     pub fn of(fit: &Fit, model: &Mechanism) -> Option<Self> {
-        Some(Self {
-            camera: model.cameras.first()?.pose.value,
+        let cameras = model.cameras.iter();
+        let cameras: Vec<_> = cameras
+            .map(|camera| camera.pose.is_known().then_some(camera.pose.value))
+            .collect();
+        cameras.iter().any(Option::is_some).then(|| Self {
+            cameras,
             points: fit.points.clone(),
         })
     }
 
-    /// How many units of `new` one unit of `self` is.
+    /// The first camera that has a place in both, and the two places.
+    fn shared(&self, new: &Self) -> Option<[Isometry3<f64>; 2]> {
+        let mut pairs = self.cameras.iter().zip(&new.cameras);
+        pairs.find_map(|(old, new)| Some([(*old)?, (*new)?]))
+    }
+
+    /// Whether a camera tells where the two frames lie.
+    pub fn is_comparable(&self, new: &Self) -> bool {
+        self.shared(new).is_some()
+    }
+
+    /// How many units of `new` one unit of `self` is. The distances between points tell it,
+    /// because the frame of the points can change.
     pub fn scale_to(&self, new: &Self) -> f64 {
         let pairs = self.points.iter().zip(&new.points);
+        let pairs: Vec<_> = pairs
+            .filter_map(|(old, new)| Some(((*old)?, (*new)?)))
+            .collect();
+        let others = pairs.iter().skip(pairs.len() / 2);
         let mut shares: Vec<f64> = pairs
-            .filter_map(|(old, new)| Some((*new)?.coords.norm() / (*old)?.coords.norm()))
+            .iter()
+            .zip(others)
+            .map(|(a, b)| (b.1 - a.1).norm() / (b.0 - a.0).norm())
             .filter(|share| share.is_finite())
             .collect();
         shares.sort_by(f64::total_cmp);
         shares.get(shares.len() / 2).copied().unwrap_or(1.0)
     }
 
-    /// Takes a point of the old base frame into the new one.
+    /// Takes a point of the old base frame into the new one. Both must be comparable.
     pub fn moved(&self, new: &Self, point: Point3<f64>) -> Point3<f64> {
-        let seen = self.camera.inverse_transform_point(&point);
-        new.camera * (seen * self.scale_to(new))
+        let Some([before, now]) = self.shared(new) else {
+            return point;
+        };
+        now * (before.inverse_transform_point(&point) * self.scale_to(new))
     }
 }
 
@@ -89,7 +113,8 @@ pub fn settings(old: &Mechanism, from: &Placement, new: &mut Mechanism, to: &Pla
 
 /// The cameras of `old`, which may have new places since the recording, in the new frame.
 pub fn cameras(old: &Mechanism, from: &Placement, new: &mut Mechanism, to: &Placement) {
-    let turn = to.camera * from.camera.inverse();
+    let shared = from.shared(to);
+    let turn = shared.map_or_else(Isometry3::identity, |[old, new]| new * old.inverse());
     new.cameras = old.cameras.clone();
     for camera in &mut new.cameras {
         let pose = camera.pose.value;
@@ -131,9 +156,22 @@ mod tests {
 
     fn placement(shift: f64, scale: f64) -> Placement {
         Placement {
-            camera: Isometry3::translation(shift, 0.0, 0.0),
-            points: vec![Some(Point3::new(0.0, 0.0, scale)), None],
+            cameras: vec![Some(Isometry3::translation(shift, 0.0, 0.0))],
+            points: vec![Some(Point3::origin()), None, Some([0.0, 0.0, scale].into())],
         }
+    }
+
+    #[test]
+    fn a_camera_without_a_place_does_not_move_the_boxes() {
+        let (mut from, mut to) = (placement(0.0, 1.0), placement(0.5, 2.0));
+        // Camera 0 has a place in only one of the two answers.
+        from.cameras
+            .insert(0, Some(Isometry3::translation(9.0, 0.0, 0.0)));
+        to.cameras.insert(0, None);
+        let moved = from.moved(&to, Point3::new(1.0, 1.0, 1.0));
+        assert_eq!(moved, Point3::new(2.5, 2.0, 2.0));
+        to.cameras.truncate(1);
+        assert!(!from.is_comparable(&to));
     }
 
     #[test]

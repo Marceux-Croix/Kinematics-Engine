@@ -1,6 +1,9 @@
 //! Finds which true part each learned part is, and how large and where it is in the learned model.
 
-use super::truth::{judge::align, saved::Saved};
+use super::{
+    common::placed,
+    truth::{judge::align, saved::Saved},
+};
 use estimator::{Fit, Observations};
 use mechanism::{CameraModel, JointId, Lens, Mechanism, link_poses};
 use nalgebra::{Isometry3, Point2, Point3};
@@ -56,7 +59,9 @@ impl TruePlaces {
         let model = &saved.model;
         let zero = vec![0.0; model.joints.len()];
         let poses = link_poses(model, &zero).expect("a learned model is valid");
-        let to_root = model.cameras[0].pose.value;
+        let judge = placed(model);
+        let to_root = model.cameras[judge].pose.value * run.fit.to_camera[judge];
+        let from_camera = model.cameras[judge].pose.value;
         let pairs = |link: usize| -> Vec<(usize, Point3<f64>, Point3<f64>)> {
             let tracks = 0..run.seen.tracks.len();
             let own = tracks.filter(|&t| run.fit.structure.link_of_track[t] == link.checked_sub(1));
@@ -82,10 +87,10 @@ impl TruePlaces {
         let start = start.expect("a valid design");
         let links = matches.into_iter().zip(poses).map(|(found, pose)| {
             let found = found?.without_slipped(unit, SLIPPED * reach);
-            let to_camera = run.cameras[0].pose.value.inv_mul(&start[found.link]);
+            let to_camera = run.cameras[judge].pose.value.inv_mul(&start[found.link]);
             let to_learned = |place: &Point3<f64>| {
                 let seen = to_camera * place;
-                pose.inverse_transform_point(&(to_root * (seen / unit)))
+                pose.inverse_transform_point(&(from_camera * (seen / unit)))
             };
             if found.learned.len() >= FEWEST {
                 let away = found.truth.iter().zip(&found.learned);

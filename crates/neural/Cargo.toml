@@ -5,17 +5,17 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[features]
-# Runs the model files with rten, written in Rust, and not with ONNX Runtime.
-rten = ["dep:rten", "dep:rten-tensor"]
-
 [dependencies]
 # Loads the library at start, so that one build works with the maker's files on each system.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22"] }
-rten = { version = "0.28.0", default-features = false, features = ["onnx_format"], optional = true }
-rten-tensor = { version = "0.28.0", optional = true }
+# Written in Rust: runs the model files where the library above is missing.
+rten = { version = "0.28.0", default-features = false, features = ["onnx_format"] }
+rten-tensor = "0.28.0"
 thiserror = "2.0.27"
 vision = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"

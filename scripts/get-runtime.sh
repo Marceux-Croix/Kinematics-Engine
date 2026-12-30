@@ -8,7 +8,7 @@ case "$(uname -s)-$(uname -m)" in
   Darwin-x86_64) name=osx-x86_64; sum=d10359e16347b57d9959f7e80a225a5b4a66ed7d7e007274a15cae86836485a6 ;;
   Linux-x86_64) name=linux-x64; sum=1fa4dcaef22f6f7d5cd81b28c2800414350c10116f5fdd46a2160082551c5f9b ;;
   Linux-aarch64) name=linux-aarch64; sum=7c63c73560ed76b1fac6cff8204ffe34fe180e70d6582b5332ec094810241e5c ;;
-  *) echo "There is no ready library for this computer. The program uses its simple tracker."; exit 1 ;;
+  *) echo "There is no ready library for this computer. The program uses the engine that is built in."; exit 1 ;;
 esac
 folder="$(cd "$(dirname "$0")/.." && pwd)/models/locotrack"
 work="$(mktemp -d)"

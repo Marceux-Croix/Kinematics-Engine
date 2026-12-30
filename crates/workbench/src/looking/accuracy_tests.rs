@@ -63,10 +63,11 @@ fn report(name: &str, errors: &mut [Vec<f64>; 2], reach: f64) -> [f64; 2] {
 }
 
 #[test]
-#[ignore = "long; needs the files of the neural tracker: scripts/get-runtime"]
+#[ignore = "long"]
 fn correction_brings_the_tips_nearer() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models/locotrack");
-    let files = neural::TrackerFiles::in_folder(&folder).expect("run scripts/get-runtime first");
+    let files =
+        neural::TrackerFiles::in_folder(&folder).expect("the model files are in the repository");
     let network = Arc::new(Model::load(&files).unwrap());
     for (kind, network) in [("neural", Some(&network)), ("classical", None)] {
         for name in ["so101", "cr10+gripper", "leap"] {

@@ -145,6 +145,20 @@ impl Arm {
         let mut model = solved.model;
         let from = self.helps.placement.as_ref();
         let from = from.unwrap_or(&solved.placement);
+        // The boxes and the floor would land in a wrong place.
+        if !from.is_comparable(&solved.placement) {
+            self.notice = Some("No camera has a place in both models, so nothing changed.".into());
+            return;
+        }
+        // Read before the boxes move.
+        let views = candidate
+            .as_ref()
+            .map(|candidate| &candidate.recording.views);
+        let views = views.map(|views| crate::draft_model::present(&model.cameras, views));
+        if let Some(None) = views {
+            self.notice = Some("A camera has no place, so nothing changed.".into());
+            return;
+        }
         carry::settings(&old, from, &mut model, &solved.placement);
         carry_shapes::shapes(&old, from, &mut model, &solved.placement);
         carry::space(
@@ -153,16 +167,9 @@ impl Arm {
             from,
             &solved.placement,
         );
-        match candidate {
-            Some(candidate) => {
-                let views = &candidate.recording.views;
-                match crate::draft_model::present(&model.cameras, views) {
-                    Some(cameras) => model.cameras = cameras,
-                    None => {
-                        self.notice = Some("A camera has no place, so nothing changed.".into());
-                        return;
-                    }
-                }
+        match candidate.zip(views.flatten()) {
+            Some((candidate, cameras)) => {
+                model.cameras = cameras;
                 self.watch.learned(candidate.steady);
                 self.bumped.clear();
                 self.notice = Some(found(&old, &model));

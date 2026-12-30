@@ -61,6 +61,8 @@ fn by_link(
         .map(|(camera, info)| {
             let size = [f64::from(info.width), f64::from(info.height)];
             let place = |point| {
+                // A camera that saw too little has no place.
+                let camera = Some(camera).filter(|camera| camera.pose.is_known())?;
                 let pixel = camera.project(point)?;
                 Some([pixel.x / size[0], pixel.y / size[1]])
             };
