@@ -36,11 +36,11 @@ The [report of the fourth test](../trials/scene-trial-exam-4.md) has all runs.
 
 The third test had new camera positions and new backgrounds: a wall with tools, windows with moving leaves, and wallpaper with a
 pattern. Each of the 30 positions ran with one webcam of 1920 x 1080 pixels, with two of them, and with one of 1280 x 720 pixels.
-Again no joint was wrong in the runs that have ended. But one webcam did **not** learn enough complete arms:
+Again no joint was wrong, and two webcams passed. But one webcam did **not** learn enough complete arms:
 
 | | Requirement | One webcam, 1920 x 1080 | Two webcams, 1920 x 1080 | One webcam, 1280 x 720 |
 |---|---|---|---|---|
-| Runs that learned all six joints, recommended positions | at least 16 of 20 | **15 of 20, not met** | 18 of 19, one run has not ended | **13 of 20, not met** |
+| Runs that learned all six joints, recommended positions | at least 16 of 20 | **15 of 20, not met** | 18 of 20 | **13 of 20, not met** |
 | Typical (median) error of the tip position, recommended positions | at most 2% of the arm's length | 0.24% | 0.19% | 0.32% |
 | Runs that learned all six joints, random positions | goal: 8 of 10 | 7 of 10 | 6 of 10 | 5 of 10 |
 

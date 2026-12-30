@@ -119,7 +119,7 @@ arm that looks real. The first results on real robot shapes are in
 - **M2, 2026-12-30, PARTIAL.**
   - The [third final test](docs/trials/scene-trial-exam-3.md) used 30 new camera positions and three new backgrounds. One
     webcam did not pass: all six joints in 15 of 20 runs with 1920 x 1080 pixels and in 13 of 20 with 1280 x 720 pixels
-    (limit 16). Two webcams learned all six joints in 18 of 19 runs, and one run has not ended. No joint was wrong. The median tip
+    (limit 16). Two webcams learned all six joints in 18 of 20 runs. No joint was wrong. The median tip
     error with one large webcam was 0.24% of reach.
   - The causes were corrected, and the [fourth final test](docs/trials/scene-trial-exam-4.md) had 30 new positions and three new
     backgrounds. With pictures of 1920 x 1080 pixels it passed: 18 of 20 runs at recommended positions learned all six
