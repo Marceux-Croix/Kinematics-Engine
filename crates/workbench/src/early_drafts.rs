@@ -123,8 +123,10 @@ mod tests {
             seen,
             views: &[0],
         };
+        // The solver has the lowest priority, so it can wait long on a busy computer. The limit
+        // only ends a test that hangs.
         let since = Instant::now();
-        while since.elapsed() < Duration::from_secs(60) {
+        while since.elapsed() < Duration::from_secs(600) {
             if let Some(model) = early.hear(&draft) {
                 let has_points = |link: &&mechanism::Link| !link.points.is_empty();
                 return model.links.iter().filter(has_points).count();
