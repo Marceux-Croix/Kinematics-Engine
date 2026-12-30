@@ -31,6 +31,7 @@ mod sliding_machine;
 mod so101;
 mod solids;
 mod stickers;
+mod third_exam_scenes;
 mod tm12;
 mod tracks;
 mod world;

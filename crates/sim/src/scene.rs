@@ -9,6 +9,7 @@ use crate::{
     film::film,
     render::hit_capsule,
     second_exam_scenes::{carpet, curtain, posters},
+    third_exam_scenes::{cutting_mat, granite, striped_cloth, tool_board, wallpaper, windows},
 };
 use nalgebra::{Point3, Vector3};
 
@@ -42,6 +43,12 @@ pub enum Scene {
     Carpet,
     /// Posters with print on the wall, and a table with wood grain.
     Posters,
+    /// A cutting mat, and a wall with tools. Used only in the third final test, as the next two.
+    Workshop,
+    /// A stone table, and windows with leaves that move in the wind.
+    Windows,
+    /// A striped cloth, and wallpaper that repeats one flower.
+    Wallpaper,
 }
 
 impl Scene {
@@ -61,6 +68,9 @@ impl Scene {
             "curtain" => Self::Curtain,
             "carpet" => Self::Carpet,
             "posters" => Self::Posters,
+            "workshop" => Self::Workshop,
+            "windows" => Self::Windows,
+            "wallpaper" => Self::Wallpaper,
             _ => return None,
         })
     }
@@ -116,7 +126,7 @@ impl Surroundings {
     pub fn moves(&self) -> bool {
         matches!(
             self.scene,
-            Scene::Walker | Scene::Film | Scene::Screens | Scene::Curtain
+            Scene::Walker | Scene::Film | Scene::Screens | Scene::Curtain | Scene::Windows
         )
     }
 
@@ -170,6 +180,9 @@ impl Surroundings {
             Scene::ArmColored => self.blotch([x, y], TABLE),
             Scene::Tiles => tiles([x, y]),
             Scene::Screens => checked_cloth([x, y]),
+            Scene::Workshop => cutting_mat([x, y]),
+            Scene::Windows => granite([x, y]),
+            Scene::Wallpaper => striped_cloth([x, y]),
             _ => {
                 let away = (x * x + y * y).sqrt().min(3.0) as f32;
                 TABLE.map(|channel| channel * (1.03 - 0.05 * away))
@@ -198,6 +211,9 @@ impl Surroundings {
             Scene::Screens => screens([angle, height], WALL, time),
             Scene::Curtain => curtain([angle, height], time),
             Scene::Posters => posters([angle, height], WALL),
+            Scene::Workshop => tool_board([angle, height]),
+            Scene::Windows => windows([angle, height], WALL, time),
+            Scene::Wallpaper => wallpaper([angle, height]),
             Scene::Walker => {
                 // One walk around takes 40 seconds.
                 let person = std::f64::consts::TAU * time / 40.0;
@@ -261,6 +277,9 @@ mod tests {
             Scene::Film,
             Scene::Screens,
             Scene::Curtain,
+            Scene::Workshop,
+            Scene::Windows,
+            Scene::Wallpaper,
         ] {
             let around = Surroundings::new(scene, 0.4, [0.1; 3]);
             let changed = (0..60).any(|step| {

@@ -4,8 +4,9 @@ This is the first test plan for learning simulated robot arms from different cam
 first step did not pass: no camera position worked for both arms in every run.
 
 [The second plan](scene-trial-2.md) replaced it from then on. Of the two final tests that followed, the
-[first](scene-trial-exam.md) did not pass and the [second](scene-trial-exam-2.md) passed (both 2026-12-29). The
-results of the earlier steps are in [the findings](scene-trial-findings.md).
+[first](scene-trial-exam.md) did not pass and the [second](scene-trial-exam-2.md) passed (both 2026-12-29). A
+[third](scene-trial-exam-3.md) is planned. The results of the earlier steps are in
+[the findings](scene-trial-findings.md).
 
 The plan was written on 2026-12-28, before any run. Its requirements to pass did not change after that day.
 
