@@ -8,8 +8,8 @@ use std::{
 };
 use vision::{Drift, Gray, Piece, Seen, Steady, Tracker, step_back};
 
-/// Moves that may wait. Each holds several large pictures.
-const MOST_WAITING: usize = 4;
+/// Moves that may wait. A far move holds up to 27 large pictures, more than 200 MB.
+const MOST_WAITING: usize = 2;
 
 /// A tracker that can work on another thread.
 pub type SendTracker = Box<dyn Tracker + Send>;
