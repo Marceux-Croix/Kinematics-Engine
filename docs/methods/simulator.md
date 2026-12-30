@@ -49,6 +49,13 @@ Each row is one real-world effect and how it is imitated.
 | Heat | A loaded motor gets warmer, and cools down to 25 degrees Celsius |
 | A hand | A person can pull a joint, with up to half of the full torque. If the pull is more than the motor can hold, the joint gives way |
 
+**A hard table.** Tests can put an arm with one motor for each joint on a table that is tilted by about half a degree
+and has waves of 0.3 mm. The table then pushes back like a stiff spring on the lowest corner of the arm's true shape.
+Each motor feels this force by its lever, and gives way. The gears are springs too: at full torque a joint is 0.6
+degrees from its motor on a hobby servo, and a tenth of that on an industrial arm. They have free play, the motor stops a
+little short of its goal, and the position comes in steps. There is no friction along the table. All of this is off
+unless a test asks for it.
+
 **Closed loops.** For a ring of four bars, the simulator calculates the exact place of the last pin as the crossing
 point of two circles. This is another method than the one in the
 [program](loops-and-gears.md#positions-of-the-followers), so a mistake in one does not hide in the other.
@@ -56,7 +63,8 @@ point of two circles. This is another method than the one in the
 **Time.** The clock can run in real time, or as fast as the computer allows. Tests use the fast one.
 
 **Files:** `crates/sim/src/motor.rs`, `crates/sim/src/arm.rs`, `crates/sim/src/world.rs`, `crates/sim/src/bus.rs`,
-`crates/sim/src/linkage.rs`, `crates/sim/src/clock.rs`
+`crates/sim/src/linkage.rs`, `crates/sim/src/clock.rs`, `crates/sim/src/hard_table.rs`,
+`crates/sim/src/pressing.rs`, `crates/sim/src/outline_points.rs`
 
 ## Machines
 
