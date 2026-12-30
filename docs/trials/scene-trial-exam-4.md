@@ -128,36 +128,3 @@ one line in `scene-trial-exam-4-results.csv`. One run is:
 
 Add `SECOND=60` for the second webcam. For the small webcam, use `WIDTH=1280` without `SOFT`. Each line of the runs file
 holds these words in this order.
-
-## Reproduce
-
-Tag `exam-4-freeze` is the program as tested. The camera positions are in `scene-trial-exam-4-runs.txt`, and every run is
-one line in `scene-trial-exam-4-results.csv`. One run is:
-
-    NEURAL=models/locotrack WIDTH=1920 SOFT=1 \
-      cargo run --release -p learner --example scene_trial -- <arm> <scene> <direction> <height> <distance> <view> <seed>
-
-Add `SECOND=60` for the second webcam. For the small webcam, use `WIDTH=1280` without `SOFT`. Each line of the runs file
-holds these words in this order.
-
-## Reproduce
-
-Tag `exam-4-freeze` is the program as tested. The camera positions are in `scene-trial-exam-4-runs.txt`, and every run is
-one line in `scene-trial-exam-4-results.csv`. One run is:
-
-    NEURAL=models/locotrack WIDTH=1920 SOFT=1 \
-      cargo run --release -p learner --example scene_trial -- <arm> <scene> <direction> <height> <distance> <view> <seed>
-
-Add `SECOND=60` for the second webcam. For the small webcam, use `WIDTH=1280` without `SOFT`. Each line of the runs file
-holds these words in this order.
-
-## Reproduce
-
-Tag `exam-4-freeze` is the program as tested. The camera positions are in `scene-trial-exam-4-runs.txt`, and every run is
-one line in `scene-trial-exam-4-results.csv`. One run is:
-
-    NEURAL=models/locotrack WIDTH=1920 SOFT=1 \
-      cargo run --release -p learner --example scene_trial -- <arm> <scene> <direction> <height> <distance> <view> <seed>
-
-Add `SECOND=60` for the second webcam. For the small webcam, use `WIDTH=1280` without `SOFT`. Each line of the runs file
-holds these words in this order.
