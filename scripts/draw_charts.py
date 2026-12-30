@@ -19,13 +19,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "docs" / "images" / "src"))
 
 from canvas import Canvas  # noqa: E402
-from tokens import INK, LINE, PANEL, TEAL, VIOLET  # noqa: E402
+from tokens import DIM, INK, LINE, PANEL, TEAL, VIOLET  # noqa: E402
 
 TRIALS = ROOT / "docs" / "trials"
 JOINTS = 6
 # The places of group A, the good places: direction, height, distance, lens view.
 GOOD_PLACE = {"direction": (10, 35), "height": (20, 35), "distance": (1.7, 2.2), "view": (50, 65)}
-SETUPS = (("1", "One webcam", TEAL), ("2", "Two webcams", VIOLET))
+# The number of webcams and the width of their pictures in pixels.
+SETUPS = ((("1", "1920"), "1 webcam, 1920 x 1080", TEAL), (("2", "1920"), "2 webcams, 1920 x 1080", VIOLET),
+          (("1", "1280"), "1 webcam, 1280 x 720", DIM))
 
 
 def results(name):
@@ -35,6 +37,10 @@ def results(name):
 
 def good_place(run):
     return all(low <= float(run[key]) <= high for key, (low, high) in GOOD_PLACE.items())
+
+
+def setup(run):
+    return run["webcams"], run["picture_width"]
 
 
 def heading(c, title):
@@ -59,16 +65,16 @@ def share_bar(c, y, label, runs, color):
 def exam_chart(runs):
     title = "Test runs in which the program learned the whole arm"
     groups = (("Webcam in a recommended position", True), ("Webcam in a random position", False))
-    chosen = {(good, n): [r for r in runs if r["webcams"] == n and good_place(r) == good]
+    chosen = {(good, n): [r for r in runs if setup(r) == n and good_place(r) == good]
               for _, good in groups for n, _, _ in SETUPS}
     words = ". ".join(f"{name}: " + ", ".join(
         f"{label.lower()} {learned_all(chosen[good, n])} of {len(chosen[good, n])}" for n, label, _ in SETUPS)
         for name, good in groups)
-    c = Canvas(1200, 566, title, words + ".")
+    c = Canvas(1200, 690, title, words + ".")
     heading(c, title)
     for g, (name, good) in enumerate(groups):
-        top = 108 + g * 224
-        c.rect(24, top, 1152, 206, fill=PANEL)
+        top = 108 + g * 286
+        c.rect(24, top, 1152, 268, fill=PANEL)
         c.text(48, top + 44, name, 24, 700, INK)
         for i, (n, label, color) in enumerate(SETUPS):
             share_bar(c, top + 70 + i * 62, label, chosen[good, n], color)
@@ -104,17 +110,21 @@ def first_exam():
     return sorted(runs, key=lambda r: int(r["seed"]))
 
 
-def scene_chart(second):
+def scene_chart(second, third, fourth):
     title = "Runs in which the program learned the whole arm, by background"
     panels = (
         ("First test", first_exam(), (("Tiled floor", "tiles"), ("Brick wall", "brick"),
                                       ("Changing screens", "screens"))),
         ("Second test", second, (("Speckled carpet", "carpet"), ("Moving curtain", "curtain"),
                                  ("Printed posters", "posters"))),
+        ("Third test", third, (("Wall with tools", "workshop"), ("Windows with leaves", "windows"),
+                               ("Wallpaper", "wallpaper"))),
+        ("Fourth test", fourth, (("Bookshelves", "bookshelf"), ("Kitchen", "kitchen"),
+                                 ("Moving plants", "plants"))),
     )
     words = ", ".join(f"{name.lower()} {learned_all(own)} of {len(own)}" for _, runs, rows in panels
                       for name, scene in rows for own in [[r for r in runs if r["scene"] == scene]])
-    c = Canvas(1200, 690, title, words[0].upper() + words[1:] + ".")
+    c = Canvas(1200, 118 + 286 * len(panels), title, words[0].upper() + words[1:] + ".")
     heading(c, title)
     for p, (name, runs, rows) in enumerate(panels):
         top = 108 + p * 286
@@ -126,10 +136,10 @@ def scene_chart(second):
 
 
 def main():
-    second = results("scene-trial-exam-2-results.csv")
-    exam_chart(second)
-    accuracy_chart(second)
-    scene_chart(second)
+    second, third, fourth = (results(f"scene-trial-exam-{n}-results.csv") for n in (2, 3, 4))
+    exam_chart(fourth)
+    accuracy_chart([r for r in fourth if setup(r) == ("1", "1920")])
+    scene_chart(second, third, fourth)
 
 
 if __name__ == "__main__":

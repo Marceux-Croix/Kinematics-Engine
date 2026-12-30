@@ -1,7 +1,7 @@
 # Kinematics Engine Development Roadmap
 
 The program learns simulated robot arms from webcam pictures and can move them: at a recommended camera position, with
-one webcam, it learned all six joints in 15 of 20 runs of the third final test. It is not finished: closed rings of bars and a robot hand are only partly
+one webcam of 1920 x 1080 pixels, it learned all six joints in 18 of 20 runs of the fourth final test. It is not finished: closed rings of bars and a robot hand are only partly
 learned, sliding parts do not work, and no real machine has been driven.
 
 **Complete** means that every pass condition is met. **PARTIAL** means that much of the work is done,
@@ -121,8 +121,12 @@ arm that looks real. The first results on real robot shapes are in
     webcam did not pass: all six joints in 15 of 20 runs with 1920 x 1080 pixels and in 13 of 20 with 1280 x 720 pixels
     (limit 16). Two webcams learned all six joints in 18 of 19 runs, and one run has not ended. No joint was wrong. The median tip
     error with one large webcam was 0.24% of reach.
-  - The causes were corrected. A [fourth final test](docs/trials/scene-trial-exam-4.md) runs. In it, one joint was wrong
-    by 5.9 degrees, with the small webcam at a random position far away.
+  - The causes were corrected, and the [fourth final test](docs/trials/scene-trial-exam-4.md) had 30 new positions and three new
+    backgrounds. With pictures of 1920 x 1080 pixels it passed: 18 of 20 runs at recommended positions learned all six
+    joints, with one webcam and with two, and no joint was wrong. The median tip error with one webcam was 0.17% of reach.
+  - With one webcam of 1280 x 720 pixels it did not pass: 13 of 20 runs, and one joint was wrong by 5.9 degrees, at a
+    random position far away.
+  - Learning took 10 minutes in a typical run with one large webcam, and up to 34 (limit 15).
 - **M3, 2026-12-29, Complete.**
   - Works: all its requirements pass on the real robots' shapes, with what the program learned
     ([using a learned arm](docs/evidence/m3-true-shapes.md), [add-ons and window](docs/evidence/m3-m4-acceptance.md)).
