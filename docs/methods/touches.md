@@ -41,7 +41,8 @@ Nothing moves without it. The caller must state all of these:
 ## Steps
 
 1. The program finds the spot that touches: the seen point on the last part that is the farthest from the joint before
-   it.
+   it. A point that stands alone does not count, because it can be wrong. This far end is also the end of the rough bar
+   of the part, which [planning](planning.md) uses as the tip.
 2. It calculates from the uncertainties of the model how far the tip can be from where the model puts it. Every free
    move keeps more space than that, the **clearance**. If it is too large, nothing moves.
 3. The first contact is searched from the height that is known to be free. The program lowers the tip where it can go
@@ -200,4 +201,5 @@ Each row is one case and what happens.
 `crates/touch/src/descent.rs`, `crates/touch/src/feel.rs`, `crates/touch/src/travel.rs`,
 `crates/touch/src/machine.rs`, `crates/touch/src/motors.rs`, `crates/touch/src/far_end.rs`,
 `crates/touch/src/uncertainty.rs`, `crates/touch/src/allowance.rs`, `crates/touch/src/report.rs`,
-`crates/touch/src/error.rs`
+`crates/touch/src/error.rs`,
+`crates/mechanism/src/far_point.rs`

@@ -1,9 +1,10 @@
 //! Finds the spot that touches: the far end of the last part, as the camera saw it.
 //!
-//! The rough bar of a learned part can end anywhere when the part lies along the axis of its own
-//! joint, like a pen in a turning wrist. Its seen points still reach to its end.
+//! The tip of `motion::find_tip` is the end of the last bar. That bar reaches to the next joint
+//! when there is one, such as the joint of a gripper. The seen points still reach to the end of
+//! the part, so the far end comes from them (`mechanism::far_point`).
 
-use mechanism::{LinkId, Mechanism, link_poses};
+use mechanism::{LinkId, Mechanism, far_point, link_poses};
 use motion::{Tip, find_tip};
 use nalgebra::Point3;
 
@@ -18,9 +19,7 @@ pub fn far_end(model: &Mechanism) -> Option<Tip> {
         return Some(tip);
     }
     let from = before(model, tip.link)?;
-    let away = |point: &Point3<f64>| (point - from).norm();
-    let seen = points.iter().map(|point| point.value);
-    let far = seen.max_by(|a, b| away(a).total_cmp(&away(b)))?;
+    let far = far_point(points.iter().map(|point| point.value), from)?;
     Some(Tip { point: far, ..tip })
 }
 

@@ -87,6 +87,7 @@ mod reassign;
 mod relocate;
 mod residuals;
 mod result;
+mod rough_shape;
 mod same_machine;
 mod same_part;
 mod screw;

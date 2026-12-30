@@ -11,6 +11,7 @@ use crate::{
     model::{CAMERA_SIZE, ONLY_SLIDES},
     place_errors::place_errors,
     residuals::Motions,
+    rough_shape::rough_shape,
     upright::upward,
     wild_points::near_points,
 };
@@ -66,9 +67,12 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
         let ends: Vec<Point3<f64>> = next
             .map(|m| frame_of(joint).inverse_transform_point(&anchors[m]))
             .collect();
+        // The joint that carries the part. For a part on the base it is the base itself.
+        let carrier = parent.map_or(root.translation.vector.into(), |parent| anchors[parent]);
+        let before = frame_of(joint).inverse_transform_point(&carrier);
         mechanism.links.push(Link {
             name: format!("link {}", joint + 1),
-            shape: rough_shape(&points, ends),
+            shape: rough_shape(&points, ends, before),
             points,
             body: None,
         });
@@ -220,37 +224,6 @@ fn visited(fit: &Fit, seen: &Observations, joint: usize) -> [f64; 2] {
     (0..seen.motors.len())
         .map(position)
         .fold([0.0, 0.0], |[low, high], at| [low.min(at), high.max(at)])
-}
-
-/// Returns a rough shape of a link: capsules (rods with round ends) from its joint to each next
-/// joint, or in the direction of its points when no joint follows. Each capsule has its two
-/// ends and its radius, which is the usual distance of the points from the line of the rod.
-/// Empty for a link without points.
-fn rough_shape(
-    points: &[Learned<Point3<f64>>],
-    mut ends: Vec<Point3<f64>>,
-) -> Vec<(Point3<f64>, Point3<f64>, f64)> {
-    let start = Point3::origin();
-    if points.is_empty() {
-        return vec![];
-    }
-    if ends.is_empty() {
-        let middle = points.iter().map(|p| p.value.coords).sum::<Vector3<f64>>();
-        let along = middle.normalize();
-        let reach = points.iter().map(|p| p.value.coords.dot(&along));
-        ends.push((along * reach.fold(0.0, f64::max)).into());
-    }
-    ends.into_iter()
-        .map(|end| {
-            let along = (end - start).try_normalize(1e-9).unwrap_or(Vector3::z());
-            let mut away: Vec<f64> = points
-                .iter()
-                .map(|p| (p.value.coords - along * p.value.coords.dot(&along)).norm())
-                .collect();
-            away.sort_by(f64::total_cmp);
-            (start, end, away[away.len() / 2])
-        })
-        .collect()
 }
 
 /// Returns the frame of the base: the origin on the axis of the first joint, and z up.
