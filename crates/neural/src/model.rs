@@ -3,6 +3,7 @@
 
 use crate::{
     TrackerFiles,
+    memory::use_few_pools,
     pool::spread,
     shrink::{HEIGHT, WIDTH, shrink},
 };
@@ -62,6 +63,7 @@ pub(crate) struct Found {
 impl Model {
     /// Loads the runtime library and the two model files.
     pub fn load(files: &TrackerFiles) -> Result<Self, ModelError> {
+        use_few_pools();
         let runtime = runtime(&files.library)?;
         // One thread for each run: the copies run side by side, see `pool`. The arena is
         // off because it keeps the most that each copy ever needed: with it on, the peak of a

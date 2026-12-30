@@ -3,6 +3,7 @@
 //! place sharp.
 
 mod files;
+mod memory;
 mod model;
 mod pool;
 mod shrink;
