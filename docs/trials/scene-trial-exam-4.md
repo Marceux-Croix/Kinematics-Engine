@@ -38,8 +38,8 @@ arm was small in the picture: the points that joint 5 moves were typically 17.5 
 axis turns by 3.3 degrees. The program checks its answer with halves of its data, but a common slip turns both halves the same way. They agreed
 within 1.75 degrees, so the check did not see the error. The same position with 1920 x 1080 pixels gave six right joints.
 
-The next version of the program does not accept a joint whose part is so small in the picture. This test cannot judge that rule, because
-the rule comes from its pictures.
+Since this test, the program does not accept a joint whose part is so small in the picture
+([check 11](../methods/checks.md)). This test cannot judge that rule, because the rule comes from its pictures.
 
 ## Why arms stayed incomplete
 

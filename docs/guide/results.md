@@ -25,8 +25,8 @@ pass.
 | Runs that learned all six joints, recommended positions | at least 16 of 20 | **18 of 20** | **18 of 20** | **13 of 20, not met** |
 | Runs that learned all six joints, random positions | goal: 8 of 10 | 8 of 10 | 9 of 10 | 5 of 10 |
 
-- **The wrong joint** was off by 5.9 degrees. The webcam stood 2.9 arm lengths away, so the part was very small in the picture. The
-  next version of the program will not accept joints of such small parts.
+- **The wrong joint** was off by 5.9 degrees. The webcam stood 2.9 arm lengths away, so the part was very small in the picture. Since
+  then the program does not accept joints of such small parts.
 - **Two webcams can be worse than one.** In 2 of 20 runs, one webcam learned the whole arm, and two webcams learned nothing after more
   than an hour. In one of them, the second webcam had learned a wrong machine and spoiled the right answer. This is being corrected.
 
@@ -120,4 +120,9 @@ A robot hand needed 69 to 148 minutes. The longest run shared the server with ot
   joints.
 - **Small pictures.** With 1280 x 720 pixels, about one of three runs at recommended positions misses a joint.
 - **Small sliding parts.** They move only a few pixels in the picture, which is not enough.
+- **Weights are rough estimates.** The program can estimate the weight of each part from the motors. This was tested in simulation
+  only: how accurate it is on a real arm is not known. There, most parts were within about 40% of the true weight, but very light parts
+  came out two to three times too heavy ([method](../methods/part-weights.md)).
+- **Contact between parts.** The program checks its moves against the learned shapes, but the shapes are not exact, and the base has none.
+  It can miss a contact ([how often](../methods/body-shapes.md)).
 - **Long learning time.** When a joint stays uncertain, the robot makes more moves, and each one takes time.

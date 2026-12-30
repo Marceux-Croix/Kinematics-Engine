@@ -114,7 +114,7 @@ each next joint, or toward its points if no joint follows. The radius of a bar i
 from the line through the bar. The real part can be thicker, or have another shape.
 
 A separate method finds [the solid shape of each part](body-shapes.md) from the pictures: a closed surface of triangles
-and a few capsules around it. The model can hold both for each part. The learning run does not make them yet.
+and a few capsules around it. The learning run makes both for each part that moves.
 
 **Files:** `crates/estimator/src/result.rs`, `crates/mechanism/src/body.rs`
 
