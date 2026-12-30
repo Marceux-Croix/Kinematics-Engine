@@ -548,6 +548,43 @@ pub(crate) fn covariance(fit: &Fit, seen: &Observations, options: &Options) -> D
     &eigen.eigenvectors * DMatrix::from_diagonal(&inverse) * eigen.eigenvectors.transpose()
 }
 
+/// How one point answers to changes of the shared unknowns.
+pub(crate) struct PointFollows {
+    /// The covariance that the point has of its own, when all shared unknowns are exact.
+    pub own: Matrix3<f64>,
+    /// The shift of the point for each unit of a shared unknown. Unknowns that do not matter for
+    /// the point are not in the list.
+    slopes: Vec<(usize, Vector3<f64>)>,
+}
+
+impl PointFollows {
+    /// Returns the shift of the point for each unit of the shared unknown `index`.
+    pub fn slope(&self, index: usize) -> Vector3<f64> {
+        let own = self.slopes.iter().filter(|(other, _)| *other == index);
+        own.map(|(_, slope)| slope).sum()
+    }
+}
+
+/// Returns for each track how its point follows the shared unknowns to its best place. `None` for
+/// a point that takes no part or whose place the pictures do not show.
+pub(crate) fn point_follows(
+    fit: &Fit,
+    seen: &Observations,
+    options: &Options,
+) -> Vec<Option<PointFollows>> {
+    let variance = (fit.pixel_error / 1.177).powi(2).max(1e-12);
+    let follows = |block: PointBlock| {
+        let inverse = block.square.try_inverse()?;
+        let slope = |(index, pull): &(usize, Vector3<f64>)| (*index, -(inverse * pull));
+        Some(PointFollows {
+            own: inverse * variance,
+            slopes: block.coupling.iter().map(slope).collect(),
+        })
+    };
+    let blocks = build(fit, seen, options).points;
+    blocks.into_iter().map(follows).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -16,7 +16,8 @@ pub enum Status {
 
 /// A learned value with its uncertainty and status. `deviation` is one standard
 /// deviation (the typical size of the error), in the natural unit of the value
-/// (radians for directions and angles, length units for positions).
+/// (radians for directions and angles, length units for positions). `None` means that the error is
+/// not known, or that the value is a choice and has no such error. Zero means exact.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Learned<T> {
     pub value: T,
@@ -44,6 +45,17 @@ impl<T> Learned<T> {
         Self {
             value,
             deviation: Some(deviation),
+            status: Status::Estimated,
+            reason: None,
+        }
+    }
+
+    /// Makes an estimated value whose error is not known, or that has none, such as a choice
+    /// between two kinds.
+    pub fn without_deviation(value: T) -> Self {
+        Self {
+            value,
+            deviation: None,
             status: Status::Estimated,
             reason: None,
         }

@@ -1,5 +1,5 @@
-/* The colors, sizes and times that the whole window uses, with the page in
-   pure white. There is no dark theme. */
+/* The colors, sizes and times that the whole window uses. The page is pure white, and
+   there is no dark theme. */
 :root {
   color-scheme: light;
 

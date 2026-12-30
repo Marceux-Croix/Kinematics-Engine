@@ -2,14 +2,14 @@
 //!
 //! What goes in: the `Fit`, in the frame of the first camera and named by the numbers of the
 //! joints. What comes out: a `Mechanism` with links, joints, motors, closed rings and cameras
-//! in a frame that stands upright on the base of the machine. The axes and places of the joints
-//! and the focal lengths come with their uncertainty. For the places of points and cameras and
-//! for the kinds of joints it is not calculated, and the model gets 0. A value that must not be
-//! trusted is marked as unknown, with the reason.
+//! in a frame that stands upright on the base of the machine. Axes, places and focal lengths come
+//! with their uncertainty. The kind of a joint is a choice, so it has none. A value that must not
+//! be trusted is marked as unknown, with the reason.
 
 use crate::{
     Fit, Observations, Pin,
     model::{CAMERA_SIZE, ONLY_SLIDES},
+    place_errors::place_errors,
     residuals::Motions,
     upright::upward,
     wild_points::near_points,
@@ -33,6 +33,8 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
     let root = root_frame(fit);
     let to_root = root.inverse();
     let anchors: Vec<Point3<f64>> = (0..fit.screws.len()).map(|m| anchor(fit, m)).collect();
+    let places = places(fit);
+    let errors = place_errors(fit, seen, &places);
 
     let frame_of =
         |motor: usize| Isometry3::from_parts(anchors[motor].coords.into(), root.rotation);
@@ -47,9 +49,10 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
     for joint in 0..fit.screws.len() {
         let parent = fit.structure.parent[joint];
         let parent_frame = parent.map_or(root, frame_of);
-        let points: Vec<_> = points_on(fit, joint)
+        let points: Vec<_> = places.points[joint]
             .iter()
-            .map(|point| Learned::estimated(frame_of(joint).inverse_transform_point(point), 0.0))
+            .zip(&errors.points[joint])
+            .map(|((_, point), error)| with_error(*point, *error))
             .collect();
         let [tilt, shift] = screw_deviation(fit, joint);
         let origin = parent_frame.inv_mul(&frame_of(joint));
@@ -114,7 +117,7 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
     }
     mechanism.cameras = (0..fit.lenses.len())
         .map(|camera| {
-            let pose = to_root * fit.to_camera[camera].inverse();
+            let pose = places.cameras[camera];
             let used = (0..seen.tracks.len())
                 .filter(|&track| seen.tracks[track].camera == camera && fit.uses(track));
             let sees_enough = used.count() >= FEWEST_POINTS;
@@ -128,7 +131,7 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
                     Learned::unknown(lens, reason)
                 },
                 pose: if sees_enough {
-                    Learned::estimated(pose, 0.0)
+                    with_error(pose, errors.cameras[camera])
                 } else {
                     Learned::unknown(pose, reason)
                 },
@@ -138,13 +141,47 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
     mechanism
 }
 
+/// The places that the model stores, calculated from a fit.
+pub(crate) struct Places {
+    /// For each joint, the points of its link in the frame of that link, with the numbers of
+    /// their tracks.
+    pub points: Vec<Vec<(usize, Point3<f64>)>>,
+    /// The pose of each camera in the frame of the base.
+    pub cameras: Vec<Isometry3<f64>>,
+}
+
+/// Returns the places of all points and cameras.
+pub(crate) fn places(fit: &Fit) -> Places {
+    let root = root_frame(fit);
+    let on_link = |joint: usize| {
+        let frame = Isometry3::from_parts(anchor(fit, joint).coords.into(), root.rotation);
+        let own = points_on(fit, joint).into_iter();
+        own.map(|(track, point)| (track, frame.inverse_transform_point(&point)))
+            .collect()
+    };
+    let to_root = root.inverse();
+    let cameras = fit.to_camera.iter();
+    Places {
+        points: (0..fit.screws.len()).map(on_link).collect(),
+        cameras: cameras.map(|pose| to_root * pose.inverse()).collect(),
+    }
+}
+
+/// Returns an estimated value with its error, when that is known.
+fn with_error<T>(value: T, error: Option<f64>) -> Learned<T> {
+    match error {
+        Some(error) => Learned::estimated(value, error),
+        None => Learned::without_deviation(value),
+    }
+}
+
 /// Returns the kind of a joint (turn or slide), which is as doubtful as its axis. There is one
 /// exception: on a machine that only slides, the kinds are known and the directions are not.
 fn kind(fit: &Fit, joint: usize) -> Learned<JointKind> {
     let kind = fit.screws[joint].kind;
     match fit.doubt(joint) {
         Some(reason) if reason != ONLY_SLIDES => Learned::unknown(kind, reason),
-        _ => Learned::estimated(kind, 0.0),
+        _ => Learned::without_deviation(kind),
     }
 }
 
@@ -234,7 +271,10 @@ fn root_frame(fit: &Fit) -> Isometry3<f64> {
 /// before it, or for a joint on the base the one farthest from the middle, which is an end of
 /// the link.
 fn anchor(fit: &Fit, motor: usize) -> Point3<f64> {
-    let points = points_on(fit, motor);
+    let points: Vec<_> = points_on(fit, motor)
+        .into_iter()
+        .map(|(_, point)| point)
+        .collect();
     if points.is_empty() {
         return fit.screws[motor].through;
     }
@@ -250,13 +290,12 @@ fn anchor(fit: &Fit, motor: usize) -> Point3<f64> {
     fit.screws[motor].nearest_to(&middle.into()).through
 }
 
-/// Returns the places of the points on the link of a joint, without those far away from the
-/// others.
-fn points_on(fit: &Fit, joint: usize) -> Vec<Point3<f64>> {
-    let all = fit.points.iter().zip(&fit.structure.link_of_track);
+/// Returns the places of the points on the link of a joint with the numbers of their tracks,
+/// without those far away from the others.
+fn points_on(fit: &Fit, joint: usize) -> Vec<(usize, Point3<f64>)> {
+    let own = (0..fit.points.len()).filter(|&t| fit.structure.link_of_track[t] == Some(joint));
     near_points(
-        all.filter(|(_, link)| **link == Some(joint))
-            .filter_map(|(point, _)| *point)
+        own.filter_map(|track| Some((track, fit.points[track]?)))
             .collect(),
     )
 }

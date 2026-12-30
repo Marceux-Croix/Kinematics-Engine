@@ -69,6 +69,7 @@ mod parallel;
 mod part_motion;
 mod path;
 mod pins;
+mod place_errors;
 mod reassign;
 mod relocate;
 mod residuals;
