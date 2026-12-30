@@ -1,7 +1,7 @@
 //! After learning, notices that a camera was bumped and finds its new place. The
 //! learned arm stays as it is.
 
-use crate::{look::LearnError, routine::BUMPED, usual_error_at};
+use crate::{look::LearnError, usual_error_at, watcher::BUMPED};
 use estimator::{Sighting, relocate};
 use mechanism::{CameraModel, Mechanism, link_poses};
 use vision::{Gray, Steady};

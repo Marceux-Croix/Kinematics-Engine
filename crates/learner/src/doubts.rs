@@ -32,17 +32,7 @@ fn pairs(doubted: &[usize], parent: &[Option<usize>], unsure: &[f64]) -> Vec<(us
     order.sort_by(|a, b| unsure[*b].total_cmp(&unsure[*a]));
     let mut pairs: Vec<(usize, usize)> = vec![];
     for motor in order {
-        let carried = (0..parent.len()).filter(|&other| parent[other] == Some(motor));
-        // A joint without a known neighbor goes with the one beside it on the wire.
-        let beside = [motor.checked_sub(1), Some(motor + 1)];
-        let beside = beside.into_iter().flatten().filter(|m| *m < parent.len());
-        let near: Vec<usize> = parent[motor].into_iter().chain(carried).collect();
-        let near = if near.is_empty() {
-            beside.collect()
-        } else {
-            near
-        };
-        let other = near
+        let other = neighbors(motor, parent)
             .into_iter()
             .max_by(|a, b| unsure[*a].total_cmp(&unsure[*b]));
         if let Some(other) = other
@@ -53,6 +43,19 @@ fn pairs(doubted: &[usize], parent: &[Option<usize>], unsure: &[f64]) -> Vec<(us
     }
     pairs.truncate(MOST);
     pairs
+}
+
+/// The motor that carries this one, and then those that it carries. A joint without a known
+/// neighbor goes with those beside it on the wire.
+pub(crate) fn neighbors(motor: usize, parent: &[Option<usize>]) -> Vec<usize> {
+    let carried = (0..parent.len()).filter(|&other| parent[other] == Some(motor));
+    let near: Vec<usize> = parent[motor].into_iter().chain(carried).collect();
+    if !near.is_empty() {
+        return near;
+    }
+    let beside = [motor.checked_sub(1), Some(motor + 1)];
+    let beside = beside.into_iter().flatten();
+    beside.filter(|other| *other < parent.len()).collect()
 }
 
 #[cfg(test)]

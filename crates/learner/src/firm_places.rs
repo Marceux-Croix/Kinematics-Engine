@@ -13,7 +13,7 @@
 
 use crate::lane::View;
 use estimator::{Fit, Observations, PatchShape, Track, expected_places, patch_shapes};
-use std::{ops::Range, thread};
+use std::{iter, ops::Range, thread};
 use vision::{Drift, Gray, Piece, Seen, find_held, step_back, workers};
 
 /// The blur of a place that is not found again, or that the tracker could not make sharp. Its
@@ -23,6 +23,9 @@ const ROUGH: f64 = 4.0;
 /// All places as they were found, and the answer that corrects them.
 #[derive(Default)]
 pub(crate) struct FirmPlaces {
+    /// So many tracks came from an earlier run and stand before the others. Their pictures are
+    /// gone, so their places stay as they are.
+    earlier: usize,
     tracks: Vec<Followed>,
     answer: Option<Fit>,
     /// The poses before this one are already corrected with the present answer.
@@ -51,6 +54,14 @@ struct Found {
 type Place = ([f64; 2], f64);
 
 impl FirmPlaces {
+    /// For a run that adds its tracks to so many earlier ones.
+    pub fn after(earlier: usize) -> Self {
+        Self {
+            earlier,
+            ..Self::default()
+        }
+    }
+
     /// Begins the next track, at its place in the first picture.
     pub fn begin(&mut self, first: &Gray, start: [f64; 2]) {
         self.tracks.push(Followed {
@@ -60,9 +71,9 @@ impl FirmPlaces {
         });
     }
 
-    /// Keeps a place as the tracker found it.
+    /// Keeps a place as the tracker found it. `track` counts the earlier tracks too.
     pub fn note(&mut self, track: usize, pose: usize, seen: &Seen, view: View) {
-        let own = &mut self.tracks[track].found;
+        let own = &mut self.tracks[track - self.earlier].found;
         if own.len() <= pose {
             own.resize_with(pose + 1, || None);
         }
@@ -87,7 +98,7 @@ impl FirmPlaces {
     /// of a wrong part would pull them to itself, and the wrong answer would then look right.
     pub fn correct(&mut self, seen: &mut Observations) {
         let Some(answer) = &self.answer else { return };
-        let expected = expected_places(answer, seen);
+        let expected = expected_places(answer, seen).split_off(self.earlier);
         let is_used = answer.is_sure_of_parts()
             && self
                 .usual_miss(&expected, seen)
@@ -101,7 +112,7 @@ impl FirmPlaces {
             true => self.search(answer, &expected, seen, &poses),
             false => self.tracks.iter().map(|own| own.found_in(&poses)).collect(),
         };
-        for (track, places) in seen.tracks.iter_mut().zip(places) {
+        for (track, places) in seen.tracks[self.earlier..].iter_mut().zip(places) {
             for (pose, place) in poses.clone().zip(places) {
                 // A place that is gone from `seen` was dropped after a bump.
                 if let (Some((place, blur)), Some(pixel)) = (place, &mut track.pixels[pose]) {
@@ -113,10 +124,15 @@ impl FirmPlaces {
         self.was_used = is_used;
     }
 
-    /// The middle distance between the places as they were found and the expected ones. As in
+    /// The middle distance between the places as they were found and the expected ones, one list
+    /// for each track of this run. As in
     /// the calculation, it is divided by the blur. Places that are gone from `seen` do not count.
     fn usual_miss(&self, expected: &[Vec<Option<[f64; 2]>>], seen: &Observations) -> Option<f64> {
-        let tracks = self.tracks.iter().zip(expected).zip(&seen.tracks);
+        let tracks = self
+            .tracks
+            .iter()
+            .zip(expected)
+            .zip(&seen.tracks[self.earlier..]);
         let of_track = |((own, expected), track): ((&Followed, &Vec<_>), &Track)| {
             let places = own.found.iter().zip(expected).zip(&track.pixels);
             let miss = |((found, expected), pixel): ((&Option<Found>, &Option<[f64; 2]>), &_)| {
@@ -140,12 +156,11 @@ impl FirmPlaces {
         seen: &Observations,
         poses: &Range<usize>,
     ) -> Vec<Vec<Option<Place>>> {
-        let measured: Vec<Vec<Option<PatchShape>>> = self
-            .tracks
-            .iter()
-            .map(|own| own.found.iter().map(|at| at.as_ref()?.shape).collect())
-            .collect();
-        let shapes = patch_shapes(answer, seen, &measured);
+        let own = self.tracks.iter();
+        let own = own.map(|own| own.found.iter().map(|at| at.as_ref()?.shape).collect());
+        let measured: Vec<Vec<Option<PatchShape>>> =
+            iter::repeat_n(vec![], self.earlier).chain(own).collect();
+        let shapes = patch_shapes(answer, seen, &measured).split_off(self.earlier);
         let all: Vec<_> = self.tracks.iter().zip(&shapes).zip(expected).collect();
         let share = all.len().div_ceil(workers()).max(1);
         thread::scope(|scope| {
@@ -285,6 +300,26 @@ mod tests {
         assert_eq!(firm.usual_miss(&expected, &seen), Some(2.5));
         seen.tracks[0].pixels[1] = None;
         assert_eq!(firm.usual_miss(&expected, &seen), None);
+    }
+
+    #[test]
+    fn the_tracks_of_an_earlier_run_only_shift_the_numbers() {
+        let mut firm = noted(LEVEL, 2.0);
+        firm.earlier = 1;
+        let old = Track::new(0, vec![Some(START), Some([90.0, 90.0])]);
+        let own = Track::new(1, vec![Some(START), Some([43.5, 40.5])]);
+        let seen = Observations {
+            tracks: vec![old, own],
+            ..Observations::default()
+        };
+        let expected = [vec![Some(START), Some([47.5, 44.5])]];
+        assert_eq!(firm.usual_miss(&expected, &seen), Some(2.5));
+        let view = View {
+            piece: Piece::cut(&picture(3.0), FOUND),
+            drift: Drift::NONE,
+        };
+        firm.note(1, 2, &Seen::sharp(FOUND), view);
+        assert_eq!(firm.tracks[0].found_in(&(2..3)), [Some((FOUND, 1.0))]);
     }
 
     #[test]

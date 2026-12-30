@@ -3,21 +3,16 @@
 use crate::{
     doubts::doubted_pairs,
     pairs::paired_poses,
+    places::{PLACES, random_pose, turned_pairs},
     wider::{USUAL, wide_turns},
 };
-use estimator::{
-    Fit, Observations, best_for_motor, best_next, examine, find_structure, fit, most_telling,
-    refine,
-};
-use rand::{RngExt, SeedableRng, rngs::StdRng};
+use estimator::{Fit, Observations, best_next, examine, find_structure, fit, most_telling, refine};
+use rand::{SeedableRng, rngs::StdRng};
 use std::collections::VecDeque;
 
-/// Turns of the joints when those in doubt are moved again, as shares of the reach.
-const SMALLER: f64 = 0.7;
-const ELSEWHERE: f64 = 0.5;
-/// Random places of the other joints that are compared to find the one that shows a joint in
-/// doubt the best.
-const PLACES: usize = 12;
+/// How far the other motors go from their start in the second round of wider turns, as a share
+/// of the usual wide turn.
+pub(crate) const ELSEWHERE: f64 = 0.5;
 /// Most times that wider moves are planned.
 const WIDE_ROUNDS: usize = 2;
 /// Two answers are told apart by a pose where they differ by this many times the noise.
@@ -100,11 +95,7 @@ impl InformedExplorer {
 
     /// A pose in which each motor is at most `reach` from `start`.
     fn random_pose(&mut self, start: &[f64], reach: f64) -> Vec<f64> {
-        let rng = &mut self.rng;
-        start
-            .iter()
-            .map(|at| at + rng.random_range(-reach..reach))
-            .collect()
+        random_pose(&mut self.rng, start, reach)
     }
 
     /// The present answer with its doubts. Without one, the search starts afresh.
@@ -131,19 +122,10 @@ impl InformedExplorer {
             self.rounds -= 1;
             // When the last round did not end the doubts, this starts afresh.
             let answer = self.examined(seen)?;
-            for (one, other) in doubted_pairs(&answer) {
-                for [first, second] in [[1.0, 1.0], [1.0, -1.0], [-1.0, 1.0], [-1.0, -1.0]] {
-                    // The other joints stand elsewhere, so each part is seen from a new side.
-                    let place = |_| {
-                        let mut pose = self.random_pose(&seen.motors[0], reach);
-                        pose[one] = seen.motors[0][one] + first * SMALLER * reach;
-                        pose[other] = seen.motors[0][other] + second * SMALLER * reach;
-                        pose
-                    };
-                    let mut poses: Vec<Vec<f64>> = (0..PLACES).map(place).collect();
-                    let best = best_for_motor(&answer, seen, self.noise, one, &poses);
-                    self.again.push_back(poses.swap_remove(best.unwrap_or(0)));
-                }
+            for pair in doubted_pairs(&answer) {
+                let (noise, rng) = (self.noise, &mut self.rng);
+                let turned = turned_pairs(Some(&answer), seen, noise, pair, reach, rng);
+                self.again.extend(turned);
             }
         }
         self.again.pop_front()

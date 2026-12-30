@@ -36,7 +36,8 @@ On a machine with several arms or fingers, pairs on different arms move at the s
 A turn of 26 degrees (0.45 radians) is not enough for every joint. Steps 5 and 6 look again at the joints in doubt. When the
 chosen positions stop before 6, one round of step 6 comes before step 5.
 
-**Files:** `crates/learner/src/routine.rs`, `crates/learner/src/explore.rs`, `crates/learner/src/pairs.rs`
+**Files:** `crates/learner/src/routine.rs`, `crates/learner/src/watcher.rs`, `crates/learner/src/explore.rs`,
+`crates/learner/src/pairs.rs`
 
 ## The chosen positions
 
@@ -119,7 +120,52 @@ after 4 rounds.
 
 **When it fails.** The joint stays "not learned", and the program gives the [reason](checks.md).
 
-**Files:** `crates/learner/src/doubts.rs`, `crates/learner/src/explore.rs`
+**Files:** `crates/learner/src/doubts.rs`, `crates/learner/src/places.rs`, `crates/learner/src/explore.rs`
+
+## Look again at one joint
+
+After learning, a person can pick one joint. The program then moves and films only what shows this joint, and adds that
+to what it already knows.
+
+**Problem.** A joint can stay unknown after all steps above. To learn the whole machine again takes long and throws the
+good data away.
+
+**In:** all data of the earlier run, and the motor of the joint. **Out:** the same data with the new pictures added.
+
+1. **Go back.** The machine goes to the start position of the earlier run. A motor that carries weight stops a little
+   short of its goal, so the program corrects the goals until the motors report the same positions as before.
+2. **Open a new view.** The camera may stand elsewhere now. So it counts as a new camera with new points, as after a
+   [bump](moved-camera.md#during-learning). The old pictures stay useful, because the machine is the same.
+3. **Each motor alone.** The machine repeats step 2 of the table at the top, 26 degrees (0.45 radians) to each side. The new
+   points must show which motor moves them. Without this step, joints that were known before became unknown in one of two
+   trials. With half the turn both trials passed, but this saves only half a minute.
+4. **Rounds for the joint.** Each round has these moves:
+
+| Moves | Turn of the joint | Where the other motors stand |
+|---|---|---|
+| The joint alone, to both sides | As in [wider turns](#wider-turns) | The best of 13 positions: the start and 12 random ones within 34 degrees (0.6 radians) |
+| The joint with its carrier, 4 combinations | 18 degrees (0.32 radians) | The best of 12 random positions within 26 degrees (0.45 radians) |
+| The joint with one joint that it carries, 4 combinations | 18 degrees (0.32 radians) | The same |
+
+The best position is the one that shows the axis of the joint most exactly, as in the wider turns. When the joint carries
+several others, the least certain one turns with it. When neither a carrier nor a carried joint is known, the motors
+beside it on the wire take their place. On a machine with several arms, a joint that moves its points well turns only 26
+degrees (0.45 radians) to each side.
+
+After each round, the program calculates the whole machine again from the old and the new pictures. It stops when the
+joint is no longer in doubt, or after 3 rounds. The [checks](checks.md) and their limits are the same as in the usual
+learning.
+
+**How well it works.** On a simulated arm with six joints and one poor webcam, the first run made only small moves of 11
+degrees (0.2 radians), and the camera then moved. A second look took under 4 minutes. At joint 3, the error of the axis
+fell from 1.25 to 0.13 degrees. In another trial, joint 6 went from "not learned" to learned, and its error fell from
+1.36 to 0.93 degrees. No other joint got worse in these two trials.
+
+**When it fails.** The joint stays "not learned", with the reason. The run ends with an error when the machine has other
+motors than before, or when it cannot come back to the start position. The way back to the start position is not checked
+for contact.
+
+**Files:** `crates/learner/src/again.rs`, `crates/learner/src/one_joint.rs`, `crates/learner/src/places.rs`
 
 ## Limits of this method
 

@@ -1,6 +1,7 @@
 //! Moves an unknown arm in small steps, looks while it is still, and learns it.
 //! It reaches the arm only through the `device` interfaces.
 
+mod again;
 mod by_itself;
 mod doubts;
 mod draft;
@@ -9,17 +10,22 @@ mod firm_places;
 mod lane;
 mod look;
 mod look_again;
+mod one_joint;
 mod pairs;
+mod places;
 mod probe;
 mod routine;
 mod usual_error;
+mod watcher;
 mod wider;
 
+pub use again::{Earlier, watch_again};
 pub use draft::Draft;
 pub use explore::{Explorer, InformedExplorer};
 pub use lane::SendTracker;
 pub use look::LearnError;
 pub use look_again::{find_camera, is_bumped, is_bumped_at_rest};
+pub use one_joint::JointExplorer;
 pub use probe::{End, Open, ProbePlan, Prober};
 pub use routine::{Plan, Tools, Watched, watch_arm};
 pub use usual_error::{usual_error, usual_error_at};

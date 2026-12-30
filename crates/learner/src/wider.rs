@@ -1,7 +1,10 @@
 //! Poses farther out than usual, for a machine that the usual poses do not explain.
 
 use estimator::{Fit, Observations, Structure, best_for_motor, find_structure, most_telling};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+};
 
 /// The share of the widest turn that is enough for a motor that moves its part well.
 pub(crate) const USUAL: f64 = 0.5;
@@ -29,14 +32,11 @@ pub(crate) fn wide_turns(
         Some(fit) => fit.motors_in_doubt(),
         None => (0..seen.motor_count()).collect(),
     };
-    let has_branches = answer.map_or_else(
-        || has_branches(&find_structure(seen, noise)),
-        |fit| has_branches(&fit.structure),
-    );
+    let own = answer.map(|fit| Cow::Borrowed(&fit.structure));
+    let structure = own.unwrap_or_else(|| Cow::Owned(find_structure(seen, noise)));
     let mut turns: Vec<Vec<f64>> = motors
         .into_iter()
-        .map(|motor| (motor, share_of(seen, motor)))
-        .filter(|(_, share)| !has_branches || *share > USUAL)
+        .filter_map(|motor| Some((motor, way_out(&structure, seen, motor)?)))
         .take(MOST)
         .map(|(motor, share)| (motor, widest * share))
         .flat_map(|(motor, turn)| {
@@ -61,6 +61,13 @@ pub(crate) fn wide_turns(
     turns
 }
 
+/// How much of the widest turn a motor needs. `None` when it should not go farther than usual,
+/// because the machine has branches and the motor moves its part well.
+pub(crate) fn way_out(structure: &Structure, seen: &Observations, motor: usize) -> Option<f64> {
+    let share = share_of(seen, motor);
+    (share > USUAL || !has_branches(structure)).then_some(share)
+}
+
 /// Whether several chains of two or more joints start at the base, each with motors of its own.
 /// The parts of a linkage share a motor, and a single joint can be misplaced for a while.
 fn has_branches(structure: &Structure) -> bool {
@@ -73,7 +80,7 @@ fn has_branches(structure: &Structure) -> bool {
     chains.values().filter(|motors| motors.len() > 1).count() > 1
 }
 
-/// How much of the widest turn a motor needs.
+/// The share of the widest turn that shows a motor well.
 fn share_of(seen: &Observations, motor: usize) -> f64 {
     let poses = seen.poses_of_motor_alone(motor);
     let ways = seen.tracks.iter().filter_map(|track| {

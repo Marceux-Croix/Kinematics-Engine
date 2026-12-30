@@ -12,6 +12,12 @@ pub enum LearnError {
     Device(#[from] DeviceError),
     #[error("no motor that reports its position was found")]
     NoMotors,
+    #[error("the machine has no motor {0} that reports its position")]
+    NoSuchMotor(MotorId),
+    #[error("these are not the motors of the earlier run; learn the machine again")]
+    OtherMotors,
+    #[error("the machine does not come back to where the earlier run began")]
+    NotAtReference,
     #[error("motor {0} did not come to rest")]
     NotStill(MotorId),
     #[error("the machine was held for too long")]
