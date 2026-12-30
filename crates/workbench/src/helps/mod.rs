@@ -2,6 +2,7 @@
 
 pub mod advice;
 pub mod carry;
+pub mod carry_shapes;
 pub mod contacts;
 pub mod facts;
 pub mod look;

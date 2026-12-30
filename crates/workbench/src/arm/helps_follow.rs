@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::helps::{
-    Candidate, carry, look,
+    Candidate, carry, carry_shapes, look,
     numbers::motor_ranges,
     recording::Recording,
     solve::{Job as Calculation, Solved, solve},
@@ -146,6 +146,7 @@ impl Arm {
         let from = self.helps.placement.as_ref();
         let from = from.unwrap_or(&solved.placement);
         carry::settings(&old, from, &mut model, &solved.placement);
+        carry_shapes::shapes(&old, from, &mut model, &solved.placement);
         carry::space(
             &mut self.knowledge.boxes,
             &mut self.knowledge.floor,

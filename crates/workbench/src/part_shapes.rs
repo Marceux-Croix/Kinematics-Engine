@@ -28,6 +28,12 @@ impl Albums {
         Arc::make_mut(self.0.entry(view).or_insert_with(new))
     }
 
+    /// Whether the pictures of the first run are here. After a restart they are not, and the few
+    /// pictures of a second look are not enough for a shape.
+    pub fn are_whole(&self) -> bool {
+        self.0.contains_key(&0)
+    }
+
     /// Finds the shape of each part and puts it into the model. `model` has one camera for each
     /// view. A view whose place is not known does not count. Without pictures nothing changes.
     /// This takes some seconds for each hundred pictures.

@@ -29,7 +29,7 @@ impl Placement {
     }
 
     /// How many units of `new` one unit of `self` is.
-    fn scale_to(&self, new: &Self) -> f64 {
+    pub fn scale_to(&self, new: &Self) -> f64 {
         let pairs = self.points.iter().zip(&new.points);
         let mut shares: Vec<f64> = pairs
             .filter_map(|(old, new)| Some((*new)?.coords.norm() / (*old)?.coords.norm()))
