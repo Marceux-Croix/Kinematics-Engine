@@ -12,6 +12,10 @@ mod draft_pose;
 mod draft_tests;
 #[cfg(test)]
 mod driving_tests;
+mod helps;
+mod helps_follow;
+#[cfg(test)]
+mod helps_tests;
 #[cfg(test)]
 mod moving_tips_tests;
 #[cfg(test)]
@@ -25,6 +29,7 @@ use crate::{
     devices::Hand,
     drafts::Drafts,
     following::Following,
+    helps::Helps,
     knowledge::{Knowledge, clearance, joints_at},
     learning::{self, Learning, News, Setup},
     overlay::skeletons,
@@ -106,6 +111,8 @@ pub struct Arm {
     /// Motor positions of the same moment, in the order of the model's actuators.
     measured: Vec<Option<f64>>,
     notice: Option<String>,
+    /// The optional helps for joints that stay unknown.
+    helps: Helps,
     mode: Mode,
     started: Instant,
 }
@@ -155,6 +162,7 @@ impl Arm {
             joints: vec![None; count],
             measured: vec![],
             notice: None,
+            helps: Helps::default(),
             mode: Mode::Locked,
             started: Instant::now(),
         })
@@ -183,6 +191,9 @@ impl Arm {
             problem: self.desk.problem.clone(),
             outputs: self.channels.outputs.clone(),
             inputs: self.channels.inputs.clone(),
+            helps: self
+                .helps
+                .report(model.as_ref().filter(|_| self.knowledge.learned)),
         }
     }
 
@@ -220,6 +231,7 @@ impl Arm {
         self.mover.stop();
         self.running = None;
         self.correction = None;
+        self.helps.returning = None;
         self.goals.fill(None);
         self.pulls.fill(None);
         self.preview = Some(Preview::default());
@@ -267,6 +279,7 @@ impl Arm {
         self.follow_planner();
         self.pursue();
         self.follow_correction();
+        self.follow_helps();
         if let Some(hand) = self.hand.as_ref().filter(|_| self.mode == Mode::Guiding) {
             hand(&self.pulls);
         }
@@ -330,6 +343,9 @@ impl Arm {
             if cycle.finished && self.running == Some(Purpose::LookAgain) {
                 let model = self.knowledge.model.clone().expect("a motion needs one");
                 self.watch.look_again(self.bumped.clone(), model, present);
+            }
+            if cycle.finished && self.running == Some(Purpose::Help) {
+                self.start_look();
             }
             self.running = None;
         }

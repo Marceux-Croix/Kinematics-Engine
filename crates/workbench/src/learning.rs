@@ -4,13 +4,14 @@ use crate::{
     draft_model,
     early_drafts::EarlyDrafts,
     following::Following,
+    helps::recording::Recording,
     knowledge::lowest,
     limits::{Limits, joints},
     plugin_desk::PluginDesk,
     recorded_camera::RecordedCamera,
 };
 use device::{Camera, DeviceError, Frame, MotorBus, MotorId, MotorInfo, MotorState};
-use estimator::{find_structure, fit, to_mechanism};
+use estimator::{Fit, find_structure, fit, to_mechanism};
 use learner::{Explorer, InformedExplorer, Plan, Tools, usual_error, watch_arm};
 use mechanism::{Mechanism, MotorAddress};
 use motion::Block;
@@ -42,6 +43,11 @@ pub struct Lesson {
     pub reference: Vec<f64>,
     /// The lowest height that the machine reached while it was watched.
     pub floor: Option<f64>,
+    /// What the helps need later: all that was seen, the answer from it, and the model of
+    /// that answer with every view of the cameras.
+    pub recording: Recording,
+    pub fit: Fit,
+    pub full: Mechanism,
 }
 
 /// What a learning run tells the control loop.
@@ -56,6 +62,9 @@ pub enum News {
     Limits(Box<Mechanism>, Option<f64>),
     /// Something that the user should know.
     Remark(String),
+    /// A second look at one joint ended: the old and the new data, and the first picture of
+    /// each camera in the new look.
+    LookedAgain(Box<(Recording, Vec<Steady>)>),
     /// Motor positions of every look, for the session record.
     Watched(Vec<Vec<f64>>),
     /// A picture of the camera with this number, for the session record.
@@ -148,29 +157,47 @@ pub struct Setup {
 
 /// Starts a learning run on its own thread. It moves motors.
 pub fn start(setup: Setup) -> Learning {
+    run(setup.bus, move |bus, tell| {
+        let cameras = watched_cameras(setup.cameras, setup.record_pictures, tell);
+        let (blocks, plugins, following) = (setup.blocks, setup.plugins, setup.following);
+        learn(bus, cameras, blocks, &plugins, &following, tell)
+    })
+}
+
+/// Runs `work` with the guarded motors on its own thread, under the rules of learning.
+pub fn run(
+    bus: GuardedBus,
+    work: impl FnOnce(Cancellable, &mpsc::Sender<News>) -> anyhow::Result<()> + Send + 'static,
+) -> Learning {
     let (tell, news) = mpsc::channel();
     let cancelled = Arc::<AtomicBool>::default();
     let bus = Cancellable {
-        bus: setup.bus,
+        bus,
         cancelled: Arc::clone(&cancelled),
         needs_ready: false,
     };
-    let mut cameras = setup.cameras;
-    if setup.record_pictures {
-        let all = cameras.into_iter().enumerate();
-        cameras = all
-            .map(|(index, camera)| recorded(index, camera, tell.clone()))
-            .collect();
-    }
-    let (blocks, plugins, following) = (setup.blocks, setup.plugins, setup.following);
     thread::spawn(move || {
-        let end = match learn(bus, cameras, blocks, &plugins, &following, &tell) {
+        let end = match work(bus, &tell) {
             Ok(()) => News::Done,
             Err(error) => News::Failed(error.to_string()),
         };
         let _ = tell.send(end);
     });
     Learning { news, cancelled }
+}
+
+/// The cameras, which also send their pictures to the session record when `record` is set.
+pub fn watched_cameras(
+    cameras: Vec<Box<dyn Camera>>,
+    record: bool,
+    tell: &mpsc::Sender<News>,
+) -> Vec<Box<dyn Camera>> {
+    if !record {
+        return cameras;
+    }
+    let all = cameras.into_iter().enumerate();
+    all.map(|(index, camera)| recorded(index, camera, tell.clone()))
+        .collect()
 }
 
 /// The learning run: watches the machine, solves the model, then searches the limits.
@@ -246,6 +273,7 @@ fn learn(
     let structure = find_structure(&seen, noise);
     let fit = fit(&seen, &structure, noise)?;
     let mut model = to_mechanism(&fit, &seen, &names);
+    let full = model.clone();
     // Only the present place of each camera matters from here on.
     let cameras = draft_model::present(&model.cameras, &watched.views);
     model.cameras = cameras.ok_or_else(|| anyhow::anyhow!("a camera has no place"))?;
@@ -256,6 +284,14 @@ fn learn(
         steady: watched.steady,
         reference: seen.motors[0].clone(),
         floor,
+        recording: Recording {
+            seen: seen.clone(),
+            motors: names.iter().map(|name| name.0.clone()).collect(),
+            noise,
+            views: watched.views.clone(),
+        },
+        fit,
+        full,
     })));
 
     bus.needs_ready = true;

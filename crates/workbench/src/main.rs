@@ -13,6 +13,7 @@ mod drafts;
 mod drive_bus;
 mod early_drafts;
 mod following;
+mod helps;
 mod knowledge;
 #[cfg(test)]
 mod learned_like;
@@ -89,6 +90,11 @@ struct Options {
     /// about 1.3 GB for each camera and run.
     #[arg(long)]
     record_pictures: bool,
+
+    /// Keeps the learned model in this file, so that a restart has it. Without it, the
+    /// program learns again after each start.
+    #[arg(long)]
+    keep: Option<PathBuf>,
 }
 
 #[tokio::main]
@@ -108,7 +114,7 @@ async fn main() -> anyhow::Result<()> {
         options.sessions.clone(),
         options.allow_program,
     );
-    let arm = Arm::new(Parts {
+    let mut arm = Arm::new(Parts {
         bus: devices.motors,
         cameras: pictures.shared.clone(),
         // The program knows nothing about a machine before it has learned it.
@@ -120,6 +126,9 @@ async fn main() -> anyhow::Result<()> {
         record_pictures: options.record_pictures,
         hand: devices.hand,
     })?;
+    if let Some(path) = options.keep {
+        arm.keep_in(path);
+    }
     let control = control::start(arm)?;
     let address = SocketAddr::from(([127, 0, 0, 1], options.port));
     println!("Open http://localhost:{} in a browser.", options.port);

@@ -14,6 +14,19 @@ impl Arm {
             Command::Stop => self.stop(),
             Command::Learn => self.learn(),
             Command::LookAgain => self.look_again(),
+            Command::LookAtJoint { joint } => self.look_at_joint(joint),
+            Command::AddLength {
+                joints,
+                millimeters,
+                error,
+            } => self.add_length(joints, millimeters, error),
+            Command::AddRelation {
+                joints,
+                relation,
+                tolerance,
+            } => self.add_relation(joints, relation, tolerance),
+            Command::AddTouch { joint, mark, error } => self.add_touch(joint, mark, error),
+            Command::RemoveFact { id } => self.remove_fact(id),
             Command::SetJoint { joint, position } => {
                 self.may_move()?;
                 self.with_scene(|mover, scene| mover.drag(scene, joint, position))
@@ -50,13 +63,7 @@ impl Arm {
             Command::SetLength {
                 joints,
                 millimeters,
-            } => {
-                let model = self.knowledge.model.as_mut().ok_or(NOT_LEARNED)?;
-                self.changed = true;
-                model
-                    .set_measured(joints.map(JointId), millimeters)
-                    .map_err(|error| error.to_string())
-            }
+            } => self.set_length(joints, millimeters),
             Command::SetBoxes { boxes } => {
                 if !boxes
                     .as_flattened()
@@ -147,6 +154,7 @@ impl Arm {
         if let Some((learning, _)) = self.learning.take() {
             learning.cancel();
         }
+        self.helps.looking = None;
         self.drafts.clear();
         self.bus.stop().map_err(|error| error.to_string())
     }
@@ -277,6 +285,7 @@ impl Arm {
     pub(super) fn learn(&mut self) -> Done {
         self.may_move()?;
         self.halt();
+        self.helps.forget_work();
         self.notice = None;
         self.drafts.clear();
         self.watch.watch(false);

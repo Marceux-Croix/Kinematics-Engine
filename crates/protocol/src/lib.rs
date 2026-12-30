@@ -2,10 +2,12 @@
 //! other programs share.
 
 mod command;
+mod helps;
 mod plugin;
 mod report;
 
 pub use command::{Answer, Command};
+pub use helps::{Advice, FactReport, FactShape, FactStatus, Helps, Relation, Step};
 pub use plugin::{ControlInfo, ControlShape, PluginInfo, PluginKind};
 pub use report::{
     ArmState, Draft, DraftLine, DraftPose, Hello, Measurable, OutputValue, Preview, Running,

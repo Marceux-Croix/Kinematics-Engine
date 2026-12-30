@@ -1,6 +1,6 @@
 //! What the workbench tells the window and other programs.
 
-use crate::PluginInfo;
+use crate::{Helps, PluginInfo};
 use device::{CameraInfo, InputInfo, MotorState, OutputInfo, Reading};
 use mechanism::Mechanism;
 use safety::messages::Mode;
@@ -37,6 +37,9 @@ pub struct Hello {
     pub inputs: Vec<InputInfo>,
     /// The step that the last check found not possible, with the reason.
     pub problem: Option<(usize, String)>,
+    /// The optional helps for a joint that stays unknown.
+    #[serde(default)]
+    pub helps: Helps,
 }
 
 /// A distance between two joint axes, in the units of the model.

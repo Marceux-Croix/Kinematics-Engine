@@ -1,6 +1,6 @@
 //! What a user or another program can ask for.
 
-use crate::PluginKind;
+use crate::{PluginKind, Relation};
 use sequence::{Sequence, TipTarget};
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +23,49 @@ pub enum Command {
     /// Moves the machine to the pose of the first learning pictures and finds the new
     /// place of each camera that was bumped.
     LookAgain,
+
+    /// Goes back to the start position of the learning, then moves and films what shows
+    /// this joint. Moves motors.
+    LookAtJoint {
+        /// The joint to look at.
+        joint: usize,
+    },
+    /// Adds the measured distance between the axes of two turning joints.
+    AddLength {
+        /// The two joints.
+        joints: [usize; 2],
+        /// The distance between their axes, in millimeters.
+        millimeters: f64,
+        /// The usual error of the ruler, in millimeters. `None` is 1 mm.
+        #[serde(default)]
+        error: Option<f64>,
+    },
+    /// Adds how the axes of two joints lie to each other.
+    AddRelation {
+        /// The two joints.
+        joints: [usize; 2],
+        /// `parallel`, `right_angle` or `meeting`.
+        relation: Relation,
+        /// Degrees, or a share of the size for `meeting`. `None` is the usual value.
+        #[serde(default)]
+        tolerance: Option<f64>,
+    },
+    /// Records the present motor positions as a touch of a fixed mark.
+    AddTouch {
+        /// The joint that moves the part with the touching spot.
+        joint: usize,
+        /// The `id` of the mark. `None` starts a new mark.
+        #[serde(default)]
+        mark: Option<u32>,
+        /// The usual error of a touch, in millimeters, for a new mark. `None` is 1 mm.
+        #[serde(default)]
+        error: Option<f64>,
+    },
+    /// Removes one fact, with all its touches.
+    RemoveFact {
+        /// The `id` in `Hello::helps`.
+        id: u32,
+    },
 
     /// Moves one joint to a position, along a planned path.
     SetJoint {
@@ -233,6 +276,38 @@ mod tests {
                     name: None,
                     tip: false,
                 },
+            ),
+            (
+                r#"{"type":"look_at_joint","joint":1}"#,
+                Command::LookAtJoint { joint: 1 },
+            ),
+            (
+                r#"{"type":"add_length","joints":[0,1],"millimeters":120}"#,
+                Command::AddLength {
+                    joints: [0, 1],
+                    millimeters: 120.0,
+                    error: None,
+                },
+            ),
+            (
+                r#"{"type":"add_relation","joints":[1,2],"relation":"right_angle"}"#,
+                Command::AddRelation {
+                    joints: [1, 2],
+                    relation: Relation::RightAngle,
+                    tolerance: None,
+                },
+            ),
+            (
+                r#"{"type":"add_touch","joint":2,"mark":1}"#,
+                Command::AddTouch {
+                    joint: 2,
+                    mark: Some(1),
+                    error: None,
+                },
+            ),
+            (
+                r#"{"type":"remove_fact","id":1}"#,
+                Command::RemoveFact { id: 1 },
             ),
         ] {
             assert_eq!(serde_json::from_str::<Command>(text).unwrap(), command);

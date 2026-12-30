@@ -38,7 +38,9 @@ impl Arm {
             self.changed = true;
         }
         let wait = match purpose {
-            Purpose::Move => Duration::from_secs_f64(preview.seconds).min(LONGEST_PREVIEW),
+            Purpose::Move | Purpose::Help => {
+                Duration::from_secs_f64(preview.seconds).min(LONGEST_PREVIEW)
+            }
             Purpose::Run | Purpose::LookAgain | Purpose::Check | Purpose::Correct => Duration::ZERO,
         };
         if purpose != Purpose::Run {
@@ -92,6 +94,8 @@ impl Arm {
                         reference: lesson.reference,
                         model: None,
                     };
+                    self.helps
+                        .learned(lesson.recording, lesson.fit, &lesson.full);
                     self.set_model(lesson.model);
                     self.bumped.clear();
                 }
@@ -100,6 +104,7 @@ impl Arm {
                     self.knowledge.floor = floor;
                     self.set_model(*model);
                 }
+                News::LookedAgain(data) => self.looked(data.0, data.1),
                 News::Remark(words) => self.notice = Some(words),
                 News::Watched(motors) => self.recorder.looks(&motors),
                 News::Picture(camera, frame) => self.recorder.picture(camera, &frame),
@@ -108,6 +113,7 @@ impl Arm {
                     self.learning = None;
                 }
                 News::Failed(reason) => {
+                    self.helps.looking = None;
                     self.drafts.clear();
                     self.notice = Some(format!("Learning ended early: {reason}."));
                     self.learning = None;

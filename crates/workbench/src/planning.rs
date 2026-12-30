@@ -20,6 +20,8 @@ pub enum Purpose {
     LookAgain,
     /// A small move after a look at the tips.
     Correct,
+    /// The way to the start position, before a second look at a joint.
+    Help,
 }
 
 /// What the planner needs for one plan.
