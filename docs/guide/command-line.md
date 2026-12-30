@@ -31,6 +31,39 @@ curl -X POST http://localhost:8740/api/command \
 The workbench accepts connections only from the same computer. The file
 [`crates/protocol/src/lib.rs`](../../crates/protocol/src/lib.rs) defines all messages.
 
+## Help with a joint that stays unknown
+
+The program learns by itself first. When a joint stays unknown or not exact enough, you can help. All of this is
+optional. The answer of `GET /api/hello` has a field `helps`. It says whether the helps can be used, lists your facts
+with a verdict on each one, and gives one advice on what to do next. Joints are numbered from zero. Each row is one
+command.
+
+| Command | What it does |
+|---|---|
+| `{"type":"look_at_joint","joint":2}` | Goes back to the start position on a planned way, then moves and films this joint again. It moves motors, so confirm the area first |
+| `{"type":"add_length","joints":[0,1],"millimeters":120,"error":1}` | A measured distance between two joint axes. `error` is optional (1 mm) |
+| `{"type":"add_relation","joints":[1,2],"relation":"parallel"}` | `parallel`, `right_angle` or `meeting`. `tolerance` is optional |
+| `{"type":"add_touch","joint":2}` | Records where the motors are as a touch of a new mark. Guide or drive the machine there first |
+| `{"type":"add_touch","joint":2,"mark":3}` | A further touch of the same mark, with another position of the machine |
+| `{"type":"remove_fact","id":3}` | Removes one fact |
+
+After each change of the facts, the program calculates the machine again. It moves nothing. A fact that does not fit
+stays in the list and is not used. See [facts from outside the pictures](../methods/outside-evidence.md).
+
+A new learning run removes all facts, because they belong to the earlier model.
+
+## Keep the learned model
+
+Without the option `--keep`, the program learns again after each start. With it, the learned model, the recording of the
+learning and your facts stay in one file:
+
+```bash
+cargo run --release -p workbench -- --keep machine.json
+```
+
+The program does not check after a start whether the machine or a camera moved meanwhile. Learn again if one of them
+did.
+
 ## Write a plugin
 
 A plugin is an add-on that gives the program a new ability. This command makes a new plugin from a template, builds it and runs its test:

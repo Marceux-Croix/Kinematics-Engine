@@ -125,14 +125,15 @@ after 4 rounds.
 ## Look again at one joint
 
 After learning, a person can pick one joint. The program then moves and films only what shows this joint, and adds that
-to what it already knows.
+to what it already knows. The new answer replaces the old one only when it knows at least as many joints.
 
 **Problem.** A joint can stay unknown after all steps above. To learn the whole machine again takes long and throws the
 good data away.
 
 **In:** all data of the earlier run, and the motor of the joint. **Out:** the same data with the new pictures added.
 
-1. **Go back.** The machine goes to the start position of the earlier run. A motor that carries weight stops a little
+1. **Go back.** The machine goes to the start position of the earlier run. The workbench first plans this way with the
+   learned model and refuses when it finds no free way. A motor that carries weight stops a little
    short of its goal, so the program corrects the goals until the motors report the same positions as before.
 2. **Open a new view.** The camera may stand elsewhere now. So it counts as a new camera with new points, as after a
    [bump](moved-camera.md#during-learning). The old pictures stay useful, because the machine is the same.
@@ -162,8 +163,8 @@ fell from 1.25 to 0.13 degrees. In another trial, joint 6 went from "not learned
 1.36 to 0.93 degrees. No other joint got worse in these two trials.
 
 **When it fails.** The joint stays "not learned", with the reason. The run ends with an error when the machine has other
-motors than before, or when it cannot come back to the start position. The way back to the start position is not checked
-for contact.
+motors than before, or when it cannot come back to the start position. The way back to the start position is checked only
+against the learned model, which is not exact for an unknown joint.
 
 **Files:** `crates/learner/src/again.rs`, `crates/learner/src/one_joint.rs`, `crates/learner/src/places.rs`
 

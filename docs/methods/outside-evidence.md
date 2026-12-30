@@ -2,8 +2,10 @@
 
 The program can use facts that do not come from the camera: a measured length, contacts of the tip with a mark or a
 table, or a relation between two axes. All of this is optional. The program first learns the machine from the
-pictures, and a fact is only extra evidence next to them. The calculation is ready and tested. No screen asks for facts
-yet, and the program does not collect contacts by itself yet.
+pictures, and a fact is only extra evidence next to them. The calculation is ready and tested. Other programs can give
+lengths, marks and relations through the [commands of the workbench](../guide/command-line.md#help-with-a-joint-that-stays-unknown).
+The window does not ask for facts yet, no command adds a surface, and the program does not collect contacts by itself
+yet.
 
 - A **joint** is a place where two parts move against each other. Its **axis** is the line that it turns about.
 - The **tip** is the end of the last part.
