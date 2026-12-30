@@ -46,7 +46,7 @@ fn a_blurred_place_does_not_make_a_right_answer_doubtful() {
         );
         assert!(told.pixel_error < 1.5 * NOISE);
         assert!(untold.pixel_error > 2.0 * NOISE);
-        assert!((0..5).all(|motor| told.doubt(motor).is_none()));
+        assert!((0..5).all(|motor| doubt_of_motion(&told, motor).is_none()));
         assert!(axis_errors(&case, &told).iter().all(|error| *error < 2.0));
     }
 }

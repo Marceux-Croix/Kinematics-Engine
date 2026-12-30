@@ -148,6 +148,13 @@ pub fn solved_joint(fit: &Fit, motor: usize) -> Option<usize> {
         .filter(|&joint| fit.solved[joint])
 }
 
+/// Why the motion of a joint leaves it in doubt. The thin arms of these tests can also be too small
+/// in the picture, which says nothing about how well the motion is explained.
+pub fn doubt_of_motion(fit: &Fit, joint: usize) -> Option<&'static str> {
+    fit.doubt(joint)
+        .filter(|reason| !reason.contains("too small in the picture"))
+}
+
 /// Angle in degrees between each learned and true axis, in the camera's frame.
 /// A joint that the fit marks as unknown is left out.
 pub fn axis_errors(case: &Case, fit: &Fit) -> Vec<f64> {

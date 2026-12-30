@@ -46,7 +46,7 @@ fn known_and_right(moves: Moves, seeds: std::ops::Range<u64>) -> usize {
             .collect();
         for (motor, error) in solved.into_iter().zip(axis_errors(&case, &fit)) {
             let joint = solved_joint(&fit, motor).unwrap();
-            if fit.doubt(joint).is_none() {
+            if doubt_of_motion(&fit, joint).is_none() {
                 assert!(error < 3.0, "arm {seed} joint {motor}: {error:.2} deg");
                 assert_eq!(
                     fit.structure.carriers_of_motors()[motor],
