@@ -144,7 +144,7 @@ Each row is one range of the score and what the program does with such a point.
 The network looks at 64 points at a time to limit the memory. It uses all processor cores but one, so that the control
 of the motors stays on time. Each core works on its own picture. For the search of the points, at most two groups of 64
 points run at the same time, because each needs more than 1 GB of memory. On four cores of a server, one simulated arm
-learned itself in 7 minutes, with a peak of 4.9 GB.
+learned itself in 7 minutes, with a peak of 4.9 GB. In later runs the peak was up to 5.6 GB.
 
 **When it fails.** If the network stops with an error, no more points are seen, and learning ends with "the tracker
 failed" and the reason. If its files are missing, the program uses the simple tracker and says so.
@@ -194,46 +194,62 @@ score above 0.9, and it has the blur of 2.5.
 
 ## Correct the places with the answer
 
-As soon as the program has a first answer (a calculated machine), it corrects the exact places with it.
+As soon as the program has a first answer (a calculated machine), it looks for each clear point again, with the help of
+this answer.
 
 **Problem.** On a corner or near an edge, a wrong stretch and a wrong place of the patch can look as good as the right
 ones. The error is similar in all pictures, so more pictures do not cancel it. The answer knows the turn of each part to
-a few degrees, and that is better than what one small patch shows.
+a few degrees, and that is better than what one small patch shows. Also, some places are wrong by several pixels and
+others by a tenth of a pixel, and the calculation must know which.
 
-**In:** for each point and picture, the exact place, the table $A$, and how the place depends on $A$. Also the present
-answer. **Out:** corrected places.
+**In:** the present answer, and for each point and picture the place, the table $A$ and a small piece of the picture.
+**Out:** new places, each with its own blur.
+
+The program keeps a square of 39 × 39 pixels around each place that it found, because all pictures together would need
+too much memory.
 
 1. The program assumes that the surface around a point is one small flat piece that moves with its part. Only the tilt
    of this piece is unknown.
 2. It calculates the tilt that explains the measured tables $A$ of all pictures of the point best. Tables that do not
    fit the others count less.
-3. The tilt and the motion of the part give a new table $A$ for each picture.
-4. The program moves each place to where the patch lies best with this new table. The formula gives this move:
+3. The tilt and the motion of the part give a new table $A$ for each picture. The answer also gives the place where the
+   point should be.
+4. The program [makes the place exact](#make-the-places-exact) once more. It begins at the expected place, in the full
+   picture only, and keeps the new table $A$. So it changes only place, contrast and brightness.
+5. It searches a second time with a smaller patch: the weight is $e^{-|o|^2/12}$. When the patch shows two things that
+   move in different ways, for example the part and the wall behind it, the two searches end at different places.
+6. The blur of the place comes from the two searches:
 
 $$
-\Delta p = -H_{pp}^{-1} H_{pA}\,(A_{new} - A)
+b = 0.42\,\Big(1 + \frac{d}{0.2} + \frac{1 - q}{0.04}\Big),\qquad b \le 4.2
 $$
 
-- $\Delta p$: the move of the place, in pixels.
-- $H_{pp}$, $H_{pA}$: how the difference of the two patches grows with the place alone, and with the place and the table
-  together. Both come from the last step of the search, with contrast and brightness already taken out.
-- $A$, $A_{new}$: the measured and the new table.
+- $b$: the blur. A place with a blur of 2 counts as two times less exact than a usual sharp place.
+- $d$: the distance between the two places, in pixels.
+- $q$: the likeness of the two patches, up to 1.
 
-In words: the program knows how a change of the stretch moves the place, so it needs no pictures for the correction.
+In words: a place counts much when the patch looks the same as at the start and both searches agree. On the last two
+parts of six simulated arms, the usual error of the best places was 0.1 pixels, and of the worst ones 2.2 pixels.
 
-Each new answer corrects the places again, always from the places that the tracker found. A wrong early answer therefore
-leaves no trace. An axis error of 5 degrees changes the stretch by only a few hundredths, so the answer does not pull
-the places to itself.
+Each new answer starts again from the places that the tracker found. A wrong early answer therefore leaves no trace. An
+axis error of 5 degrees changes the stretch by only a few hundredths, so the answer does not pull the places to itself.
+A test showed this: in 12 recordings, the axis of the last joint was first turned away by 10 degrees. After two rounds
+the error of this axis was nearly the same as without the change: the largest difference was 0.6 degrees.
 
 The program uses only an answer that is sure of the parts: it explains the pictures, it has one joint for each motor,
 and no other machine explains the pictures as well. On a machine with closed loops or gears, the first answers can have
 wrong parts, and these would pull the places to themselves. The places then stay as the tracker found them.
 
-**When it fails.** A place that would move by more than 3 pixels stays where it is and gets the blur of 2.5. Without an
-answer, and for points of the simple tracker, nothing changes.
+A wrong answer can look right after the first few pictures. So the program also compares each answer with the places
+that the tracker found, not only with the corrected ones. When the median distance is more than twice the noise
+(0.8 pixels, divided by the blur), all places go back to where the tracker found them.
 
-**Files:** `crates/vision/src/free_shape.rs`, `crates/estimator/src/patch_shapes.rs`,
-`crates/learner/src/firm_places.rs`
+**When it fails.** A place is not found again when the likeness is 0.80 or less, when it is 5 pixels or more from the
+expected place, or when the surface faces away from the camera. The place of the tracker then stays, with a blur of 4.
+Rough places of plain points get the same blur. Without an answer, and for points of the simple tracker, nothing changes.
+
+**Files:** `crates/vision/src/piece.rs`, `crates/vision/src/held_shape.rs`, `crates/estimator/src/patch_shapes.rs`,
+`crates/estimator/src/expected_places.rs`, `crates/learner/src/firm_places.rs`
 
 ## The simple tracker
 

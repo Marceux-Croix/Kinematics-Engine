@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, mpsc},
     thread,
 };
-use vision::{Gray, Seen, Steady, Tracker, step_back};
+use vision::{Drift, Gray, Piece, Seen, Steady, Tracker, step_back};
 
 /// Moves that may wait. Each holds several large pictures.
 const MOST_WAITING: usize = 4;
@@ -35,7 +35,14 @@ pub(crate) struct Followed {
     /// Number of the pose at which the move began.
     pub from: usize,
     /// For each picture, the place of each point, or `None`.
-    pub places: Vec<Vec<Option<Seen>>>,
+    pub places: Vec<Vec<Option<(Seen, View)>>>,
+}
+
+/// The picture around a followed place.
+pub(crate) struct View {
+    pub piece: Piece,
+    /// How the whole picture had changed. The place in `Seen` is already without it.
+    pub drift: Drift,
 }
 
 impl Lane {
@@ -49,12 +56,17 @@ impl Lane {
             step_back();
             for Move { from, pictures } in waiting {
                 let drifts: Vec<_> = pictures.iter().map(|now| still.drift(now)).collect();
-                let mut places = tracker.follow(pictures);
-                for (places, drift) in places.iter_mut().zip(drifts) {
-                    for seen in places.iter_mut().flatten() {
-                        seen.place = drift.undo(seen.place);
-                    }
-                }
+                let found = tracker.follow(pictures.clone());
+                let found = found.into_iter().zip(&pictures).zip(drifts);
+                let places = found.map(|((places, picture), drift)| {
+                    let keep = |seen: Seen| {
+                        let piece = Piece::cut(picture, seen.place);
+                        let place = drift.undo(seen.place);
+                        (Seen { place, ..seen }, View { piece, drift })
+                    };
+                    places.into_iter().map(|seen| seen.map(keep)).collect()
+                });
+                let places = places.collect();
                 if tell.send(Followed { from, places }).is_err() {
                     return;
                 }
@@ -128,7 +140,7 @@ mod tests {
         let found: Vec<_> = lane
             .finish()
             .iter()
-            .map(|move_| (move_.from, move_.places[1][0].unwrap().place[0]))
+            .map(|move_| (move_.from, move_.places[1][0].as_ref().unwrap().0.place[0]))
             .collect();
         assert_eq!(found, [(0, 10.0), (1, 11.0), (2, 12.0)]);
         assert!(lane.finish().is_empty());

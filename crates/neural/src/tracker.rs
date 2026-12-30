@@ -148,7 +148,7 @@ impl NeuralTracker {
             let best = sharp.into_iter().chain(iter::repeat(None)).zip(sure);
             best.map(|(sharp, sure)| {
                 let sharp = sharp.map(|sharp| Seen {
-                    shape: sharp.shape,
+                    shape: Some(sharp.shape.map(f64::from)),
                     ..Seen::sharp(center(sharp.place))
                 });
                 sharp.or(sure.map(|place| Seen {

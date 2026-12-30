@@ -91,7 +91,9 @@ E = \sum_i \rho\!\left(\frac{|u_i - \hat u_i|}{b_i}\right) + \text{extra terms}
 $$
 
 - $u_i$: a calculated place. $\hat u_i$: the place seen in the picture. The sum goes over all points in all pictures.
-- $b_i$: the blur of the point. It is 1 for an exact place and 2.5 for a rough one.
+- $b_i$: the blur of the point. It is 1 for an exact place and 2.5 for a rough one. As soon as
+  there is an answer, each place gets [its own blur](following-points.md#correct-the-places-with-the-answer), from 0.42
+  to 4.2.
 - $\rho$: a function that limits the effect of bad points. See the next section.
 
 In words: add up the squared distances between the seen and the calculated places, and do not let a few bad ones decide.

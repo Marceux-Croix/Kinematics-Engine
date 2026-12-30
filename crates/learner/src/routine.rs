@@ -119,7 +119,7 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
         .collect();
     let mut done = vec![];
     let mut mixes = 0;
-    let mut answer: Option<Fit> = None;
+    let mut has_answer = false;
     loop {
         let expected = done.len() + alone.len() + USUAL_MIXES.max(mixes + 1);
         (tools.progress)((done.len() + mixes) as f64 / expected as f64);
@@ -132,9 +132,7 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
             }
             None => {
                 watcher.note_places(Lane::finish);
-                if let Some(answer) = &answer {
-                    watcher.firm.correct(answer, &mut watcher.seen);
-                }
+                watcher.firm.correct(&mut watcher.seen);
                 let explorer = &mut *tools.explorer;
                 let seen = &watcher.seen;
                 let target = explorer
@@ -143,7 +141,8 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
                     .or_else(|| explorer.farther(seen, plan.widest));
                 if let Some(fit) = explorer.answer() {
                     watcher.tell(tools.draft, Some(&fit));
-                    answer = Some(fit);
+                    watcher.firm.learn(fit);
+                    has_answer = true;
                 }
                 let Some(target) = target else { break };
                 target
@@ -158,14 +157,12 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
         } else {
             mixes += 1;
         }
-        if answer.is_none() {
+        if !has_answer {
             watcher.note_places(Lane::ready);
             watcher.tell(tools.draft, None);
         }
     }
-    if let Some(answer) = &answer {
-        watcher.firm.correct(answer, &mut watcher.seen);
-    }
+    watcher.firm.correct(&mut watcher.seen);
     let lanes = watcher.lanes.iter();
     let (views, steady) = lanes
         .map(|lane| (lane.view, Steady::clone(&lane.steady)))
@@ -268,6 +265,7 @@ impl Watcher<'_> {
             let mut pixels = vec![None; self.seen.motors.len()];
             // The arm is at the reference pose, so this is what that pose looks like.
             pixels[0] = Some(place);
+            self.firm.begin(steady.first(), place);
             self.seen.tracks.push(Track::new(view, pixels));
         }
         Lane::new(view, steady, tracker)
@@ -329,8 +327,8 @@ impl Watcher<'_> {
                     let own = self.seen.tracks.iter_mut().enumerate();
                     let own = own.filter(|(_, track)| track.camera == lane.view);
                     for ((index, track), place) in own.zip(places) {
-                        let Some(seen) = place else { continue };
-                        self.firm.note(index, pose, &seen);
+                        let Some((seen, view)) = place else { continue };
+                        self.firm.note(index, pose, &seen, view);
                         track.pixels[pose] = Some(seen.place);
                         track.blur[pose] = seen.blur;
                     }

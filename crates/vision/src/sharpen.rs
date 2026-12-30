@@ -2,7 +2,7 @@
 //! place on the machine, but it looks at a smaller picture.
 
 use crate::{
-    FreeShape, Gray,
+    Gray,
     flow::{Patch, follow},
     neighbors::{guess, supported},
 };
@@ -19,7 +19,7 @@ const LEVELS: usize = 2;
 pub struct Sharp {
     pub place: [f32; 2],
     /// The turn and stretch that were found together with the place.
-    pub shape: Option<FreeShape>,
+    pub shape: [f32; 4],
 }
 
 /// Compares each picture with the first one.
@@ -57,9 +57,9 @@ impl Sharpener {
             let shape = guess(*start, &pairs).map_or(Patch::at(place).shape, |patch| patch.shape);
             let (patch, alike) = follow(&self.first, &new, *start, Patch { place, shape })?;
             let moved = (patch.place[0] - place[0]).hypot(patch.place[1] - place[1]);
-            (alike > ALIKE && moved < FARTHEST).then(|| Sharp {
+            (alike > ALIKE && moved < FARTHEST).then_some(Sharp {
                 place: patch.place,
-                shape: FreeShape::measure(&self.first[0], &new[0], *start, &patch),
+                shape: patch.shape,
             })
         });
         let mut sharp: Vec<Option<Sharp>> = sharp.collect();

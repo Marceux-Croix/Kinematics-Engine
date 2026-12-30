@@ -151,7 +151,7 @@ impl Fit {
             )
         } else if self.has_odd_lens() {
             Some("the camera is too far away to tell near from far; move it closer")
-        } else if self.pixel_error > UNEXPLAINED * self.noise
+        } else if !self.explains(self.pixel_error)
             || self.mostly_disagrees()
             || self.has_unclear_base()
             || chain.iter().any(|&m| self.disagrees(m))
@@ -215,9 +215,14 @@ impl Fit {
     pub fn is_sure_of_parts(&self) -> bool {
         let is_settled = !(self.is_strained || self.has_unknown_part || self.has_short_turn);
         is_settled
-            && self.pixel_error <= UNEXPLAINED * self.noise
+            && self.explains(self.pixel_error)
             && !self.moves_several_parts()
             && !(0..self.solved.len()).any(|joint| self.may_be_driven_otherwise(joint))
+    }
+
+    /// Returns whether an answer with this usual pixel error explains the pictures.
+    pub fn explains(&self, pixel_error: f64) -> bool {
+        pixel_error <= UNEXPLAINED * self.noise
     }
 
     /// Returns whether one of the other possible machines moves this joint in another way

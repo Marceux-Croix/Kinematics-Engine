@@ -90,7 +90,7 @@ impl Drift {
     }
 
     /// Where a place of the earlier picture is now.
-    fn apply(&self, [x, y]: [f64; 2]) -> [f64; 2] {
+    pub fn apply(&self, [x, y]: [f64; 2]) -> [f64; 2] {
         let [a, b] = self.turn;
         [a * x - b * y + self.shift[0], b * x + a * y + self.shift[1]]
     }

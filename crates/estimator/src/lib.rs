@@ -43,6 +43,7 @@ mod coupled;
 mod dolly;
 mod drives;
 mod evidence;
+mod expected_places;
 mod far_view;
 mod flat_ring;
 mod front;
@@ -93,6 +94,7 @@ mod wild_points;
 
 pub use answer::{FitError, examine, fit, refine};
 pub use drives::Share;
+pub use expected_places::expected_places;
 pub use loops::Pin;
 pub use model::Fit;
 pub use next_pose::{NextPose, best_next};
