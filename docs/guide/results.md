@@ -28,7 +28,10 @@ pass.
 - **The wrong joint** was off by 5.9 degrees. The webcam stood 2.9 arm lengths away, so the part was very small in the picture. Since
   then the program does not accept joints of such small parts.
 - **Two webcams can be worse than one.** In 2 of 20 runs, one webcam learned the whole arm, and two webcams learned nothing after more
-  than an hour. In one of them, the second webcam had learned a wrong machine and spoiled the right answer. This is being corrected.
+  than an hour. In one of them, the second webcam had learned a wrong machine and spoiled the right answer. This is corrected: the
+  program now also solves each webcam alone when a joint stays uncertain. Seven runs were repeated with the correction. Four of them had
+  learned nothing before, and now all four learned the whole arm. No joint was wrong. These runs were chosen because of the fault, so they
+  do not change the counts in the table. Some still took very long: 57, 67 and 102 minutes.
 
 The [report of the fourth test](../trials/scene-trial-exam-4.md) has all runs.
 

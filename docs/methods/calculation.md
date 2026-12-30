@@ -254,7 +254,9 @@ then mark the joint as not learned.
 **Why step 5.** A camera that sees the machine badly can learn wrong axes alone. Step 2 then lays the two answers on each other in a
 wrong way, and the result can be worse than with one camera.
 In two runs of the [fourth final test](../trials/scene-trial-exam-4.md), one camera learned the whole arm, and two cameras learned
-nothing. With step 5, the recording of one of these runs gives all six joints, after 200 positions.
+nothing. The program then repeated seven runs with step 5, among them four that had learned nothing, also from the
+[third test](../trials/scene-trial-exam-3.md). All four learned all six joints, one other run still missed a joint, and no joint was wrong. A person would
+have waited 18 to 102 minutes.
 
 To save time, step 5 leaves out a camera that would need sliding joints or gears to explain its pictures.
 
