@@ -150,6 +150,22 @@
   pointer-events: none;
 }
 
+.model .body-note {
+  position: absolute;
+  left: 8px;
+  right: 56px;
+  top: 12px;
+  width: fit-content;
+  max-width: 60ch;
+  padding: 2px 8px;
+  border-radius: var(--oui-radius-tag);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--oui-text-dim);
+  pointer-events: none;
+}
+
+.model .body-note:empty,
+.model:not(.is-main) .body-note,
 .model:not(.is-main) .hint,
 .model.is-main:not(.is-draft) figcaption,
 .model.is-draft .hint {

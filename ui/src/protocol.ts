@@ -44,6 +44,18 @@ export interface Joint {
   drive?: "active" | "passive";
 }
 
+/** The solid shape of one part: a closed surface in the frame and unit of its link. */
+export interface Body {
+  corners: Triple[];
+  /** Three corner numbers each, counterclockwise when seen from outside. */
+  triangles: [number, number, number][];
+  /** For each triangle, whether a camera saw past the part there. Where false, the real part
+   * can be smaller. */
+  seen: boolean[];
+  /** Bars with round ends around the surface: two ends and a radius. Not drawn. */
+  capsules: [Triple, Triple, number][];
+}
+
 /** The model of a machine: its links and the joints between them. */
 export interface Mechanism {
   /** The rigid parts. The first is the base. */
@@ -53,6 +65,8 @@ export interface Mechanism {
     shape: [Triple, Triple, number][];
     /** The followed points of the part, in its own frame. */
     points?: Learned<Triple>[];
+    /** Absent when no shape was learned. */
+    body?: Body;
   }[];
   /** The joints. Positions lists use the same order. */
   joints: Joint[];

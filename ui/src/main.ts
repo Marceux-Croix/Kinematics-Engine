@@ -1,6 +1,7 @@
 /** Connects the live data to the views and the screens. */
 
 import { ArmView } from "./armView";
+import { hasUnseen } from "./bodyData";
 import { deviceNotes } from "./deviceNotes";
 import { connect } from "./connection";
 import { Lead, write } from "./lead";
@@ -19,7 +20,7 @@ import { ScreenTabs } from "./screenTabs";
 import { Stage } from "./stage";
 import { TipChoice } from "./tipChoice";
 import { connectStop } from "./stopControl";
-import { describeState, NO_CONNECTION } from "./words";
+import { describeState, NO_CONNECTION, UNSEEN_SIDES } from "./words";
 
 /** Returns the page element with this id. The page is known to have it. */
 const element = (id: string) => document.getElementById(id)!;
@@ -127,6 +128,7 @@ const transmit = connect({
     // The program sends the draft again when there still is one.
     view.draft(null);
     drafted = null;
+    showNotes();
     stage.setDraft(false);
     pictures.setDraft(null);
     state = null;
@@ -136,9 +138,11 @@ const transmit = connect({
 });
 show(panel.name);
 
-/** Names beside the picture what the 3D view cannot draw. */
+/** Names beside the picture what the 3D view cannot draw, and explains its pale sides. */
 function showNotes(): void {
-  motors.setNotes(deviceNotes(drafted ?? hello?.model ?? null, hello?.outputs ?? [], hello?.inputs ?? []));
+  const model = drafted ?? hello?.model ?? null;
+  motors.setNotes(deviceNotes(model, hello?.outputs ?? [], hello?.inputs ?? []));
+  element("body-note").textContent = hasUnseen(model) ? UNSEEN_SIDES : "";
 }
 
 /** Opens the screen with this name in the side column. */

@@ -58,3 +58,7 @@ function doing({ mode, learning, running, busy }: ArmState): Pick<Words, "status
 
 /** The label of everything that shows the draft of a learning run. */
 export const DRAFT_LABEL = "Learned so far";
+
+/** Explains the pale sides of the solid shapes. */
+export const UNSEEN_SIDES =
+  "The pale sides of a part were not seen. The real part can be smaller there.";

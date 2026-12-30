@@ -2,8 +2,9 @@
  * any size. A model has no unit of length before the user measures it. */
 
 import { Box3, Vector3 } from "three";
+import { isBody } from "./bodyData";
 import { linkPoses } from "./kinematics";
-import type { Mechanism } from "./protocol";
+import type { Mechanism, Triple } from "./protocol";
 
 /** Where the machine is and how large it is, in the units of the model. */
 export interface Frame {
@@ -34,13 +35,15 @@ export function frameOf(model: Mechanism, up: Vector3, ...all: number[][]): Fram
 function include(box: Box3, model: Mechanism, up: Vector3, positions: number[]): number {
   let lowest = Infinity;
   const poses = linkPoses(model, positions);
-  model.links.forEach(({ shape }, link) => {
-    for (const [start, end, thick] of shape) {
-      for (const point of [start, end]) {
-        const place = new Vector3(...point).applyMatrix4(poses[link]!);
-        lowest = Math.min(lowest, place.dot(up) - thick);
-        box.expandByPoint(place.clone().addScalar(thick)).expandByPoint(place.subScalar(thick));
-      }
+  model.links.forEach(({ shape, body }, link) => {
+    // What is drawn: the corners of a solid shape, else the two ends of each bar.
+    const reach: [Triple, number][] = isBody(body)
+      ? body.corners.map((corner) => [corner, 0])
+      : shape.flatMap(([start, end, thick]): [Triple, number][] => [[start, thick], [end, thick]]);
+    for (const [point, thick] of reach) {
+      const place = new Vector3(...point).applyMatrix4(poses[link]!);
+      lowest = Math.min(lowest, place.dot(up) - thick);
+      box.expandByPoint(place.clone().addScalar(thick)).expandByPoint(place.subScalar(thick));
     }
   });
   return lowest;

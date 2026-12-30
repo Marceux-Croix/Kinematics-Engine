@@ -3,6 +3,7 @@
 
 import { Group, type Matrix4 } from "three";
 import { ArmMesh } from "./armMesh";
+import { bodyGeometry } from "./bodyGeometry";
 import { LoopPins } from "./loopPins";
 import type { Mechanism } from "./protocol";
 import { RangeRings } from "./rangeRings";
@@ -18,8 +19,10 @@ export class MachineMesh {
 
   /** `size` is the radius of the machine. A draft is put where `draftAt` says. */
   constructor(model: Mechanism, size: number, draftAt: Matrix4 | null) {
-    this.arm = new ArmMesh(model, false);
-    this.ghost = draftAt ? null : new ArmMesh(model, true);
+    // A surface has many triangles: it is built once, and drawn twice.
+    const bodies = model.links.map(({ body }) => bodyGeometry(body));
+    this.arm = new ArmMesh(model, false, bodies);
+    this.ghost = draftAt ? null : new ArmMesh(model, true, bodies);
     // The ranges of a draft are only where its joints have been, so it shows none but
     // the tracks of its slides.
     this.rings = new RangeRings(model, size, draftAt ? "sliding" : null);
