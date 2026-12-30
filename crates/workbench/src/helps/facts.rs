@@ -19,6 +19,15 @@ pub enum Fact {
         relation: Relation,
         tolerance: Option<f64>,
     },
+    /// Contacts of the tip with a table that the program made itself.
+    Table {
+        /// The joint that moves the part with the tip.
+        joint: usize,
+        /// The positions of all motors at each contact, in the order of the recording.
+        contacts: Vec<Vec<f64>>,
+        /// The usual error of a contact, in units of the model.
+        error: f64,
+    },
     Mark {
         joint: usize,
         /// The positions of all motors at each touch, in the order of the recording.
@@ -48,6 +57,14 @@ impl Fact {
                 joints,
                 relation,
                 tolerance,
+            },
+            Self::Table {
+                joint,
+                ref contacts,
+                ..
+            } => FactShape::Table {
+                joint,
+                contacts: contacts.len(),
             },
             Self::Mark {
                 joint,
@@ -96,6 +113,14 @@ impl Facts {
             millimeters,
             error,
         })
+    }
+
+    /// Adds contacts with a table. They take the place of the earlier ones, because the table
+    /// can have moved.
+    pub fn set_table(&mut self, table: Fact) -> u32 {
+        self.items
+            .retain(|(_, fact)| !matches!(fact, Fact::Table { .. }));
+        self.add(table)
     }
 
     /// Adds a touch to the mark `id`, or starts a new mark.
@@ -148,7 +173,7 @@ impl Facts {
         self.items.retain_mut(|(_, fact)| {
             let joints: &mut [usize] = match fact {
                 Fact::Length { joints, .. } | Fact::Relation { joints, .. } => joints,
-                Fact::Mark { joint, .. } => std::slice::from_mut(joint),
+                Fact::Mark { joint, .. } | Fact::Table { joint, .. } => std::slice::from_mut(joint),
             };
             let new = joints
                 .iter()
@@ -173,6 +198,28 @@ mod tests {
         facts.set_length([0, 1], 100.0, 1.0);
         let second = facts.set_length([1, 0], 102.0, 1.0);
         assert_eq!(facts.iter().map(|(id, _)| id).collect::<Vec<_>>(), [second]);
+    }
+
+    #[test]
+    fn a_new_table_takes_the_place_of_the_old_one_and_can_be_removed() {
+        let table = |count| Fact::Table {
+            joint: 2,
+            contacts: vec![vec![0.0]; count],
+            error: 0.1,
+        };
+        let mut facts = Facts::default();
+        facts.set_table(table(7));
+        let second = facts.set_table(table(9));
+        let shape = facts.iter().next().unwrap().1.shape();
+        assert_eq!(
+            shape,
+            FactShape::Table {
+                joint: 2,
+                contacts: 9
+            }
+        );
+        facts.remove(second).unwrap();
+        assert!(facts.is_empty());
     }
 
     #[test]

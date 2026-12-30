@@ -10,7 +10,7 @@ use safety::{
     Guard, Limits,
     messages::{Report, Request},
 };
-use sim::{Clock, SimChannels, SimMotorBus, SimWorld, design_by_name};
+use sim::{Clock, Gears, HardTable, SimChannels, SimMotorBus, SimWorld, design_by_name};
 use std::{
     io::{self, BufRead, Write},
     net::SocketAddr,
@@ -33,6 +33,10 @@ struct Options {
     /// Where simulated cameras listen for the true pose of a simulated arm.
     #[arg(long)]
     sim_view: Option<SocketAddr>,
+
+    /// Puts a simulated arm on a hard table with gears that give way, so that it can touch it.
+    #[arg(long)]
+    sim_table: bool,
 
     /// Folder with the plugins, for a driver plugin.
     #[arg(long, default_value = "plugins")]
@@ -69,6 +73,9 @@ fn open_devices(options: &Options) -> anyhow::Result<Devices> {
             let world = SimWorld::new(design_by_name(detail)?, Clock::real());
             if let Some(viewer) = options.sim_view {
                 world.show_to(viewer)?;
+            }
+            if options.sim_table {
+                world.put_on(HardTable::desk(), Gears::hobby());
             }
             let design = world.design().channels.clone();
             let channels = SimChannels::of(design, world.clock().clone());

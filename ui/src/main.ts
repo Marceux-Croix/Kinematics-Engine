@@ -181,11 +181,11 @@ function refresh(): void {
     return;
   }
   const { status, tone } = describeState(state);
-  // A second look reports its progress as learning does.
-  const isLooking = look.phase === "looking" && state.learning !== null;
-  write(element("status"), isLooking ? status.replace("Learning", "Looking") : status);
+  write(element("status"), status);
   element("tone").dataset.tone = tone;
-  tabs.setDone("Learn", hello.learned && (state.learning === null || isLooking));
+  // The other jobs report their progress as learning does.
+  const isLearning = state.learning !== null && (state.job?.kind ?? "learning") === "learning";
+  tabs.setDone("Learn", hello.learned && !isLearning);
   lead.show(prompt(state, hello, panel, refusal, show));
   const isFree = state.mode === "ready" && state.learning === null && !state.busy;
   pictures.setClickable(hello.learned && isFree && !state.draft);

@@ -115,6 +115,18 @@ pub struct Running {
     pub paused: bool,
 }
 
+/// A job that moves the machine on its own. In JSON the field `kind` names the variant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Job {
+    Learning,
+    /// The way back to the start position, then the second look at this joint.
+    LookAtJoint {
+        joint: usize,
+    },
+    TouchTable,
+}
+
 /// What the machine does at this moment.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ArmState {
@@ -128,7 +140,10 @@ pub struct ArmState {
     pub motors: Vec<MotorState>,
     /// The mode of the safety process: locked, ready, guiding or stopped.
     pub mode: Mode,
-    /// Share of the learning that is done, while the arm learns.
+    /// The job that runs, if any.
+    pub job: Option<Job>,
+    /// Share of the job that is done, while it moves the machine to learn: learning, a second
+    /// look or the touches of the table.
     pub learning: Option<f64>,
     /// The planned motion that runs, if any.
     pub running: Option<Running>,

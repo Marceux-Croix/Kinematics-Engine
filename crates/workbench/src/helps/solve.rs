@@ -4,7 +4,7 @@
 use super::{
     carry::Placement,
     facts::Facts,
-    numbers::{evidence, in_order, number_in},
+    numbers::{evidence, in_order, millimeters_per_unit, number_in},
     recording::Recording,
 };
 use estimator::{Fit, Verdict, find_structure, fit, refine_with, to_mechanism};
@@ -54,8 +54,9 @@ pub fn solve(job: Job) -> Result<Solved, String> {
         }
     };
     let plain = to_mechanism(&base, seen, &names);
+    let millimeters = millimeters_per_unit(&before, &facts);
     let lost = facts.renumber(|joint| number_in(&before, &plain, joint));
-    let (given, order) = evidence(&facts);
+    let (given, order) = evidence(&facts, millimeters);
     let (answer, scale, verdicts) = if order.is_empty() {
         ((*base).clone(), None, vec![])
     } else {

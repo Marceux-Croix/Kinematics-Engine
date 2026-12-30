@@ -19,6 +19,8 @@ pub struct State<'a> {
     pub recording: bool,
     /// The motors whose joints were already looked at again.
     pub looked: &'a BTreeSet<String>,
+    /// Whether the program may try the table: it knows the free space and has not tried yet.
+    pub may_touch: bool,
     pub facts: &'a Facts,
 }
 
@@ -26,8 +28,8 @@ fn say(step: Step, text: String) -> Advice {
     Advice { step, text }
 }
 
-/// First a second look, then what a person can give. Touches that the program makes itself
-/// are not offered yet; their place is between the two.
+/// First what the program does by itself (a second look, then touches of the table), then what
+/// a person can give: a mark, lengths and relations.
 pub fn advise(state: &State) -> Advice {
     let model = state.model;
     let doubtful: Vec<usize> = (0..model.joints.len())
@@ -49,6 +51,26 @@ pub fn advise(state: &State) -> Advice {
         let words = format!("Look again at {}. The machine moves.", name(joint));
         return say(Step::LookAtJoint { joint }, words);
     }
+    if state.may_touch
+        && let Some(&joint) = touchable(model, &doubtful).first()
+    {
+        let words = format!(
+            "Touch the table. The machine moves and finds out more about {}.",
+            name(joint)
+        );
+        return say(Step::TouchTable, words);
+    }
+    let marked = |joint: usize| {
+        let mut all = state.facts.iter();
+        all.any(|(_, f)| matches!(f, Fact::Mark { joint: j, touches, .. } if *j == joint && touches.len() > 1))
+    };
+    if let Some(&joint) = doubtful.iter().find(|&&j| !marked(j)) {
+        let words = format!(
+            "Touch one fixed mark with the same spot of the part that {} moves, in several positions.",
+            name(joint)
+        );
+        return say(Step::TouchMark { joint }, words);
+    }
     let pairs: Vec<[usize; 2]> = doubtful.iter().flat_map(|&j| neighbors(model, j)).collect();
     let measured = |pair: [usize; 2], length: bool| {
         state.facts.iter().any(|(_, fact)| match fact {
@@ -65,23 +87,32 @@ pub fn advise(state: &State) -> Advice {
         let words = format!("Measure the distance between the axes of {a} and {b}.");
         return say(Step::MeasureLength { joints }, words);
     }
-    let marked = |joint: usize| {
-        let mut all = state.facts.iter();
-        all.any(|(_, f)| matches!(f, Fact::Mark { joint: j, touches, .. } if *j == joint && touches.len() > 1))
-    };
-    if let Some(&joint) = doubtful.iter().find(|&&j| !marked(j)) {
-        let words = format!(
-            "Touch one fixed mark with the same spot of the part that {} moves, in several positions.",
-            name(joint)
-        );
-        return say(Step::TouchMark { joint }, words);
-    }
     if let Some(&joints) = pairs.iter().find(|&&pair| !measured(pair, false)) {
         let [a, b] = joints.map(name);
         let words = format!("If you know how the axes of {a} and {b} lie to each other, say it.");
         return say(Step::StateRelation { joints }, words);
     }
     say(Step::Nothing, "No further help is known.".into())
+}
+
+/// The joints in doubt that move the tip, when the tip can be taken near a table. Only their
+/// axes change where a contact is.
+fn touchable(model: &Mechanism, doubtful: &[usize]) -> Vec<usize> {
+    let Ok(mut link) = touch::tip_link(model) else {
+        return vec![];
+    };
+    let mut carry = vec![];
+    // A chain has at most as many steps as there are joints.
+    for _ in 0..model.joints.len() {
+        let Some(joint) = model.joints.iter().position(|joint| joint.child == link) else {
+            break;
+        };
+        carry.push(joint);
+        link = model.joints[joint].parent;
+    }
+    let mut doubtful: Vec<usize> = doubtful.to_vec();
+    doubtful.retain(|joint| carry.contains(joint));
+    doubtful
 }
 
 fn same([a, b]: [usize; 2], pair: [usize; 2]) -> bool {
@@ -126,6 +157,7 @@ mod tests {
             model,
             recording: true,
             looked,
+            may_touch: false,
             facts,
         })
         .step
@@ -138,14 +170,27 @@ mod tests {
     }
 
     #[test]
-    fn a_second_look_comes_first_then_length_mark_and_relation() {
+    fn a_second_look_comes_first_then_the_table_mark_length_and_relation() {
         let model = model(&[2]);
         let (mut looked, mut facts) = (BTreeSet::new(), Facts::default());
-        assert_eq!(
-            advice(&model, &looked, &facts),
-            Step::LookAtJoint { joint: 2 }
-        );
+        let with_table = |looked: &BTreeSet<String>, may_touch| {
+            let facts = Facts::default();
+            advise(&State {
+                model: &model,
+                recording: true,
+                looked,
+                may_touch,
+                facts: &facts,
+            })
+            .step
+        };
+        assert_eq!(with_table(&looked, true), Step::LookAtJoint { joint: 2 });
         looked.insert(motor_of(&model, 2).unwrap().0.clone());
+        assert_eq!(with_table(&looked, true), Step::TouchTable);
+        // Once tried, or when the program does not know the free space, a person is asked.
+        assert_eq!(with_table(&looked, false), Step::TouchMark { joint: 2 });
+        let mark = facts.touch(None, 2, vec![0.0], 1.0).unwrap();
+        facts.touch(Some(mark), 2, vec![1.0], 1.0).unwrap();
         let mut lengths = 0;
         while let Step::MeasureLength { joints } = advice(&model, &looked, &facts) {
             assert!(joints.contains(&2));
@@ -153,16 +198,49 @@ mod tests {
             lengths += 1;
         }
         assert!(lengths > 0);
-        assert_eq!(
-            advice(&model, &looked, &facts),
-            Step::TouchMark { joint: 2 }
-        );
-        let mark = facts.touch(None, 2, vec![0.0], 1.0).unwrap();
-        facts.touch(Some(mark), 2, vec![1.0], 1.0).unwrap();
         assert!(matches!(
             advice(&model, &looked, &facts),
             Step::StateRelation { .. }
         ));
+    }
+
+    #[test]
+    fn touches_are_not_advised_when_they_cannot_help() {
+        let looked: BTreeSet<String> = (1..=9).map(|motor| motor.to_string()).collect();
+        let facts = Facts::default();
+        let step = |model: &Mechanism| {
+            advise(&State {
+                model,
+                recording: true,
+                looked: &looked,
+                may_touch: true,
+                facts: &facts,
+            })
+            .step
+        };
+        // A machine whose axes are too uncertain must not come near a table.
+        let mut unsure = model(&[2]);
+        for joint in &mut unsure.joints {
+            joint.axis.deviation = Some(0.5);
+        }
+        assert_ne!(step(&unsure), Step::TouchTable);
+        assert_eq!(step(&model(&[2])), Step::TouchTable);
+    }
+
+    #[test]
+    fn only_the_joints_that_carry_the_tip_learn_from_a_contact() {
+        let mut model = model(&[]);
+        let all = touchable(&model, &(0..model.joints.len()).collect::<Vec<_>>());
+        assert_eq!(all, [0, 1, 2, 3, 4, 5]);
+        // A short part on the side of the second joint, which does not carry the tip.
+        let mut link = model.links[0].clone();
+        link.shape.clear();
+        model.links.push(link);
+        let mut side = model.joints[1].clone();
+        side.parent = model.joints[1].child;
+        side.child = mechanism::LinkId(model.links.len() - 1);
+        model.joints.push(side);
+        assert_eq!(touchable(&model, &[1, 6]), [1]);
     }
 
     #[test]
@@ -172,6 +250,7 @@ mod tests {
             model: &model,
             recording: false,
             looked: &BTreeSet::new(),
+            may_touch: true,
             facts: &Facts::default(),
         });
         assert_eq!(step.step, Step::Nothing);

@@ -6,15 +6,15 @@ import { button, drawer, make } from "../elements";
 import { FactList } from "../factList";
 import { GripForm } from "../gripForm";
 import { HelpsView, type HelpsHooks } from "../helpsView";
-import { jointName } from "../helpWords";
+import { jointName, watchTitle } from "../helpWords";
 import type { LookWatch } from "../lookWatch";
 import { summary } from "../jointFacts";
 import { motorNotes } from "../motorNotes";
 import { PluginList } from "../pluginList";
-import type { ArmState, Hello, Send } from "../protocol";
+import type { ArmState, Command, Hello, Send } from "../protocol";
 import { SizeForm } from "../sizeForm";
 import { scaleOf } from "../units";
-import { SAFETY_CHECK } from "../words";
+import { SAFETY_CHECK, TABLE_CHECK } from "../words";
 import type { MainAction, Panel } from "./panel";
 
 /** The Model screen. */
@@ -38,7 +38,7 @@ export class ModelPanel implements Panel {
 
   private readonly helps: HelpsView;
 
-  /** `send` passes a command to the program; `look` follows a second look at a joint. */
+  /** `send` passes a command to the program; `look` follows a second look or the table. */
   constructor(
     send: Send,
     private readonly look: LookWatch,
@@ -68,7 +68,7 @@ export class ModelPanel implements Panel {
   /** Returns the title and text, which asks for a measurement when no size is set. */
   head(_: ArmState, { model }: Hello) {
     if (this.look.isRunning) {
-      const title = `Looking at ${jointName(model, this.look.joint!)}`;
+      const title = watchTitle(this.look.target!, model);
       return { title, lead: "The machine moves. Stay near the Stop button." };
     }
     const known = model ? summary(model) : "";
@@ -120,8 +120,9 @@ export class ModelPanel implements Panel {
    * learned. */
   action(_: ArmState, { model, learned, helps }: Hello): MainAction | null {
     if (!learned || this.look.isRunning) return null;
-    const { joint } = this.look;
-    if (joint !== null) return this.askLook(joint, jointName(model, joint));
+    const { target } = this.look;
+    if (target === "table") return this.askTable();
+    if (target !== null) return this.askLook(target, jointName(model, target));
     if (scaleOf(model)) {
       // Only the MuJoCo format can hold a closed loop.
       const [name, file] = model?.loops?.length ? ["MJCF", "mjcf"] : ["URDF", "urdf"];
@@ -133,15 +134,32 @@ export class ModelPanel implements Panel {
 
   /** The question before the machine moves for a second look. */
   private askLook(joint: number, name: string): MainAction {
+    return this.question(
+      "Move and look",
+      `The machine moves to look at ${name}. ${SAFETY_CHECK}`,
+      { type: "look_at_joint", joint },
+    );
+  }
+
+  /** The question before the machine moves down to the table. */
+  private askTable(): MainAction {
+    return this.question(
+      "Move and touch",
+      `The machine moves down to touch the table. ${TABLE_CHECK}`,
+      { type: "touch_table", only_the_table_is_near: true },
+    );
+  }
+
+  private question(label: string, ask: string, command: Command): MainAction {
     const answer = (act: () => void) => () => {
       act();
       this.helps.show();
       this.hooks.redraw();
     };
     return {
-      label: "Move and look",
-      ask: `The machine moves to look at ${name}. ${SAFETY_CHECK}`,
-      command: { type: "look_at_joint", joint },
+      label,
+      ask,
+      command,
       act: answer(() => this.look.start(performance.now())),
       cancel: answer(() => this.look.end()),
     };

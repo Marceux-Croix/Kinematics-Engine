@@ -1,4 +1,4 @@
-/** Lists what the user told the program, with what the program made of it. */
+/** Lists the facts besides the pictures, with what the program made of them. */
 
 import { button, make } from "./elements";
 import type { Fact } from "./helpsProtocol";
@@ -16,7 +16,7 @@ export class FactsGiven {
 
   /** `send` passes a command to the program. */
   constructor(private readonly send: Send) {
-    this.element.append(make("h3", {}, "What you told the program"), this.list);
+    this.element.append(make("h3", {}, "Extra facts"), this.list);
   }
 
   show(facts: Fact[], model: Mechanism | null): void {

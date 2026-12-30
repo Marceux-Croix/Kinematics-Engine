@@ -5,7 +5,8 @@ table, or a relation between two axes. All of this is optional. The program firs
 pictures, and a fact is only extra evidence next to them. The Model screen offers these helps when learning leaves a
 joint unknown, and other programs can give them through the
 [commands of the workbench](../guide/command-line.md#help-with-a-joint-that-stays-unknown). The program can also
-[collect contacts with a table](touches.md) by itself, in simulation. No screen starts that yet.
+[collect contacts with a table](touches.md) by itself. The Model screen and the command `touch_table` start that.
+It was tested in simulation only, and the measured gain is small.
 
 - A **joint** is a place where two parts move against each other. Its **axis** is the line that it turns about.
 - The **tip** is the end of the last part.

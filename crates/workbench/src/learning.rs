@@ -66,6 +66,8 @@ pub enum News {
     /// A second look at one joint ended: the old and the new data, and the first picture of
     /// each camera in the new look.
     LookedAgain(Box<(Recording, Vec<Steady>)>),
+    /// The touches of the table ended.
+    Touched(Box<Result<touch::Report, touch::TouchError>>),
     /// Motor positions of every look, for the session record.
     Watched(Vec<Vec<f64>>),
     /// A picture of the camera with this number, for the session record.
@@ -109,6 +111,12 @@ impl Cancellable {
             cancelled: Arc::default(),
             needs_ready: true,
         }
+    }
+
+    /// Makes a machine that was stopped fail too, so that no goal is taken for done.
+    pub fn needing_ready(mut self) -> Self {
+        self.needs_ready = true;
+        self
     }
 
     /// Fails when the learning was cancelled, or, during the limit search, when the machine

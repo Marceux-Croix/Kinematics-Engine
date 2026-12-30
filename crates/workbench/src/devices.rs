@@ -28,6 +28,8 @@ pub struct Choice<'a> {
     pub allowed: &'a [String],
     /// The arm that a driver plugin simulates, so that simulated cameras can see it.
     pub sim_shape: Option<&'a str>,
+    /// Puts a simulated arm on a hard table, so that it can touch it.
+    pub sim_table: bool,
 }
 
 /// Starts the safety process, which opens the motors, and opens the cameras.
@@ -51,6 +53,9 @@ pub fn open(choice: Choice) -> anyhow::Result<Devices> {
             // driver plugin takes the variable.
             if motors.starts_with("sim") {
                 safety.args(["--sim-view", &address]);
+                if choice.sim_table {
+                    safety.arg("--sim-table");
+                }
             } else {
                 safety.env(sim::VIEW_VARIABLE, &address);
             }

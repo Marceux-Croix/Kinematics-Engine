@@ -34,7 +34,7 @@ export function prompt(
   const { title, lead } = isEmpty
     ? { title: screen.head(state, hello).title, lead: "Learn the machine first." }
     : screen.head(state, hello);
-  const toLearn = { label: state.learning === null ? "Go to Learn" : "Show learning", act: () => go("Learn") };
+  const toLearn = { label: state.job?.kind === "learning" ? "Show learning" : "Go to Learn", act: () => go("Learn") };
   const action = words.first ?? (isEmpty ? toLearn : screen.action(state, hello));
   const ask = words.first ? undefined : (action as MainAction | null)?.ask;
   if (refusal) return { title, lead, action, notice: { text: refusal, tone: "problem" } };

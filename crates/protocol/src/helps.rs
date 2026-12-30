@@ -28,6 +28,13 @@ pub enum FactShape {
         /// Degrees, or a share of the size for `meeting`. `None` is the usual value.
         tolerance: Option<f64>,
     },
+    /// Contacts of the tip with a table, which the program made itself.
+    Table {
+        /// The joint that moves the part with the tip.
+        joint: usize,
+        /// Number of contacts.
+        contacts: usize,
+    },
     Mark {
         /// The joint that moves the part with the touching spot.
         joint: usize,
@@ -68,6 +75,8 @@ pub enum Step {
     Nothing,
     /// Send `look_at_joint`.
     LookAtJoint { joint: usize },
+    /// Send `touch_table`, after a person confirmed that only the table is near the machine.
+    TouchTable,
     /// Send `add_length`.
     MeasureLength { joints: [usize; 2] },
     /// Send `add_touch` in two or more positions.

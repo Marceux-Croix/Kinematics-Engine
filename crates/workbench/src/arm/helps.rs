@@ -73,7 +73,7 @@ impl Arm {
     }
 
     /// The learned model, when the helps can work with it.
-    fn helps_model(&self) -> Result<&Mechanism, String> {
+    pub(super) fn helps_model(&self) -> Result<&Mechanism, String> {
         if self.learning.is_some() {
             return Err(LEARNING.into());
         }
@@ -194,7 +194,7 @@ impl Arm {
         Ok(())
     }
 
-    fn facts_changed(&mut self) {
+    pub(super) fn facts_changed(&mut self) {
         self.helps.changed_facts();
         self.changed = true;
     }
@@ -236,6 +236,7 @@ impl Arm {
             placement: kept.placement,
             facts: kept.facts,
             looked: kept.looked,
+            touched: kept.touched,
             ..Helps::default()
         };
         // The verdicts are calculated again.

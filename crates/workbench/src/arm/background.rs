@@ -105,15 +105,18 @@ impl Arm {
                     self.set_model(*model);
                 }
                 News::LookedAgain(data) => self.looked(data.0, data.1),
+                News::Touched(result) => self.touched(*result),
                 News::Remark(words) => self.notice = Some(words),
                 News::Watched(motors) => self.recorder.looks(&motors),
                 News::Picture(camera, frame) => self.recorder.picture(camera, &frame),
                 News::Done => {
+                    self.helps.touching = false;
                     self.drafts.clear();
                     self.learning = None;
                 }
                 News::Failed(reason) => {
                     self.helps.looking = None;
+                    self.helps.touching = false;
                     self.drafts.clear();
                     self.notice = Some(format!("Learning ended early: {reason}."));
                     self.learning = None;

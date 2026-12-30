@@ -31,6 +31,9 @@ pub struct Kept {
     /// The motors whose joints were looked at again.
     #[serde(default)]
     pub looked: BTreeSet<String>,
+    /// Whether the table was already tried.
+    #[serde(default)]
+    pub touched: bool,
 }
 
 impl Kept {
@@ -44,6 +47,7 @@ impl Kept {
             placement: None,
             facts: Facts::default(),
             looked: BTreeSet::new(),
+            touched: false,
         })
     }
 
@@ -125,6 +129,12 @@ mod tests {
         let model = sim::design_by_name("desktop").unwrap().mechanism;
         let mut kept = Kept::new(&model).unwrap();
         kept.facts.set_length([0, 1], 100.0, 1.0);
+        kept.facts.set_table(super::super::facts::Fact::Table {
+            joint: 2,
+            contacts: vec![vec![0.5, 1.0]; 7],
+            error: 0.01,
+        });
+        kept.touched = true;
         kept.reference = vec![0.5];
         let (seen, _) = crate::helps::test_data::seen(3, 2);
         kept.recording = Some(Arc::new(Recording {
@@ -140,6 +150,7 @@ mod tests {
         let back = load(&path).unwrap().unwrap();
         assert_eq!(back.model().unwrap().joints.len(), model.joints.len());
         assert_eq!(back.facts, kept.facts);
+        assert!(back.touched);
         let (a, b) = (back.recording.unwrap(), kept.recording.unwrap());
         assert_eq!(a.motors, b.motors);
         assert_eq!(a.seen.motors.len(), b.seen.motors.len());

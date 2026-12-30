@@ -2,12 +2,14 @@
 
 pub mod advice;
 pub mod carry;
+pub mod contacts;
 pub mod facts;
 pub mod look;
 pub mod numbers;
 pub mod recording;
 pub mod solve;
 pub mod store;
+pub mod table;
 #[cfg(test)]
 pub mod test_data;
 mod words;
@@ -51,6 +53,10 @@ pub struct Helps {
     /// The motor to look at, while the look runs.
     pub looking: Option<String>,
     pub candidate: Option<Candidate>,
+    /// The touches of the table run.
+    pub touching: bool,
+    /// The table was already tried for this model, with or without a fact.
+    pub touched: bool,
     /// The calculation that runs.
     pub job: Option<mpsc::Receiver<Result<Solved, String>>>,
     /// The facts or the data changed since the last calculation began.
@@ -75,6 +81,7 @@ impl Helps {
         self.returning = None;
         self.looking = None;
         self.candidate = None;
+        self.touching = false;
         self.job = None;
         self.stale = false;
     }
@@ -90,7 +97,8 @@ impl Helps {
     }
 
     /// The report for the window. `model` is `None` while there is no learned model.
-    pub fn report(&self, model: Option<&Mechanism>) -> protocol::Helps {
+    /// `may_touch` says that the program knows enough of the space to move near a table.
+    pub fn report(&self, model: Option<&Mechanism>, may_touch: bool) -> protocol::Helps {
         let reason = match (model, &self.recording) {
             (None, _) => Some("Learn the machine first."),
             (_, None) => Some("This model has no stored recording. Learn the machine again."),
@@ -113,6 +121,7 @@ impl Helps {
                 model,
                 recording: self.recording.is_some(),
                 looked: &self.looked,
+                may_touch: may_touch && !self.touched,
                 facts: &self.facts,
             })
         });
@@ -133,7 +142,7 @@ mod tests {
     #[test]
     fn a_model_without_a_recording_says_why_no_help_works() {
         let model = sim::design_by_name("desktop").unwrap().mechanism;
-        let report = Helps::default().report(Some(&model));
+        let report = Helps::default().report(Some(&model), false);
         assert!(!report.available && report.reason.unwrap().contains("recording"));
     }
 
@@ -142,7 +151,7 @@ mod tests {
         let mut helps = Helps::default();
         helps.facts.set_length([0, 1], 100.0, 1.0);
         helps.changed_facts();
-        let report = helps.report(None);
+        let report = helps.report(None, false);
         assert!(report.working);
         assert_eq!(report.facts[0].status, FactStatus::Waiting);
     }
