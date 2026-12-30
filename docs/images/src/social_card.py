@@ -12,7 +12,7 @@ STAGE = 640  # the picture starts here and goes to the right edge
 def build():
     c = Canvas(
         WIDTH, HEIGHT, "Kinematics Engine",
-        "A robot learns its own body from a webcam. "
+        "A robotic kinematics self-learning and control tool using only a webcam. "
         "A robot arm with its joints marked, and a webcam that looks at it.",
     )
     c.rect(0, 0, WIDTH, HEIGHT, r=0, fill=WHITE)
@@ -32,9 +32,9 @@ def build():
         turn(c, p, r, a, b, VIOLET, 5, 17)
     camera(c, eye, aim, 1.9)
 
-    c.path("M126 148A34 34 0 1 0 139 168", stroke=TEAL, sw=10)
-    c.circle(135, 148, 10.5, fill=INK)
-    c.text(62, 316, "Kinematics", 92, 700, INK, tracking=-2.4)
-    c.text(62, 410, "Engine", 92, 700, INK, tracking=-2.4)
-    c.lines(66, 486, ["A robot learns its own body", "from a webcam."], size=40, leading=1.3, weight=500, fill="#303542")
+    c.path("M126 154A34 34 0 1 0 139 174", stroke=TEAL, sw=10)
+    c.circle(135, 154, 10.5, fill=INK)
+    c.text(62, 322, "Kinematics", 92, 700, INK, tracking=-2.4)
+    c.text(62, 416, "Engine", 92, 700, INK, tracking=-2.4)
+    c.lines(66, 484, ["A robotic kinematics self-learning", "and control tool using only a webcam"], size=30, leading=1.36, weight=500, fill="#303542")
     c.save("social-card.svg")
