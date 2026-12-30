@@ -13,6 +13,12 @@ use vision::{Gray, Seen, Sharpener, Tracker, center, pick_plain_points, pick_poi
 
 /// Pictures that the network looks at together. The first one is always among them.
 const TOGETHER: usize = 8;
+/// Most new pictures at once. A far move has up to 27, and all of them at once need several GB
+/// of memory.
+const AT_ONCE: usize = 8;
+/// Pictures from before the new ones that the network sees again, so that it knows where the
+/// points came from.
+const BEFORE: usize = 4;
 /// A point counts as seen from this score.
 const SEEN: f32 = 0.5;
 /// From this score a place counts even when it cannot be made sharp, for example because the
@@ -111,10 +117,7 @@ impl NeuralTracker {
     /// the new ones.
     fn try_follow(&mut self, pictures: &[Gray]) -> Result<Vec<Vec<Found>>, ModelError> {
         self.since.extend(self.model.features(pictures)?);
-        let old = self
-            .since
-            .len()
-            .saturating_sub((TOGETHER - 1).max(pictures.len()));
+        let old = self.since.len().saturating_sub(kept(pictures.len()));
         self.since.drain(..old);
         match &self.start {
             Some(start) if !start.points.is_empty() => self.find(start, pictures.len()),
@@ -188,8 +191,31 @@ impl Tracker for NeuralTracker {
         self.since.clear();
     }
 
-    fn follow(&mut self, pictures: Vec<Gray>) -> Vec<Vec<Option<Seen>>> {
+    fn follow(&mut self, mut pictures: Vec<Gray>) -> Vec<Vec<Option<Seen>>> {
         self.restart();
-        self.go_on(pictures)
+        let mut places = Vec::with_capacity(pictures.len());
+        while !pictures.is_empty() {
+            let later = pictures.split_off(AT_ONCE.min(pictures.len()));
+            places.extend(self.go_on(pictures));
+            pictures = later;
+        }
+        places
+    }
+}
+
+/// How many pictures of a move the network looks at when this many of them are new.
+fn kept(new: usize) -> usize {
+    (TOGETHER - 1).max(new + BEFORE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_network_sees_some_pictures_from_before_but_never_a_whole_far_move() {
+        assert_eq!(kept(1), TOGETHER - 1);
+        assert_eq!(kept(5), 5 + BEFORE);
+        assert_eq!(kept(AT_ONCE), 12);
     }
 }
