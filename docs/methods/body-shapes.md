@@ -78,8 +78,8 @@ the machine never moves, so it looks like background, but it can hide a part.
 
 **In:** all outlines and the model. **Out:** the cubes of each part.
 
-1. **Start.** The block reaches from the followed points and the joints of the part 6% of the machine's size to all
-   sides.
+1. **Start.** First the program removes the followed points that the pictures contradict, see below. The block then
+   reaches from the other points and the joints of the part 9% of the machine's size to all sides.
 2. **Select looks.** Pictures count for a part only when they show it from different sides. Two looks differ when the
    part turned by 3 degrees or moved by 2% of the machine's size.
 3. **How far does a free pixel look?** Where the machine once covered a pixel, the still thing there is farther away
@@ -91,7 +91,14 @@ the machine never moves, so it looks like background, but it can hide a part.
    must agree.
 6. **Clean.** Separate crumbs go. Holes that are closed on all sides are filled.
 
-**Files:** `crates/body/src/region.rs`, `views.rs`, `behind.rs`, `look.rs`, `trust.rs`, `carve.rs`, `solid.rs`
+**Wrong points.** A followed point can be given to the wrong part. While only the first joint turns, a point of the
+forearm moves like a point of the first part, and a still point on the axis of a joint does not move at all. A point of
+a part is on the machine in every picture. So a point that is clearly free (more than 6 pixels inside the free area) in
+more than a quarter of the pictures is removed. Here the depth of step 3 does not count. When a part loses more than one
+point in ten, it loses all of them, because the pictures cannot show all wrong ones. It then gets no shape and keeps its
+bars.
+
+**Files:** `crates/body/src/standing.rs`, `region.rs`, `views.rs`, `behind.rs`, `look.rs`, `trust.rs`, `carve.rs`, `solid.rs`
 
 ## The surface and the capsules
 
@@ -124,7 +131,10 @@ Each row is one number in the code and the reason for it. "Size" is the length o
 | Machine, least change | 10 steps, or 3 times the noise | Compression alone does not reach it |
 | Narrow gap | 1.2% of the picture width | A band where a round part is as bright as the wall is narrower |
 | Side of a cube | 1/200 of the size | Finer cubes take longer and are finer than the pictures |
-| Block past the points | 6% of the size | Points lie only on the sides that a camera saw. With 5%, the first part of the SO-101 lost 1% |
+| Block past the points | 9% of the size | Points lie only on the sides that a camera saw. With 6%, parts lost up to 38% of their surface after a complete learning run |
+| Point clearly free | 6 pixels | The learned joints are a little wrong, so a true point at an edge can fall just outside the outline |
+| Most free pictures of a point | 25% | In four learning runs, 2 of 1285 points of the other parts were free more often, and the removed points of the first part were free in 43% to 61% |
+| Wrong points before a part loses all | 1 in 10 | In the same runs, the first part lost 17% and 33% when its points were mixed, the other parts at most 4% |
 | Least margin | 2 pixels | Autofocus moves the edges by up to 1 pixel. With 1 pixel and 3 votes, one part of the CR10 lost 5% of its surface |
 | Thickness behind the middle of a part | 3% of the size | The still thing behind a part is behind its back |
 | Votes | 4 | Up to three wrong outlines remove nothing |
@@ -133,8 +143,8 @@ Each row is one number in the code and the reason for it. "Size" is the length o
 
 The test compares the shapes with the true meshes of three simulated arms. No run used a real machine. The model is the
 true one with followed points that are 0.4 pixels wrong, and with the last three axes tilted. The webcam has the usual
-faults, but its lens and place in the model are exact, which they are not in a real run. Each run has 120 positions and
-pictures 1280 pixels wide, except the last one, with 250 positions and 1920 pixels.
+faults, but its lens and place in the model are exact, which they are not in a real run. Each run has 120
+positions and pictures 1280 pixels wide.
 [Complete learning runs](#measured-after-a-complete-learning-run) give worse shapes.
 
 Each shape has three numbers. **Inside** is the share of the true surface inside the shape; the goal is 98%. The other
@@ -143,16 +153,15 @@ arm's length. All numbers are the means of the six moving parts.
 
 | Arm, background, webcams, tilt | New surface | New capsules | Bars of the model |
 |---|---|---|---|
-| SO-101, plain, 1, 0 degrees | 100.0% inside, 2.9, 6.8 | 100.0% inside, 5.6, 9.4 | 57.4% inside, 3.4, 5.9 |
-| SO-101, plain, 1, 2 degrees | 100.0% inside, 3.0, 6.7 | 100.0% inside, 5.5, 9.6 | 57.3% inside, 3.4, 5.9 |
-| SO-101, plain, 2, 2 degrees | 99.9% inside, 2.4, 6.6 | 100.0% inside, 4.8, 8.8 | 55.6% inside, 3.2, 5.8 |
-| SO-101, arm-colored, 1, 1 degrees | 99.8% inside, 3.7, 7.1 | 100.0% inside, 6.5, 10.1 | 57.4% inside, 3.4, 5.8 |
-| TM12, plain, 1, 2 degrees | 100.0% inside, 3.2, 7.6 | 100.0% inside, 5.2, 9.7 | 34.6% inside, 2.6, 7.0 |
-| TM12, plain, 2, 2 degrees | 100.0% inside, 3.0, 7.4 | 100.0% inside, 4.8, 9.6 | 34.9% inside, 2.6, 7.0 |
-| TM12, arm-colored, 1, 1 degrees | 100.0% inside, 3.5, 7.6 | 100.0% inside, 5.5, 10.1 | 34.7% inside, 2.6, 7.0 |
-| CR10, plain, 1, 2 degrees | 100.0% inside, 3.3, 7.8 | 100.0% inside, 5.4, 10.3 | 33.3% inside, 3.2, 7.9 |
-| CR10, arm-colored, 1, 1 degrees | 100.0% inside, 3.4, 7.9 | 100.0% inside, 5.6, 10.6 | 33.4% inside, 3.3, 7.9 |
-| CR10, posters, 2, 1 degrees | 100.0% inside, 3.3, 7.7 | 100.0% inside, 5.2, 10.2 | 34.4% inside, 3.2, 7.7 |
+| SO-101, plain, 1, 0 degrees | 100.0% inside, 4.2, 10.0 | 100.0% inside, 6.8, 12.8 | 57.4% inside, 3.4, 5.9 |
+| SO-101, plain, 1, 2 degrees | 100.0% inside, 4.3, 9.8 | 100.0% inside, 6.9, 12.9 | 57.3% inside, 3.4, 5.9 |
+| SO-101, plain, 2, 2 degrees | 100.0% inside, 3.5, 9.6 | 100.0% inside, 5.9, 12.1 | 55.6% inside, 3.2, 5.8 |
+| SO-101, arm-colored, 1, 1 degrees | 99.9% inside, 5.2, 11.1 | 100.0% inside, 7.7, 13.5 | 57.4% inside, 3.4, 5.8 |
+| TM12, plain, 1, 2 degrees | 100.0% inside, 4.5, 10.2 | 100.0% inside, 6.6, 12.3 | 34.6% inside, 2.6, 7.0 |
+| TM12, plain, 2, 2 degrees | 100.0% inside, 4.2, 10.2 | 100.0% inside, 5.8, 11.4 | 34.9% inside, 2.6, 7.0 |
+| TM12, arm-colored, 1, 1 degrees | 100.0% inside, 4.6, 10.2 | 100.0% inside, 6.9, 12.6 | 34.7% inside, 2.6, 7.0 |
+| CR10, plain, 1, 2 degrees | 100.0% inside, 4.8, 10.4 | 100.0% inside, 6.7, 13.0 | 33.3% inside, 3.2, 7.9 |
+| CR10, arm-colored, 1, 1 degrees | 100.0% inside, 4.9, 10.5 | 100.0% inside, 6.8, 13.1 | 33.4% inside, 3.3, 7.9 |
 
 The bars of the model hold only a third to a little more than half of the true surface, so a contact
 check with them is not safe. They are often closer to the true surface than the new shapes, because they lie mostly
@@ -161,11 +170,13 @@ inside the part.
 The new shapes are too large in three places:
 
 - The first part turns only about the upright axis, and the base hides much of it. Its surface is mostly the end of the
-  block, about 6% of the arm's length too far out.
-- The second part of the two large arms is up to 13% of the arm's length too far out at one end. The cameras see
-  the parts near the base from the fewest sides.
+  block.
+- Sides that few cameras see stay near the end of the block, mostly at the parts near the base.
 - Near a joint, a part also gets some material of its neighbor. So the shapes of neighbors, and perhaps of the
   next part but one, can overlap at positions that the machine has already taken. The contact check allows for this.
+
+The block now reaches 9% past the points, not 6%. Here this costs size: the median distance of the surface rose from
+2.4% to 3.7% to between 3.5% and 5.2%.
 
 **Time.** The work uses at most four processors. While the computer was busy with other work, 120 pictures took 10 to
 16 seconds, and 500 pictures of two webcams with 1920 pixels took 83 seconds. With less other work, 120 pictures took 4
@@ -201,19 +212,54 @@ The columns are as above. "Parts" is the number of parts that got a shape and co
 | CR10, bookshelf, 1 | 4 | 98.5% inside, 17.8, 35.0 | 100.0% inside, 20.4, 38.0 | 48.3% inside, 6.1, 15.1 |
 | CR10, carpet, 2 | 5 | 98.1% inside, 12.3, 20.5 | 100.0% inside, 15.0, 25.1 | 31.3% inside, 4.6, 12.6 |
 
-**The shapes are clearly worse than with the true webcam.** Only three of the nine runs reach the goal of 98% for the
-surface. The largest errors are of two kinds:
+**The shapes were clearly worse than with the true webcam.** The table above was made with a block of 6% and with all
+followed points. Only three of the nine runs reached the goal of 98% for the surface. There were two causes:
 
-- **The first part is far too large.** This happened in seven of the eight runs in which it got a shape. Its median
-  distance is then 24% to 49% of the arm's length. Fewer than 8 of its 9 to 68 learned points lie on the true part, so
-  the block starts in the wrong place. Where the other points come from is not known yet.
-- **Material is missing.** For 9 of the 39 other parts, less than 98% of the true surface is inside, and for the worst
-  one only 62%. Four of them are parts 3 and 4 of the SO-101, which had only 5 to 12 points. Two parts of the TM12 lost
-  11% and 15% although they had 31 and 114 points. The reason is not known yet.
+- **The first part was far too large** in seven of the eight runs in which it got a shape, with a median distance of
+  24% to 49% of the arm's length. Many of its followed points were not on it. They were near the second and third part
+  at the reference position, or free in the pictures after other joints moved. The pictures hardly ever carve the first
+  part, so its shape was the block around all these points.
+- **Material was missing** from 9 of the 39 other parts, down to 62% inside. The block was too small. Without any
+  carving, the parts that were checked missed the same surface, so the pictures did not cut it away.
 
-Without the first part, the median distance is 2% to 8% for 35 of the 39 other parts. The last joint of the CR10 was
-not found in any run, and in two runs the one before it stayed in doubt, so the parts behind them got no shape. The tip
-of the CR10 was wrong by up to 2.3% of its reach, and that of the other arms by at most 0.4%.
+The last joint of the CR10 was not found in any run, and in two runs the one before it stayed in doubt, so the parts
+behind them got no shape. The tip of the CR10 was wrong by up to 2.3% of its reach, and that of the other arms by at
+most 0.4%.
+
+### With the point check and the larger block
+
+Six of the runs were repeated. Each row compares the old and the new rules on the outlines of the same run. The numbers
+are the columns of the table above, as old → new.
+
+| Arm, background, webcams | Parts | Inside, surface | Median distance | 95% distance | Lowest part, inside |
+|---|---|---|---|---|---|
+| SO-101, carpet, 1 | 5 → 5 | 87.1% → 99.4% | 3.3 → 5.1 | 9.1 → 11.7 | 62.5% → 98.4% |
+| SO-101, carpet, 2 | 6 → 5 | 91.9% → 100.0% | 6.5 → 5.1 | 14.5 → 13.0 | 52.0% → 100.0% |
+| SO-101, bookshelf, 1 | 6 → 5 | 90.8% → 98.2% | 11.2 → 7.6 | 22.2 → 14.0 | 61.1% → 91.5% |
+| TM12, carpet, 1 | 6 → 6 | 92.8% → 100.0% | 4.8 → 7.8 | 8.7 → 12.2 | 82.3% → 100.0% |
+| TM12, bookshelf, 2 | 6 → 5 | 99.2% → 100.0% | 14.7 → 8.9 | 23.1 → 15.5 | 95.2% → 100.0% |
+| CR10, carpet, 1 | 4 → 4 | 82.0% → 87.5% | 12.0 → 12.1 | 21.1 → 23.2 | 29.9% → 49.9% |
+
+- Where a part count fell, the first part lost its shape and keeps its bars.
+- The first part of the CR10 stays wrong: 50% inside and a median distance of 27%. Its wrong points were not clearly
+  free often enough. The test places this part with the first picture, which is about 8% off for all parts of this run,
+  so the numbers for it are not exact.
+- The third part of the SO-101 in front of the bookshelf stays below the goal, with 91.5% inside.
+- Without wrong points, the larger block makes a shape larger, see the two runs with a carpet and one webcam.
+
+The contact check was also run with the old and the new shapes, with 600 random positions, the positions close to
+their contacts, and 20 planned ways. The counts are for the bars and shapes together, as old → new.
+
+| Arm, background, webcams | Random: missed | Random: refused | Close: missed | Close: refused | Ways found |
+|---|---|---|---|---|---|
+| SO-101, carpet, 1 | 7 → 1 of 78 | 48 → 110 of 522 | 35 → 6 of 78 | 40 → 68 of 78 | 5 → 9 of 20 |
+| SO-101, carpet, 2 | 7 → 3 of 78 | 100 → 94 of 522 | 28 → 11 of 78 | 46 → 61 of 78 | 8 → 9 of 20 |
+| SO-101, bookshelf, 1 | 3 → 0 of 78 | 124 → 274 of 522 | 9 → 0 of 78 | 64 → 78 of 78 | 1 → 0 of 20 |
+| TM12, carpet, 1 | 0 → 0 of 114 | 232 → 284 of 486 | 8 → 6 of 114 | 102 → 107 of 114 | 1 → 2 of 20 |
+| TM12, bookshelf, 2 | 8 → 3 of 114 | 235 → 320 of 486 | 20 → 8 of 114 | 92 → 105 of 114 | 0 → 0 of 20 |
+| CR10, carpet, 1 | 20 → 20 of 62 | 222 → 197 of 538 | 24 → 24 of 62 | 36 → 35 of 62 | 1 → 0 of 20 |
+
+The check misses fewer contacts, but it mostly refuses more free positions.
 
 `SHAPES=<folder>` before the command of the scene trial builds the shapes and keeps the learned model in that folder.
 
@@ -315,7 +361,7 @@ Each row is one case and what happens.
 | A followed point far away, by an error | With a solid shape, it still gets a capsule. The check becomes too strict |
 | A part with fewer than 4 points, or behind a joint that is not learned | It keeps the bars of the model |
 | A webcam lens or place that is a little wrong | The shapes get worse, see [the measurement](#measured-after-a-complete-learning-run). The margin grows when the points show such an error |
-| Followed points that are not on their part | The shape reaches far past the part. This happened often with the first part |
+| Followed points that are not on their part | Points that the pictures contradict are removed, and a part with many of them keeps its bars. Wrong points that are never clearly free stay, and the shape then reaches far past the part |
 | A side that no camera sees | The shape stays too large there, and is marked |
 | Material that is round about a joint axis | It looks the same from both parts of the joint, so both get it |
 | A film or a curtain behind the machine | These pixels are unknown and remove nothing, so the shape stays larger |

@@ -11,7 +11,7 @@ use nalgebra::{Point3, Vector3};
 /// Number of flat sides.
 const SIDES: usize = 128;
 /// The region reaches this share of the machine's size past the points.
-const PAST: f64 = 0.06;
+const PAST: f64 = 0.09;
 /// Side of a cube as a share of the machine's size.
 pub(crate) const STEP: f64 = 1.0 / 200.0;
 /// Fewest points that say where a part is.
@@ -19,10 +19,18 @@ const FEWEST_POINTS: usize = 4;
 /// A point this many times farther from the middle than the usual one is a tracking error.
 const STRAY: f64 = 4.0;
 
-/// The cubes in which the part `link` can be, as a grid and a mark for each cube. `None` for a
-/// part with too few points.
-pub(crate) fn region(mechanism: &Mechanism, link: usize, size: f64) -> Option<(Grid, Vec<bool>)> {
-    let mut places = kept_points(mechanism, link)?;
+/// The cubes in which the part `link` with these followed points can be, as a grid and a mark
+/// for each cube. `None` for a part with too few points.
+pub(crate) fn region(
+    mechanism: &Mechanism,
+    link: usize,
+    points: &[Point3<f64>],
+    size: f64,
+) -> Option<(Grid, Vec<bool>)> {
+    if points.len() < FEWEST_POINTS {
+        return None;
+    }
+    let mut places = points.to_vec();
     places.push(Point3::origin());
     let next = mechanism
         .joints
@@ -49,15 +57,16 @@ pub(crate) fn region(mechanism: &Mechanism, link: usize, size: f64) -> Option<(G
     Some((grid, cubes))
 }
 
-/// The followed points of a part without those far away from the others.
-pub(crate) fn kept_points(mechanism: &Mechanism, link: usize) -> Option<Vec<Point3<f64>>> {
+/// The followed points of a part without those far away from the others. Empty for a part with
+/// too few points.
+pub(crate) fn kept_points(mechanism: &Mechanism, link: usize) -> Vec<Point3<f64>> {
     let points: Vec<_> = mechanism.links[link]
         .points
         .iter()
         .map(|p| p.value)
         .collect();
     if points.len() < FEWEST_POINTS {
-        return None;
+        return vec![];
     }
     let median = |mut values: Vec<f64>| {
         values.sort_by(f64::total_cmp);
@@ -66,12 +75,10 @@ pub(crate) fn kept_points(mechanism: &Mechanism, link: usize) -> Option<Vec<Poin
     let middle = [0, 1, 2].map(|axis| median(points.iter().map(|p| p[axis]).collect()));
     let away = |point: &Point3<f64>| (point - Point3::from(middle)).norm();
     let usual = median(points.iter().map(away).collect());
-    Some(
-        points
-            .into_iter()
-            .filter(|p| away(p) <= STRAY * usual)
-            .collect(),
-    )
+    points
+        .into_iter()
+        .filter(|p| away(p) <= STRAY * usual)
+        .collect()
 }
 
 /// Directions spread evenly over a sphere, along a spiral.
@@ -104,6 +111,10 @@ mod tests {
         }
     }
 
+    fn around(machine: &Mechanism, size: f64) -> Option<(Grid, Vec<bool>)> {
+        region(machine, 0, &kept_points(machine, 0), size)
+    }
+
     #[test]
     fn the_region_surrounds_the_points_and_ignores_a_stray_one() {
         let mut points = vec![
@@ -113,19 +124,20 @@ mod tests {
             [1.0, 0.2, 0.0],
         ];
         points.push([0.0, 9.0, 0.0]);
-        let (grid, cubes) = region(&machine(&points), 0, 1.0).unwrap();
+        let (grid, cubes) = around(&machine(&points), 1.0).unwrap();
         let has = |place: [f64; 3]| {
             let place = Point3::from(place);
             let half = grid.step * 0.87;
             (0..grid.len()).any(|at| cubes[at] && (grid.middle(at) - place).norm() < half)
         };
         assert!(points[..4].iter().all(|&point| has(point)));
-        assert!(has([0.5, 0.1, 0.05]) && !has([0.5, 0.1, 0.1]));
+        // It reaches far enough past them for a side that no camera saw.
+        assert!(has([0.5, 0.1, 0.08]) && !has([0.5, 0.1, 0.13]));
         assert!(!has([0.0, 1.0, 0.0]));
     }
 
     #[test]
     fn a_part_without_points_has_no_region() {
-        assert!(region(&machine(&[[0.0; 3]]), 0, 1.0).is_none());
+        assert!(around(&machine(&[[0.0; 3]]), 1.0).is_none());
     }
 }

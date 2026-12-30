@@ -28,6 +28,7 @@ mod region;
 mod simplify;
 mod size;
 mod solid;
+mod standing;
 mod surface;
 mod trust;
 mod views;
