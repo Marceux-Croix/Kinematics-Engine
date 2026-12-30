@@ -25,5 +25,19 @@ The Model screen lists each joint, how far it turns, and how exact the result is
 measurement from you. Measure the distance between two joints with a ruler and type it in. All sizes are then in
 millimeters.
 
+**Weigh the parts.** A camera cannot see weight, but a motor can feel it. After the learning, and once the size is set,
+the screen has the row **Weigh the parts**. It asks first that the area is clear. Then the robot moves each joint,
+slowly and with low force, and each result shows as it comes. Stop ends it at once.
+
+- With motors that report electrical power, the result is in grams.
+- With motors that report only load, enter a known weight first. The program asks you to fasten it near the tip, waits
+  until you say **The weight is on**, and later until you say **The weight is off**. Without a known weight, the result
+  is only in proportion, and the model gets no weights.
+- With motors that report neither, the program refuses.
+
+At the end, each part has an estimated weight with its usual error, marked as an estimate or as only a guess. The
+saved model files then hold the weights. A new size or a new learning run removes them. **This was tested in
+simulation only. How accurate it is on a real arm is not known.** See [the method](../methods/part-weights.md).
+
 **Save the model** to use it in other robot software. The program writes two common formats: URDF, and MJCF for the
 MuJoCo simulator. When the model has solid shapes, URDF comes as a ZIP file with the shapes in it. Unpack it first.

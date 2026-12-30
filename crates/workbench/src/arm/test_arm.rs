@@ -40,6 +40,18 @@ pub fn opened(
     recorder: Recorder,
     sim_table: bool,
 ) -> Arm {
+    simulated(name, knowledge, cameras, recorder, sim_table, None)
+}
+
+/// The same, with motors that report the given readings.
+pub fn simulated(
+    name: &str,
+    knowledge: Knowledge,
+    cameras: &[&str],
+    recorder: Recorder,
+    sim_table: bool,
+    sim_readings: Option<&str>,
+) -> Arm {
     let motors = format!("sim:{name}");
     let folder = std::env::temp_dir().join("ke-arm-test");
     let cameras: Vec<String> = cameras.iter().map(|c| c.to_string()).collect();
@@ -50,6 +62,7 @@ pub fn opened(
         allowed: &[],
         sim_shape: None,
         sim_table,
+        sim_readings,
     })
     .unwrap();
     Arm::new(Parts {

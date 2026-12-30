@@ -81,6 +81,19 @@ impl Readings {
         }
     }
 
+    /// The readings with this name, for a start option: "load" (exact), "cheap-load",
+    /// "servo-power", "stepper-power" or "none".
+    pub fn by_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "load" => Self::exact_load(),
+            "cheap-load" => Self::cheap_load(),
+            "servo-power" => Self::power(PowerMeter::Servo),
+            "stepper-power" => Self::power(PowerMeter::Stepper),
+            "none" => Self::nothing(),
+            _ => return None,
+        })
+    }
+
     /// Neither load nor power.
     pub fn nothing() -> Self {
         Self {

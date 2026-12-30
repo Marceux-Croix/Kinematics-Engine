@@ -42,6 +42,8 @@ command.
 |---|---|
 | `{"type":"look_at_joint","joint":2}` | Goes back to the start position on a planned way, then moves and films this joint again. It moves motors, so confirm the area first |
 | `{"type":"touch_table","only_the_table_is_near":true}` | Touches the table gently with the tip, in several places, at low speed and torque. It moves motors, so confirm the area first, and send `true` only when only the table is near the machine. Stop ends it |
+| `{"type":"weigh_parts","area_is_clear":true,"known_grams":100}` | [Weighs the parts](../methods/part-weights.md#in-the-program). It moves motors. `known_grams` is optional, for motors that report only load |
+| `{"type":"weight_is_fastened","on":true}` | Says that the known weight is on (`true`) or off (`false`), when the program waits for it |
 | `{"type":"add_length","joints":[0,1],"millimeters":120,"error":1}` | A measured distance between two joint axes. `error` is optional (1 mm) |
 | `{"type":"add_relation","joints":[1,2],"relation":"parallel"}` | `parallel`, `right_angle` or `meeting`. `tolerance` is optional |
 | `{"type":"add_touch","joint":2}` | Records where the motors are as a touch of a new mark. Guide or drive the machine there first |
@@ -54,7 +56,13 @@ stays in the list and is not used. See [facts from outside the pictures](../meth
 A new learning run removes all facts, because they belong to the earlier model.
 
 The state report has a field `job` while the machine moves on its own: `{"kind":"learning"}`,
-`{"kind":"look_at_joint","joint":2}` or `{"kind":"touch_table"}`.
+`{"kind":"look_at_joint","joint":2}`, `{"kind":"touch_table"}` or `{"kind":"weigh_parts","joint":2,"ask":null}`. `ask`
+is `true` or `false` while a weighing waits for the known weight to go on or off. The answer of `GET /api/hello` has a
+field `weighing` with the results.
+
+The weighing was tested in simulation only, and its accuracy on a real arm is not known. To try it with a simulated
+arm, `--sim-readings` sets what the simulated motors report: `load` (the usual), `cheap-load`, `servo-power`,
+`stepper-power` or `none`. A simulated arm cannot carry the known weight, so use a power setting to get grams.
 
 The touches of the table were tested in simulation only, and the measured
 [gain is small](../methods/touches.md#test). To try them with a simulated arm, start the workbench with

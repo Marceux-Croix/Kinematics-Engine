@@ -1,6 +1,6 @@
 //! What the workbench tells the window and other programs.
 
-use crate::{Helps, PluginInfo};
+use crate::{Helps, PluginInfo, Weighing};
 use device::{CameraInfo, InputInfo, MotorState, OutputInfo, Reading};
 use mechanism::Mechanism;
 use safety::messages::Mode;
@@ -40,6 +40,10 @@ pub struct Hello {
     /// The optional helps for a joint that stays unknown.
     #[serde(default)]
     pub helps: Helps,
+    /// The weights of the parts. `None` before a weighing, and after the model or its size
+    /// changed.
+    #[serde(default)]
+    pub weighing: Option<Weighing>,
 }
 
 /// A distance between two joint axes, in the units of the model.
@@ -125,6 +129,14 @@ pub enum Job {
         joint: usize,
     },
     TouchTable,
+    /// The motors hold, lift and lower to find the weight of each part.
+    WeighParts {
+        /// The joint that is measured now.
+        joint: Option<usize>,
+        /// The program waits for a person: `true` to put the known weight on, `false` to
+        /// take it off. The answer is the command `weight_is_fastened`.
+        ask: Option<bool>,
+    },
 }
 
 /// What the machine does at this moment.

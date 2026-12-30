@@ -49,8 +49,16 @@ export function describeState(state: ArmState): Words {
 /** Returns the status of a machine that is unlocked. */
 function doing({ mode, job, learning, running, busy }: ArmState): Pick<Words, "status" | "tone"> {
   if (mode === "guiding") return { status: "Follows your hand", tone: "moving" };
+  if (job?.kind === "weigh_parts" && job.ask !== null) {
+    return { status: "Waiting for you", tone: "ready" };
+  }
   if (learning !== null) {
-    const names = { learning: "Learning", look_at_joint: "Looking", touch_table: "Touching" };
+    const names = {
+      learning: "Learning",
+      look_at_joint: "Looking",
+      touch_table: "Touching",
+      weigh_parts: "Weighing",
+    };
     const name = names[job?.kind ?? "learning"];
     return { status: `${name}: ${Math.round(learning * 100)}%`, tone: "learning" };
   }

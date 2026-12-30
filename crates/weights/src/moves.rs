@@ -15,6 +15,9 @@ pub struct Limits {
 
 /// Time between two readings.
 pub(crate) const STEP: Duration = Duration::from_millis(10);
+/// The slowest speed of a motor that moves with others, in radians per second. A safety layer
+/// can take a slower motor for a blocked one.
+const SLOWEST: f64 = 0.05;
 /// A motor has arrived when it is this near its goal, in radians. A motor under load can
 /// stop a little short.
 const NEAR: f64 = 0.02;
@@ -142,7 +145,7 @@ impl Mover<'_> {
         let mut goals = vec![];
         for motor in 0..goal.len() {
             let way = (goal[motor] - start[motor]).abs();
-            let speed = self.limits.speed * (way / most).max(0.02);
+            let speed = (self.limits.speed * (way / most)).max(SLOWEST.min(self.limits.speed));
             self.send(motor, goal[motor], speed)?;
             goals.push((motor, goal[motor], speed));
         }

@@ -6,6 +6,12 @@ use protocol::Job;
 
 impl Arm {
     pub(super) fn job(&self) -> Option<Job> {
+        if let Some(running) = &self.weighing.running {
+            return Some(Job::WeighParts {
+                joint: running.joint,
+                ask: running.ask,
+            });
+        }
         if self.helps.touching {
             return Some(Job::TouchTable);
         }

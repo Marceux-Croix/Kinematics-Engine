@@ -25,6 +25,9 @@ mod moving_tips_tests;
 #[cfg(test)]
 mod test_arm;
 mod tips;
+mod weighing;
+#[cfg(test)]
+mod weighing_tests;
 
 use crate::{
     bumps::BumpWatch,
@@ -41,6 +44,7 @@ use crate::{
     planning::{Job, Plan, Planner, Purpose},
     plugin_desk::PluginDesk,
     record::Recorder,
+    weighing as weigh_state,
 };
 use control::{Jog, Mover, Scene};
 use device::{Camera, CameraInfo, DeviceError, MotorBus, MotorId, MotorInfo, MotorState};
@@ -119,6 +123,12 @@ pub struct Arm {
     helps: Helps,
     /// The most contacts of one run at the table. Only the tests make it smaller.
     touch_contacts: usize,
+    /// The weighing of the parts.
+    weighing: weigh_state::State,
+    /// Positions for each joint of a weighing, and repeats of each speed. Only the tests make
+    /// them smaller.
+    weigh_positions: usize,
+    weigh_repeats: usize,
     mode: Mode,
     started: Instant,
 }
@@ -170,6 +180,9 @@ impl Arm {
             notice: None,
             helps: Helps::default(),
             touch_contacts: table::CONTACTS,
+            weighing: Default::default(),
+            weigh_positions: 12,
+            weigh_repeats: 2,
             mode: Mode::Locked,
             started: Instant::now(),
         })
@@ -202,6 +215,8 @@ impl Arm {
                 model.as_ref().filter(|_| self.knowledge.learned),
                 self.free_height().is_ok(),
             ),
+            weighing: (self.weighing.report.clone())
+                .or_else(|| model.as_ref().and_then(crate::weighing::report::held)),
         }
     }
 

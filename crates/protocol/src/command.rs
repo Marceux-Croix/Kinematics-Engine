@@ -36,6 +36,18 @@ pub enum Command {
         /// A person confirmed that only the table is near the machine.
         only_the_table_is_near: bool,
     },
+    /// Finds the weight of each part from the load or the power that the motors report. Moves
+    /// motors.
+    WeighParts {
+        /// A person confirmed that the area is clear.
+        area_is_clear: bool,
+        /// A weight that the person can fasten near the tip when the program asks. It gives
+        /// the unit when the motors report load. In grams.
+        #[serde(default)]
+        known_grams: Option<f64>,
+    },
+    /// The answer to the question of a weighing: the known weight is on (`true`) or off.
+    WeightIsFastened { on: bool },
     /// Adds the measured distance between the axes of two turning joints.
     AddLength {
         /// The two joints.
@@ -286,6 +298,17 @@ mod tests {
             (
                 r#"{"type":"look_at_joint","joint":1}"#,
                 Command::LookAtJoint { joint: 1 },
+            ),
+            (
+                r#"{"type":"weigh_parts","area_is_clear":true,"known_grams":100.0}"#,
+                Command::WeighParts {
+                    area_is_clear: true,
+                    known_grams: Some(100.0),
+                },
+            ),
+            (
+                r#"{"type":"weight_is_fastened","on":false}"#,
+                Command::WeightIsFastened { on: false },
             ),
             (
                 r#"{"type":"touch_table","only_the_table_is_near":true}"#,

@@ -5,6 +5,7 @@ mod command;
 mod helps;
 mod plugin;
 mod report;
+mod weighing;
 
 pub use command::{Answer, Command};
 pub use helps::{Advice, FactReport, FactShape, FactStatus, Helps, Relation, Step};
@@ -13,3 +14,4 @@ pub use report::{
     ArmState, Draft, DraftLine, DraftPose, Hello, Job, Measurable, OutputValue, Preview, Running,
     TipMark, ToWindow,
 };
+pub use weighing::{PartWeighed, SIMULATION_ONLY, SegmentWeight, Weighing};

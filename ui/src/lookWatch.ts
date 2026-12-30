@@ -1,5 +1,5 @@
-/** Follows a second look at one joint, or the touches of the table, from the question to the
- * end. The state report says which job runs, so a reload of the window shows it too. */
+/** Follows a second look at one joint, the touches of the table or a weighing, from the
+ * question to the end. The state report says which job runs, so a reload of the window shows it too. */
 
 import type { ArmState } from "./protocol";
 
@@ -8,8 +8,8 @@ const SILENT_MS = 10_000;
 
 /** The state of the job that the window asked for or found running. */
 export class LookWatch {
-  /** The joint of the look, the table, or null. */
-  target: number | "table" | null = null;
+  /** The joint of the look, the table, the weighing, or null. */
+  target: number | "table" | "weigh" | null = null;
   phase: "none" | "asking" | "returning" | "looking" = "none";
   private since = 0;
   /** Whether a state report showed the job. */
@@ -26,7 +26,7 @@ export class LookWatch {
   }
 
   /** The user wants a job; the question must be confirmed first. */
-  ask(target: number | "table"): void {
+  ask(target: number | "table" | "weigh"): void {
     if (this.isRunning) return;
     this.target = target;
     this.phase = "asking";
@@ -49,7 +49,8 @@ export class LookWatch {
   /** Takes a new state report. */
   see({ job, learning, busy, mode }: ArmState, now: number): void {
     if (job && job.kind !== "learning") {
-      this.target = job.kind === "look_at_joint" ? job.joint : "table";
+      const of = { look_at_joint: null, touch_table: "table", weigh_parts: "weigh" } as const;
+      this.target = job.kind === "look_at_joint" ? job.joint : of[job.kind];
       // Before the second look begins, the machine goes back to its first position.
       this.phase = learning === null ? "returning" : "looking";
       this.seen = true;
