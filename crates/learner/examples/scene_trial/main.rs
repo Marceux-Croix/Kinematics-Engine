@@ -31,7 +31,7 @@ mod timed;
 use common::{axis_errors, is_known, tip_error, truth_from_below};
 use device::Camera;
 use estimator::{Observations, find_structure, fit};
-use learner::{InformedExplorer, Plan, Tools, watch_arm};
+use learner::{InformedExplorer, Plan, Tools, usual_error, watch_arm};
 use neural::{Model, NeuralTracker, TrackerFiles};
 use sim::*;
 use std::{
@@ -43,8 +43,6 @@ use std::{
 use timed::{RealTime, Spent, TimedCamera, TimedExplorer};
 use vision::{ClassicTracker, Tracker};
 
-/// Usual error of the point tracker, in pixels.
-const NOISE: f64 = 0.4;
 const USUAL_WIDTH: u32 = 1280;
 /// A joint that is called known must not be wrong by more than this, in degrees.
 const MISLED: f64 = 5.0;
@@ -116,6 +114,7 @@ fn learn(
         let camera = SimCamera::new(world.clone(), model, size);
         cameras.push(timed(camera, seed + 100));
     }
+    let noise = usual_error(&cameras);
     let plan = Plan::default();
     let clock = world.clock().clone();
     let start = truth_from_below(&world, plan.take_up);
@@ -143,7 +142,7 @@ fn learn(
             }
         },
         tracker: &tracker,
-        explorer: &mut TimedExplorer(InformedExplorer::new(NOISE, seed), choosing.clone()),
+        explorer: &mut TimedExplorer(InformedExplorer::new(noise, seed), choosing.clone()),
         progress: &mut |_| {},
         draft: &mut |_| {},
     };
@@ -164,8 +163,8 @@ fn learn(
         fs::write(file, text).expect("the folder of `SEEN` can be written");
     }
     let watched = begun.elapsed();
-    let structure = find_structure(&seen, NOISE);
-    let fit = match fit(&seen, &structure, NOISE) {
+    let structure = find_structure(&seen, noise);
+    let fit = match fit(&seen, &structure, noise) {
         Ok(fit) => fit,
         Err(error) => return failed(error.to_string()),
     };

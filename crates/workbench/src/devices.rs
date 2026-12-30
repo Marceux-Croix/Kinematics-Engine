@@ -107,7 +107,7 @@ fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Box<dyn C
                 Some(place) => (place, true),
                 None => (detail, false),
             };
-            let size = [1280, 720];
+            let size = [1920, 1080];
             let small = |eye| webcam(place, eye, Point3::new(0.0, 0.0, 0.24), 58.0, size);
             let around = |place| webcam_around(world, place, 55.0, size);
             // An arm with its true shape can have any size.
@@ -125,7 +125,7 @@ fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Box<dyn C
             model.name = place.into();
             let camera = SimCamera::new(world.clone(), model, size);
             Ok(Box::new(if poor {
-                camera.with_faults(WebcamFaults::poor(place.len() as u64))
+                camera.with_faults(WebcamFaults::poor(place.len() as u64).with_smaller_pixels(1.5))
             } else {
                 camera
             }))

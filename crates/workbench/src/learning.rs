@@ -11,7 +11,7 @@ use crate::{
 };
 use device::{Camera, DeviceError, Frame, MotorBus, MotorId, MotorInfo, MotorState};
 use estimator::{find_structure, fit, to_mechanism};
-use learner::{Explorer, InformedExplorer, Plan, Tools, watch_arm};
+use learner::{Explorer, InformedExplorer, Plan, Tools, usual_error, watch_arm};
 use mechanism::{Mechanism, MotorAddress};
 use motion::Block;
 use plugins::PluginExplorer;
@@ -27,8 +27,6 @@ use std::{
 };
 use vision::Steady;
 
-/// Usual error of the point tracker, in pixels.
-const TRACKING_NOISE: f64 = 0.4;
 /// An explorer plugin can choose this many poses, so that it cannot go on forever.
 const MOST_PLUGIN_POSES: usize = 14;
 /// Shares of the progress display for watching the arm and for the solution.
@@ -185,6 +183,7 @@ fn learn(
     tell: &mpsc::Sender<News>,
 ) -> anyhow::Result<()> {
     let one_camera = cameras.len() == 1;
+    let noise = usual_error(&cameras);
     let progress = |done| {
         let _ = tell.send(News::Progress(done));
     };
@@ -200,7 +199,7 @@ fn learn(
     if let Some(remark) = &chosen.remark {
         let _ = tell.send(News::Remark(remark.clone()));
     }
-    let mut built_in = InformedExplorer::new(TRACKING_NOISE, 1);
+    let mut built_in = InformedExplorer::new(noise, 1);
     let explorer_slot = plugins.slot(PluginKind::Explorer);
     let mut from_plugin = explorer_slot.map(|slot| PluginExplorer {
         slot,
@@ -212,12 +211,12 @@ fn learn(
         .iter()
         .map(|m| MotorAddress(m.id.0.clone()))
         .collect();
-    let mut own = InformedExplorer::new(TRACKING_NOISE, 1);
+    let mut own = InformedExplorer::new(noise, 1);
     let explorer: &mut dyn Explorer = match &mut from_plugin {
         Some(plugin) => plugin,
         None => &mut own,
     };
-    let mut early = EarlyDrafts::new(names.clone(), TRACKING_NOISE);
+    let mut early = EarlyDrafts::new(names.clone(), noise);
     let tools = Tools {
         bus: &mut bus,
         cameras: &mut cameras,
@@ -244,8 +243,8 @@ fn learn(
     let _ = tell.send(News::Watched(watched.seen.motors.clone()));
     progress(WATCHING);
     let seen = watched.seen;
-    let structure = find_structure(&seen, TRACKING_NOISE);
-    let fit = fit(&seen, &structure, TRACKING_NOISE)?;
+    let structure = find_structure(&seen, noise);
+    let fit = fit(&seen, &structure, noise)?;
     let mut model = to_mechanism(&fit, &seen, &names);
     // Only the present place of each camera matters from here on.
     let cameras = draft_model::present(&model.cameras, &watched.views);
