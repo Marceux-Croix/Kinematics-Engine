@@ -10,10 +10,11 @@ const POINTS: usize = 260;
 const SPACING: f32 = 7.0;
 /// Between the clear details, places are taken this far apart, in pixels.
 const FILL: usize = 11;
-/// Most points on plain places after each part has its share.
-const MOST_PLAIN: usize = 140;
-/// Every moving part gets this many points, clear and plain together, if it has the room.
-const FAIR: usize = 45;
+/// Every moving part gets this many points, clear and plain together, if it has the room. It
+/// gets no more plain ones than that: a place on a smooth surface follows the light and the
+/// outline, so it slides on a part that turns, and all of them slide the same way. More of
+/// them do not make the answer better, but pull it away from the clear points.
+const FAIR: usize = 20;
 /// All parts together get at most this many in that way.
 const MOST_FAIR: usize = 320;
 /// Where a small part has too few places, they are this far apart, in pixels.
@@ -57,10 +58,6 @@ pub fn pick_plain_points(first: &Gray, moving: &[Gray], clear: &[[f32; 2]]) -> V
             points.extend(spread_out(places(first, apart, is_own, &taken), missing));
         }
     }
-    let taken: Vec<[f32; 2]> = clear.iter().chain(&points).copied().collect();
-    let left = MOST_PLAIN.saturating_sub(points.len());
-    // Too many for the time that it takes: every part keeps its share.
-    points.extend(spread_out(places(first, FILL, inside, &taken), left));
     points
 }
 
@@ -121,7 +118,7 @@ mod tests {
         let (first, moving) = (bar(20), [bar(0), bar(40)]);
         let clear = pick_points(&first, &moving);
         let plain = pick_plain_points(&first, &moving, &clear);
-        assert!(!plain.is_empty() && plain.len() <= MOST_PLAIN);
+        assert!(!plain.is_empty() && plain.len() <= FAIR);
         for (index, [x, y]) in plain.iter().enumerate() {
             assert!(
                 (78.0..=142.0).contains(x) && (28.0..=92.0).contains(y),
@@ -134,6 +131,25 @@ mod tests {
                     .all(|[a, b]| (a - x).hypot(b - y) >= NARROW as f32)
             );
         }
+    }
+
+    /// Points on a smooth surface slide, so more of them than needed make the answer worse.
+    #[test]
+    fn a_large_plain_part_gets_only_its_share() {
+        let picture = |left: usize| {
+            let (width, height) = (600, 300);
+            let on = |x: usize, y: usize| (left..left + 180).contains(&x) && y > 50;
+            let places = (0..height).flat_map(|y| (0..width).map(move |x| (x, y)));
+            let value = |(x, y)| if on(x, y) { 160.0 } else { 40.0 };
+            Gray {
+                width,
+                height,
+                values: places.map(value).collect(),
+            }
+        };
+        let moving = [picture(10), picture(410)];
+        let plain = pick_plain_points(&picture(210), &moving, &[]);
+        assert_eq!(plain.len(), 20);
     }
 
     #[test]

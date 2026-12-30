@@ -59,6 +59,24 @@ An error of 1% on an arm of 700 millimeters is 7 millimeters.
 
 **File:** `crates/learner/tests/common/mod.rs`
 
+## Error of the followed points
+
+This measures how far each followed point is from the spot that it started on, and how much that changes the axes.
+
+**In:** the recording of one simulated run, and the simulated arm. **Out:** tables of the point errors in pixels, and the
+axis errors with better points.
+
+1. The test finds the spot on the true surface under each point in the first picture.
+2. It moves the spot with the true joints and calculates where it must appear in each later picture. The followed place
+   minus this place is the error.
+3. It lists the errors by part, by the slant of the surface to the camera, by the distance to an edge, and by how far
+   the part turned.
+4. It calculates the arm again from the true places, with random errors of the same sizes. If the axes get much better,
+   the errors are not random: the points slide.
+5. It does the same with only some places replaced or left out. This shows which points cause the error.
+
+**Files:** `crates/learner/examples/track_errors/`
+
 ## Machines of any shape
 
 Hands and rings of bars need a different comparison.

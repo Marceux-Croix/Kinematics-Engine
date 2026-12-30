@@ -13,6 +13,10 @@ test = true
 name = "machine_trial"
 test = true
 
+[[example]]
+name = "track_errors"
+test = true
+
 [dependencies]
 device = { workspace = true }
 estimator = { workspace = true }
