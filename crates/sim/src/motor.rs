@@ -35,6 +35,8 @@ pub struct Servo {
     /// Direction of the last motion: -1, 1, or 0 before the first. Static friction at rest
     /// points this way.
     pub direction: f64,
+    /// Torque that does not turn the motor yet, as a fraction of rated torque.
+    pub sticking: f64,
 }
 
 impl Servo {
@@ -51,6 +53,7 @@ impl Servo {
             torque_on: true,
             push: 0.0,
             direction: 0.0,
+            sticking: 0.0,
         }
     }
 
@@ -67,9 +70,10 @@ impl Servo {
         let spare = (self.torque_cap - holding.abs()).max(0.0);
         let excess = (self.push.abs() - spare).max(0.0) * self.push.signum();
         let goal = self.goal + self.push / STIFFNESS;
-        let wanted = (POSITION_GAIN * (goal - self.position))
-            .clamp(-self.speed_cap, self.speed_cap)
-            + SLIP * excess;
+        let away = goal - self.position;
+        let short = away.clamp(-self.sticking / STIFFNESS, self.sticking / STIFFNESS);
+        let wanted =
+            (POSITION_GAIN * (away - short)).clamp(-self.speed_cap, self.speed_cap) + SLIP * excess;
         let change = ACCELERATION * dt;
         self.velocity += (wanted - self.velocity).clamp(-change, change);
 
@@ -134,6 +138,15 @@ mod tests {
         run(&mut servo, 2.0, [-0.2, 0.2]);
         assert_eq!(servo.position, 0.2);
         assert_eq!(servo.load, 0.3);
+    }
+
+    #[test]
+    fn a_motor_that_sticks_stays_a_little_short_of_its_goal() {
+        let mut servo = Servo::at(0.0);
+        servo.sticking = 0.04;
+        servo.goal = 0.4;
+        run(&mut servo, 3.0, [-1.0, 1.0]);
+        assert!((servo.position - 0.395).abs() < 1e-3, "{}", servo.position);
     }
 
     #[test]

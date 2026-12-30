@@ -69,7 +69,7 @@ impl MotorBus for SimMotorBus {
         Ok(MotorState {
             id: id.clone(),
             time: self.world.clock().now(),
-            position: Some(servo.position),
+            position: Some(self.sensors.position(&servo)),
             velocity: Some(servo.velocity),
             load: self.sensors.load(&servo),
             temperature_celsius: Some(servo.temperature),
