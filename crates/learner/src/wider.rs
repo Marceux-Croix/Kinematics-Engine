@@ -1,6 +1,6 @@
 //! Poses farther out than usual, for a machine that the usual poses do not explain.
 
-use estimator::{Fit, Observations, Structure, find_structure, most_telling};
+use estimator::{Fit, Observations, Structure, best_for_motor, find_structure, most_telling};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The share of the widest turn that is enough for a motor that moves its part well.
@@ -13,7 +13,8 @@ const LITTLE: f64 = 0.02;
 const MOST: usize = 3;
 
 /// Motor positions that turn each motor in doubt alone, to each side: half as far as `widest`,
-/// or as far as that when the motor moves its part only a little in the pictures. The one on
+/// or as far as that when the motor moves its part only a little in the pictures. Meanwhile the
+/// other motors stand as in one of the `rests`, the one that shows the joint the best. The one on
 /// which the possible answers disagree the most comes first. Without an answer, all motors are
 /// in doubt. On a machine with branches, parts that go far hide behind each other, so there
 /// only motors that move little go farther.
@@ -21,12 +22,12 @@ pub(crate) fn wide_turns(
     answer: Option<&Fit>,
     seen: &Observations,
     noise: f64,
-    rest: &[f64],
+    rests: &[Vec<f64>],
     widest: f64,
 ) -> Vec<Vec<f64>> {
     let motors = match answer {
         Some(fit) => fit.motors_in_doubt(),
-        None => (0..rest.len()).collect(),
+        None => (0..seen.motor_count()).collect(),
     };
     let has_branches = answer.map_or_else(
         || has_branches(&find_structure(seen, noise)),
@@ -38,11 +39,20 @@ pub(crate) fn wide_turns(
         .filter(|(_, share)| !has_branches || *share > USUAL)
         .take(MOST)
         .map(|(motor, share)| (motor, widest * share))
-        .flat_map(|(motor, turn)| [(motor, turn), (motor, -turn)])
-        .map(|(motor, turn)| {
-            let mut pose = rest.to_vec();
-            pose[motor] = seen.motors[0][motor] + turn;
-            pose
+        .flat_map(|(motor, turn)| {
+            let turned = |turn: f64| {
+                let at = |rest: &Vec<f64>| {
+                    let mut pose = rest.clone();
+                    pose[motor] = seen.motors[0][motor] + turn;
+                    pose
+                };
+                rests.iter().map(at).collect::<Vec<_>>()
+            };
+            let ways = [turned(turn), turned(-turn)];
+            let best = answer
+                .filter(|_| rests.len() > 1)
+                .and_then(|fit| best_for_motor(fit, seen, noise, motor, &ways[0]));
+            ways.map(|mut way| way.swap_remove(best.unwrap_or(0)))
         })
         .collect();
     if let Some(best) = answer.and_then(|fit| most_telling(fit, seen, noise, &turns)) {
@@ -103,7 +113,7 @@ mod tests {
 
     #[test]
     fn a_motor_that_moves_little_goes_the_whole_way() {
-        let turn = |shift: f64| wide_turns(None, &seen(shift), 0.4, &[0.0], 2.4);
+        let turn = |shift: f64| wide_turns(None, &seen(shift), 0.4, &[vec![0.0]], 2.4);
         assert_eq!(turn(10.0), [[2.4], [-2.4]]);
         assert_eq!(turn(60.0), [[1.2], [-1.2]]);
     }

@@ -1,4 +1,4 @@
-//! Tells which pose would teach the most.
+//! Tells which pose would teach the most, about the whole machine or about one joint.
 //!
 //! What goes in: the present fit and a list of possible poses. What comes out: the pose after
 //! which the place of the tip (the point farthest along the machine) would be the most certain.
@@ -54,6 +54,35 @@ pub fn best_next(
             })
         })
         .max_by(|a, b| a.gain.total_cmp(&b.gain))
+}
+
+/// Returns the candidate that shows the axis of one motor's joint the best: the one after which its
+/// direction would be the most certain. That is often a pose with the part closer to the camera, or
+/// with the axis across the line of sight, because the points then go farther in the picture.
+/// `None` when the motor has no solved joint or there is no candidate. Nothing moves.
+pub fn best_for_motor(
+    fit: &Fit,
+    seen: &Observations,
+    noise: f64,
+    motor: usize,
+    candidates: &[Vec<f64>],
+) -> Option<usize> {
+    let joint = fit.structure.joint_of(motor)?;
+    if !fit.solved[joint] {
+        return None;
+    }
+    let seen = &fit.structure.as_joints(seen);
+    let start = fit.screw_start(joint);
+    let after = |candidate: &Vec<f64>| {
+        let moves = moved_by(candidate, &fit.structure.drives);
+        let covariance = covariance(fit, &imagine(fit, seen, &moves), &fine_options(noise));
+        covariance[(start, start)] + covariance[(start + 1, start + 1)]
+    };
+    side_by_side(candidates, after)
+        .into_iter()
+        .enumerate()
+        .min_by(|(_, a), (_, b)| a.total_cmp(b))
+        .map(|(index, _)| index)
 }
 
 /// Returns the expected error of the tip, as a share of the size of the machine, from the

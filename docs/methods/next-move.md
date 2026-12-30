@@ -95,13 +95,15 @@ Each row is one kind of motor and how far it turns.
 | Usual | 69 degrees (1.2 radians) |
 | The motor moves the points by less than 2% of the picture width | 138 degrees (2.4 radians) |
 
-In the second round, the other motors stand at random places within 34 degrees (0.6 radians), so that the camera sees the part from
-another side. On a machine with several arms, only motors that move the points little get a wider turn.
+In the second round, the other motors stand elsewhere, so that the camera sees the part from another side. The program
+draws 12 random positions of the other motors, within 34 degrees (0.6 radians). It calculates how exactly each one would
+show the axis of the joint, and takes the best. That is often a position in which the part is closer to the webcam, or in
+which its axis lies across the line of sight. On a machine with several arms, only motors that move the points little get a wider turn.
 
 **When it fails.** Something can be in the way. The program goes step by step, and ends the turn where the motor no
 longer follows.
 
-**Files:** `crates/learner/src/explore.rs`, `crates/learner/src/wider.rs`
+**Files:** `crates/learner/src/explore.rs`, `crates/learner/src/wider.rs`, `crates/estimator/src/next_pose.rs`
 
 ## Joints in doubt
 
@@ -110,8 +112,9 @@ The last attempt turns an unsure joint together with its neighbor.
 **Problem.** After the wider turns, some joints can still fail a check.
 
 The program takes the least certain motors first. It turns each one together with a neighbor by ±18
-degrees (0.32 radians). The neighbor is the carrier or a carried joint, whichever is less certain. The other motors stand at random
-places within ±13 degrees (0.23 radians). After each round it calculates again. It stops when no joint is in doubt, or
+degrees (0.32 radians). The neighbor is the carrier or a carried joint, whichever is less certain. For the other
+motors, the program again compares 12 random positions, within ±26 degrees (0.45 radians), and takes the one that shows
+the joint best. After each round it calculates again. It stops when no joint is in doubt, or
 after 4 rounds.
 
 **When it fails.** The joint stays "not learned", and the program gives the [reason](checks.md).

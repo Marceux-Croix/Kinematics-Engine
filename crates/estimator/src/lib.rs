@@ -14,7 +14,7 @@
 //!   together until the predicted pixels agree with the seen ones (`solver`), and checks the
 //!   answer against other possible ones (`mirror`, `kinds`, `agreement`, and the `linkage`
 //!   modules).
-//! - `best_next` and `most_telling` tell which pose would teach the most.
+//! - `best_next`, `best_for_motor` and `most_telling` tell which pose would teach the most.
 //! - `refine` and `examine` add new data to an answer.
 //! - `to_mechanism` changes the answer to the machine model that the rest of the program uses.
 //!
@@ -97,7 +97,7 @@ pub use drives::Share;
 pub use expected_places::expected_places;
 pub use loops::Pin;
 pub use model::Fit;
-pub use next_pose::{NextPose, best_next};
+pub use next_pose::{NextPose, best_for_motor, best_next};
 pub use observations::{Observations, Track};
 pub use patch_shapes::{PatchShape, patch_shapes};
 pub use relocate::{Sighting, relocate};

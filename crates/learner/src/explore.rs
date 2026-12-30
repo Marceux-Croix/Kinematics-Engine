@@ -5,13 +5,19 @@ use crate::{
     pairs::paired_poses,
     wider::{USUAL, wide_turns},
 };
-use estimator::{Fit, Observations, best_next, examine, find_structure, fit, most_telling, refine};
+use estimator::{
+    Fit, Observations, best_for_motor, best_next, examine, find_structure, fit, most_telling,
+    refine,
+};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use std::collections::VecDeque;
 
 /// Turns of the joints when those in doubt are moved again, as shares of the reach.
 const SMALLER: f64 = 0.7;
 const ELSEWHERE: f64 = 0.5;
+/// Random places of the other joints that are compared to find the one that shows a joint in
+/// doubt the best.
+const PLACES: usize = 12;
 /// Most times that wider moves are planned.
 const WIDE_ROUNDS: usize = 2;
 /// Two answers are told apart by a pose where they differ by this many times the noise.
@@ -38,7 +44,7 @@ pub trait Explorer {
 
 /// First turns each joint together with the one that it carries. Then tries random poses
 /// on the present answer and takes the one that would shrink the errors the most. At the
-/// end it moves the joints that are still in doubt again, in new mixes.
+/// end it moves the joints that are still in doubt again, where the camera sees them best.
 pub struct InformedExplorer {
     /// Usual tracking error in pixels.
     pub noise: f64,
@@ -128,10 +134,15 @@ impl InformedExplorer {
             for (one, other) in doubted_pairs(&answer) {
                 for [first, second] in [[1.0, 1.0], [1.0, -1.0], [-1.0, 1.0], [-1.0, -1.0]] {
                     // The other joints stand elsewhere, so each part is seen from a new side.
-                    let mut pose = self.random_pose(&seen.motors[0], ELSEWHERE * reach);
-                    pose[one] = seen.motors[0][one] + first * SMALLER * reach;
-                    pose[other] = seen.motors[0][other] + second * SMALLER * reach;
-                    self.again.push_back(pose);
+                    let place = |_| {
+                        let mut pose = self.random_pose(&seen.motors[0], reach);
+                        pose[one] = seen.motors[0][one] + first * SMALLER * reach;
+                        pose[other] = seen.motors[0][other] + second * SMALLER * reach;
+                        pose
+                    };
+                    let mut poses: Vec<Vec<f64>> = (0..PLACES).map(place).collect();
+                    let best = best_for_motor(&answer, seen, self.noise, one, &poses);
+                    self.again.push_back(poses.swap_remove(best.unwrap_or(0)));
                 }
             }
         }
@@ -160,12 +171,14 @@ impl Explorer for InformedExplorer {
             if needs_more {
                 // The second time, the other motors stand elsewhere.
                 let elsewhere = ELSEWHERE * USUAL * widest * self.wide_rounds as f64;
-                let rest = match self.wide_rounds {
-                    0 => seen.motors[0].clone(),
-                    _ => self.random_pose(&seen.motors[0], elsewhere),
+                let rests = match self.wide_rounds {
+                    0 => vec![seen.motors[0].clone()],
+                    _ => (0..PLACES)
+                        .map(|_| self.random_pose(&seen.motors[0], elsewhere))
+                        .collect(),
                 };
                 self.wide_rounds += 1;
-                self.wide = wide_turns(answer.as_ref(), seen, self.noise, &rest, widest).into();
+                self.wide = wide_turns(answer.as_ref(), seen, self.noise, &rests, widest).into();
             } else {
                 self.is_wide_enough = true;
                 self.answer = answer;

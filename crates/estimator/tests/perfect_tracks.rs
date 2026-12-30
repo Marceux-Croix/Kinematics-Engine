@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use estimator::{best_next, find_structure, fit, refine, to_mechanism};
+use estimator::{best_for_motor, best_next, find_structure, fit, refine, to_mechanism};
 use sim::random_geared_arm;
 
 #[test]
@@ -257,6 +257,24 @@ fn a_promising_pose_teaches_more() {
     }
     println!("expected tip error: chosen {chosen:.5}, others {others:.5}");
     assert!(chosen < others);
+}
+
+/// A turn of the joint itself shows its axis, and the start pose shows nothing new.
+#[test]
+fn a_joint_is_shown_best_by_a_pose_in_which_it_turns() {
+    for seed in 0..3 {
+        let case = watch(seed, 5, 1, 0.5);
+        let fit = fit(&case.seen, &find_structure(&case.seen, 0.5), 0.5).unwrap();
+        let start = case.seen.motors[0].clone();
+        for motor in 0..start.len() {
+            let mut turned = start.clone();
+            turned[motor] += 0.6;
+            let candidates = [start.clone(), turned, start.clone()];
+            let best = best_for_motor(&fit, &case.seen, 0.5, motor, &candidates);
+            assert_eq!(best, Some(1), "arm {seed}, motor {motor}");
+        }
+        assert_eq!(best_for_motor(&fit, &case.seen, 0.5, 0, &[]), None);
+    }
 }
 
 /// A survey of more random arms. Run it with
