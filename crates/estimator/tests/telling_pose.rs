@@ -52,6 +52,15 @@ fn moves(design: &ArmDesign, seed: u64, first_reach: f64, by_question: bool) -> 
     unreachable!()
 }
 
+/// The moves by question and at random for one machine, worked out side by side.
+fn both_ways(design: &ArmDesign, seed: u64, first_reach: f64) -> [(usize, Verdict); 2] {
+    std::thread::scope(|scope| {
+        [true, false]
+            .map(|by_question| scope.spawn(move || moves(design, seed, first_reach, by_question)))
+            .map(|way| way.join().unwrap())
+    })
+}
+
 /// Counts the moves by question and at random. The first look goes `first_reach` to each side.
 fn compare(seeds: Range<u64>, first_reach: f64) -> [usize; 2] {
     let mut sum = [0; 2];
@@ -61,8 +70,7 @@ fn compare(seeds: Range<u64>, first_reach: f64) -> [usize; 2] {
         (open_four_bar, Verdict::Geared),
     ] {
         for seed in seeds.clone() {
-            let both = [true, false]
-                .map(|by_question| moves(&design(seed), seed, first_reach, by_question));
+            let both = both_ways(&design(seed), seed, first_reach);
             println!(
                 "{truth:?} {seed}: by question {:?}, random {:?}",
                 both[0], both[1]
@@ -82,14 +90,18 @@ fn compare(seeds: Range<u64>, first_reach: f64) -> [usize; 2] {
     sum
 }
 
-// Three machines of each kind. With 23 machines and the same first reach it was 51 moves by
-// question and 84 at random; seed 0 of the open ones stays unknown both ways.
+// One machine, because each move takes about a minute to work out. The next test has more.
 #[test]
 fn a_telling_pose_settles_the_question_sooner() {
-    let [by_question, random] = compare(1..4, 0.3);
-    assert!(by_question < random);
+    let [by_question, random] = both_ways(&four_bar(2), 2, 0.3);
+    println!("by question {by_question:?}, random {random:?}");
+    assert_eq!(by_question.1, Verdict::Closed);
+    assert_ne!(random.1, Verdict::Geared);
+    assert!(by_question.0 < random.0);
 }
 
+// With 23 machines and a first reach of 0.3 it was 51 moves by question and 84 at random; seed 0
+// of the open ones stays unknown both ways. Takes hours.
 #[test]
 #[ignore = "the same with more machines"]
 fn telling_poses_help_on_many_machines() {
