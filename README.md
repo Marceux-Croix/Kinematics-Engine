@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.svg" alt="Kinematics Engine: plug in a machine, point a webcam at it, and it learns how its own body works" width="100%">
+  <img src="docs/images/banner.svg" alt="Kinematics Engine: a robotic kinematics self-learning and control tool using only a webcam" width="100%">
 </p>
 
 <p align="center">

@@ -19,7 +19,7 @@ MOTION = """
 def build():
     c = Canvas(
         1280, 440, "Kinematics Engine",
-        "Plug in a machine. Point a webcam at it. It learns how its own body works. "
+        "A robotic kinematics self-learning and control tool using only a webcam. "
         "A robot arm with its joints marked, and a webcam that looks at it.",
     )
     c.style = MOTION
@@ -43,9 +43,9 @@ def build():
     camera(c, (1204, 318), (940, 206), 1.35)
 
     # The mark of the product window: an open ring with a dot.
-    c.path("M95 113A24 24 0 1 0 104 127", stroke=TEAL, sw=7)
-    c.circle(101, 113, 7.5, fill=INK)
-    c.text(62, 216, "Kinematics Engine", 63, 700, INK, tracking=-1.4)
-    c.lines(64, 277, ["Plug in a machine. Point a webcam at it.", "It learns how its own body works."],
+    c.path("M107 103A24 24 0 1 0 116 117", stroke=TEAL, sw=7)
+    c.circle(113, 103, 7.5, fill=INK)
+    c.text(62, 222, "Kinematics Engine", 63, 700, INK, tracking=-1.4)
+    c.lines(64, 283, ["A robotic kinematics self-learning", "and control tool using only a webcam"],
             size=29, leading=1.38, weight=400, fill="#414653")
     c.save("banner.svg")
