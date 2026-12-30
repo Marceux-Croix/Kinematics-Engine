@@ -108,6 +108,7 @@ mod touched_surface;
 mod touches;
 mod upright;
 mod usable;
+mod weak_axes;
 mod wild_points;
 mod yardstick;
 

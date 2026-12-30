@@ -134,6 +134,28 @@ impl Facts {
         lengths.count().saturating_sub(1) + others.sum::<usize>()
     }
 
+    /// Returns the joints whose axis direction must stay as the pictures have it: the touches
+    /// hardly move it (`weak_axes`), and no other fact speaks about this joint.
+    pub fn still(&self) -> Vec<usize> {
+        let mut named = vec![];
+        let mut still = vec![];
+        for fact in &self.facts {
+            match fact {
+                Fact::Angle { joints, .. } => named.extend(joints),
+                Fact::Length { axes, .. } | Fact::Meeting { axes, .. } => {
+                    named.extend(axes.joints())
+                }
+                Fact::Mark { touches, .. } | Fact::Surface { touches, .. } => {
+                    still.extend(touches.still())
+                }
+            }
+        }
+        still.sort_unstable();
+        still.dedup();
+        still.retain(|joint| !named.contains(joint));
+        still
+    }
+
     /// Returns the best scale in millimeters for each unit of the fit, with its ruler error (one
     /// standard deviation). `None` without a length.
     pub fn scale(&self, fit: &Fit) -> Option<(f64, f64)> {

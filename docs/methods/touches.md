@@ -133,9 +133,9 @@ new positions, with the best size.
 |---|---|---|---|---|
 | SO-101 | 6 of 6 | 0.75 to 0.99 degrees | 3.9 to 1.6 degrees | 3.4 to 2.9 mm |
 | SO-101, more pictures | 6 of 6 | 0.31 to 0.32 degrees | 3.1 to 1.8 degrees | 1.33 to 1.27 mm |
-| CR10 | 4 of 6 | 2.4 to 1.4 degrees | 9.5 to 22.7 degrees | 13.6 to 12.9 mm |
-| CR10 with tool | 4 of 5 | 1.6 to 1.4 degrees | 2.9 to 7.8 degrees | 13.7 to 11.4 mm |
-| CR10 with tool, more pictures | 3 of 5 | 1.3 to 0.65 degrees | 3.2 to 3.5 degrees | 6.9 to 5.5 mm |
+| CR10 | 4 of 6 | 2.4 to 1.8 degrees | 9.5 to 9.5 degrees | 13.6 to 10.9 mm |
+| CR10 with tool | 4 of 5 | 1.6 to 1.5 degrees | 2.9 to 2.9 degrees | 13.7 to 11.0 mm |
+| CR10 with tool, more pictures | 3 of 5 | 1.3 to 0.42 degrees | 3.2 to 3.2 degrees | 6.9 to 5.3 mm |
 
 | Machine | Error of a contact | Largest force | Simulated time |
 |---|---|---|---|
@@ -145,7 +145,7 @@ new positions, with the best size.
 
 The error of a contact is the distance of the spot from the best plane, calculated with the true machine.
 
-**The gain is small.** The tip error fell by 5% to 20%. The 12 more pictures alone lowered it far more, from 3.4 to 1.3 mm
+**The gain is small.** The tip error fell by 5% to 23%. The 12 more pictures alone lowered it far more, from 3.4 to 1.3 mm
 on the SO-101 and from 13.7 to 6.9 mm on the CR10 with the tool. So the program should first take the pictures that
 teach the most, and touch the table after that.
 
@@ -154,10 +154,13 @@ So the exactness of the contacts is not the limit. One contact is only one numbe
 the spot on the tip. Ten numbers are left for about 24 unknown numbers of the axes.
 
 **The last axis.** On the CR10, the tip lies close to the last axis. Turning this joint hardly moves the tip, so the
-contacts do not hold the axis, and the calculation tilts it to explain other errors. On the SO-101, the last joint moves a
-jaw whose end is far from the axis, and there the contacts help. In 5 of 12 runs with the SO-101 they ended the doubt
-about this joint, and its error was then at most 2 degrees. No joint that counted as learned after the contacts was
-off by more than 5 degrees.
+contacts cannot show the axis. It [keeps its direction from the pictures](outside-evidence.md#an-axis-that-the-contacts-cannot-show),
+with and without the tool. Without this rule the calculation tilted it to explain other errors, from 9.5 to 22.7
+degrees. The other axes of the CR10 then gained a little more (1.4 degrees instead of 1.8), but the tip error was
+larger (12.9 mm instead of 10.9 mm). On one of the four CR10 machines the contacts are now left out, because a joint
+that was learned would be in doubt with them. On the SO-101, the last joint moves a jaw whose end is far from the
+axis, and there the contacts help. In 5 of 12 runs with the SO-101 they ended the doubt about this joint, and its error
+was then at most 2 degrees. No joint that counted as learned after the contacts was off by more than 5 degrees.
 
 ## Why the tip does not go to one spot in the picture
 
@@ -194,7 +197,7 @@ Each row is one case and what happens.
 | Something is in a free way | The machine stops when a motor is held, holds its position, and the run ends |
 | Another part touches | The machine stops and the run ends. A part right next to the tip, such as the second finger of a gripper, feels the same as the tip. The program then keeps a wrong contact |
 | The two touches differ | The contact is left out |
-| The last joint turns the tip about a line close to it | The contacts say almost nothing about this axis, and it can get worse. It stays in doubt |
+| The last joint turns the tip about a line close to it | The contacts cannot show this axis. It keeps its direction from the pictures, and a doubt about it stays |
 | A soft or slippery table, a tip that bends | Not tested |
 
 **Files:** `crates/touch/src/runner.rs`, `crates/touch/src/plan.rs`, `crates/touch/src/worth.rs`,
@@ -202,4 +205,4 @@ Each row is one case and what happens.
 `crates/touch/src/machine.rs`, `crates/touch/src/motors.rs`, `crates/touch/src/far_end.rs`,
 `crates/touch/src/uncertainty.rs`, `crates/touch/src/allowance.rs`, `crates/touch/src/report.rs`,
 `crates/touch/src/error.rs`,
-`crates/mechanism/src/far_point.rs`
+`crates/mechanism/src/far_point.rs`, `crates/estimator/src/weak_axes.rs`

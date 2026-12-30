@@ -1,6 +1,10 @@
 //! The poses in which one spot of a link touched something, a mark or a surface.
 
-use crate::{Fit, Observations, residuals::Motions};
+use crate::{
+    Fit, Observations,
+    residuals::Motions,
+    weak_axes::{is_hidden, lever},
+};
 use nalgebra::Isometry3;
 
 /// The touches of one spot.
@@ -12,6 +16,10 @@ pub(crate) struct Touches {
     poses: Observations,
     /// The number that each touch has in the evidence.
     numbers: Vec<usize>,
+    /// How far the tip is from the axis that turns the link (`weak_axes`).
+    lever: Option<f64>,
+    /// Whether the touches cannot show this axis.
+    hides: bool,
 }
 
 impl Touches {
@@ -22,11 +30,31 @@ impl Touches {
             motors: motors.collect(),
             ..Default::default()
         };
-        Self {
+        let mut touches = Self {
             link,
             poses: fit.structure.as_joints(&poses),
             numbers: (0..touches.len()).collect(),
-        }
+            lever: None,
+            hides: false,
+        };
+        let motions = Motions::new(fit, &touches.poses);
+        let poses = 1..touches.poses.motors.len();
+        let tip_lever = lever(fit, link, |part| {
+            poses.clone().map(|pose| motions.link(pose, part)).collect()
+        });
+        touches.lever = tip_lever;
+        touches
+    }
+
+    /// Decides whether the touches can show the axis that turns their link. `miss` is how far
+    /// they are from the answer of the pictures, in units of the fit.
+    pub fn find_hidden(&mut self, miss: f64) {
+        self.hides = self.lever.is_some_and(|lever| is_hidden(lever, miss));
+    }
+
+    /// Returns the joint whose axis direction must stay as the pictures have it.
+    pub fn still(&self) -> Option<usize> {
+        self.hides.then_some(self.link)
     }
 
     pub fn count(&self) -> usize {

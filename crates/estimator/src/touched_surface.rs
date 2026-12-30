@@ -16,7 +16,7 @@ use nalgebra::{Isometry3, Matrix3, Matrix6, Point3, Unit, Vector3, Vector6};
 const UNKNOWNS: usize = 6;
 /// Touches with less of a spread than this share of the size of the machine lie in one place or
 /// on one line. They hardly show how the plane is tilted.
-const SPREAD: f64 = 0.05;
+pub(crate) const SPREAD: f64 = 0.05;
 /// The largest angle (radians, 15 degrees) between the directions from which the arm touched must
 /// be at least this. Otherwise the length of the spot and the height of the plane look the same.
 const TILTED: f64 = 0.26;

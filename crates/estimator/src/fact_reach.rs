@@ -27,9 +27,10 @@ pub(crate) fn held_axes(fit: &Fit, seen: &Observations, facts: &Facts) -> Vec<bo
         covariance(fit, seen, &options)
     };
     let (alone, helped) = (with(&facts.with_pulls(Pulls::all(0.0))), with(facts));
+    let still = facts.still();
     let is_held = |joint: usize| {
         let start = fit.screw_start(joint);
-        fit.solved[joint] && is_much_smaller(&alone, &helped, start)
+        fit.solved[joint] && !still.contains(&joint) && is_much_smaller(&alone, &helped, start)
     };
     (0..fit.screws.len()).map(is_held).collect()
 }
