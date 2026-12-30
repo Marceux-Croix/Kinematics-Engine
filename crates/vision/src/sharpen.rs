@@ -2,7 +2,7 @@
 //! place on the machine, but it looks at a smaller picture.
 
 use crate::{
-    Gray,
+    FreeShape, Gray,
     flow::{Patch, follow},
     neighbors::{guess, supported},
 };
@@ -13,6 +13,14 @@ const FARTHEST: f32 = 5.0;
 const ALIKE: f32 = 0.80;
 /// Picture sizes that are used: full and half.
 const LEVELS: usize = 2;
+
+/// A place that was made sharp, with pixel centers at whole numbers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sharp {
+    pub place: [f32; 2],
+    /// The turn and stretch that were found together with the place.
+    pub shape: Option<FreeShape>,
+}
 
 /// Compares each picture with the first one.
 pub struct Sharpener {
@@ -36,7 +44,7 @@ impl Sharpener {
 
     /// The sharp place of each point, or `None` where the picture there does not look like
     /// the start of the point.
-    pub fn sharpen(&self, picture: Gray, rough: &[Option<[f32; 2]>]) -> Vec<Option<[f32; 2]>> {
+    pub fn sharpen(&self, picture: Gray, rough: &[Option<[f32; 2]>]) -> Vec<Option<Sharp>> {
         let new = picture.pyramid(LEVELS);
         let pairs: Vec<_> = self
             .starts
@@ -49,13 +57,16 @@ impl Sharpener {
             let shape = guess(*start, &pairs).map_or(Patch::at(place).shape, |patch| patch.shape);
             let (patch, alike) = follow(&self.first, &new, *start, Patch { place, shape })?;
             let moved = (patch.place[0] - place[0]).hypot(patch.place[1] - place[1]);
-            (alike > ALIKE && moved < FARTHEST).then_some(patch.place)
+            (alike > ALIKE && moved < FARTHEST).then(|| Sharp {
+                place: patch.place,
+                shape: FreeShape::measure(&self.first[0], &new[0], *start, &patch),
+            })
         });
-        let mut sharp: Vec<Option<[f32; 2]>> = sharp.collect();
+        let mut sharp: Vec<Option<Sharp>> = sharp.collect();
         let kept: Vec<usize> = (0..sharp.len()).filter(|&i| sharp[i].is_some()).collect();
         let pairs: Vec<_> = kept
             .iter()
-            .filter_map(|&index| Some((self.starts[index], sharp[index]?)))
+            .filter_map(|&index| Some((self.starts[index], sharp[index]?.place)))
             .collect();
         for (index, keeps) in kept.into_iter().zip(supported(&pairs)) {
             if !keeps {
@@ -95,7 +106,7 @@ mod tests {
             .collect();
         let sharp = sharpener.sharpen(picture(12.4), &rough);
         for ([x, y], found) in starts.iter().zip(sharp) {
-            let [there, down] = found.expect("the same detail is there");
+            let [there, down] = found.expect("the same detail is there").place;
             assert!((there - x - 12.4).abs() < 0.1 && (down - y).abs() < 0.1);
         }
     }

@@ -54,12 +54,17 @@ pub fn follow(old: &[Gray], new: &[Gray], from: [f32; 2], guess: Patch) -> Optio
 }
 
 /// The offsets of all pixels of a patch from its center.
-fn offsets() -> impl Iterator<Item = (f32, f32)> {
+pub(crate) fn offsets() -> impl Iterator<Item = (f32, f32)> {
     (-REACH..=REACH).flat_map(|y| (-REACH..=REACH).map(move |x| (x as f32, y as f32)))
 }
 
+/// How much a pixel at this offset from the center counts.
+pub(crate) fn weight(x: f32, y: f32) -> f64 {
+    f64::from((-(x * x + y * y) / 40.0).exp())
+}
+
 /// Where the offset `(x, y)` from the center of a patch lies in the new picture.
-fn spot(patch: &Patch, x: f32, y: f32) -> (f32, f32) {
+pub(crate) fn spot(patch: &Patch, x: f32, y: f32) -> (f32, f32) {
     let [a, b, c, d] = patch.shape;
     (
         patch.place[0] + a * x + b * y,
@@ -79,10 +84,9 @@ fn refine(old: &Gray, new: &Gray, from: [f32; 2], patch: &mut Patch, stretch: bo
             let (px, py) = spot(patch, x, y);
             let was = old.sample(from[0] + x, from[1] + y);
             let error = gain * was + bias - new.sample(px, py);
-            let dx = 0.5 * (new.sample(px + 1.0, py) - new.sample(px - 1.0, py));
-            let dy = 0.5 * (new.sample(px, py + 1.0) - new.sample(px, py - 1.0));
+            let [dx, dy] = new.slope(px, py);
             let effect = [dx, dy, -was, -1.0, dx * x, dx * y, dy * x, dy * y].map(f64::from);
-            let weight = f64::from((-(x * x + y * y) / 40.0).exp());
+            let weight = weight(x, y);
             for i in 0..size {
                 pull[i] += weight * effect[i] * f64::from(error);
                 for j in 0..size {
@@ -115,7 +119,7 @@ fn refine(old: &Gray, new: &Gray, from: [f32; 2], patch: &mut Patch, stretch: bo
 }
 
 /// Gaussian elimination with row exchange. `None` for a patch with no detail.
-fn solve<const N: usize>(
+pub(crate) fn solve<const N: usize>(
     square: &mut [[f64; N]; N],
     right: &mut [f64; N],
     size: usize,

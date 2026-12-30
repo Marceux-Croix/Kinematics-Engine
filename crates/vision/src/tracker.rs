@@ -1,7 +1,7 @@
 //! The tracker interface and the classical tracker behind it.
 
 use crate::{
-    Gray,
+    FreeShape, Gray,
     flow::{Patch, follow},
     neighbors::{guess, supported},
     points::pick_points,
@@ -17,12 +17,18 @@ pub struct Seen {
     pub place: [f64; 2],
     /// How many times less exact than a sharp place it is.
     pub blur: f64,
+    /// The turn and stretch of the picture around it, where the tracker measured them.
+    pub shape: Option<FreeShape>,
 }
 
 impl Seen {
     /// A place that is as exact as a sharp one.
     pub fn sharp(place: [f64; 2]) -> Self {
-        Self { place, blur: 1.0 }
+        Self {
+            place,
+            blur: 1.0,
+            shape: None,
+        }
     }
 }
 

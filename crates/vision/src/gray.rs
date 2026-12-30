@@ -45,6 +45,14 @@ impl Gray {
         row(top) * (1.0 - dy) + row(top + 1) * dy
     }
 
+    /// How the brightness changes from one pixel to the next, across and down.
+    pub fn slope(&self, x: f32, y: f32) -> [f32; 2] {
+        [
+            0.5 * (self.sample(x + 1.0, y) - self.sample(x - 1.0, y)),
+            0.5 * (self.sample(x, y + 1.0) - self.sample(x, y - 1.0)),
+        ]
+    }
+
     /// The picture at half size.
     fn halved(&self) -> Self {
         let (width, height) = (self.width / 2, self.height / 2);

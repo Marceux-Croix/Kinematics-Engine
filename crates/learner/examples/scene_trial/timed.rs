@@ -2,7 +2,7 @@
 //! pictures can be left out.
 
 use device::{Camera, CameraInfo, DeviceError, Frame};
-use estimator::Observations;
+use estimator::{Fit, Observations};
 use learner::Explorer;
 use std::{
     sync::{
@@ -91,5 +91,10 @@ impl<E: Explorer> Explorer for TimedExplorer<E> {
     fn farther(&mut self, seen: &Observations, widest: f64) -> Option<Vec<f64>> {
         let Self(explorer, spent) = self;
         spent.on(|| explorer.farther(seen, widest))
+    }
+
+    // The learning routine also corrects the followed places with the answer.
+    fn answer(&mut self) -> Option<Fit> {
+        self.0.answer()
     }
 }

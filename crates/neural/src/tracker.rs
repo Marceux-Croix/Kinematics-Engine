@@ -147,10 +147,14 @@ impl NeuralTracker {
             let sharp = start.sharpener.sharpen(picture, &rough);
             let best = sharp.into_iter().chain(iter::repeat(None)).zip(sure);
             best.map(|(sharp, sure)| {
-                let sharp = sharp.map(|place| Seen::sharp(center(place)));
+                let sharp = sharp.map(|sharp| Seen {
+                    shape: sharp.shape,
+                    ..Seen::sharp(center(sharp.place))
+                });
                 sharp.or(sure.map(|place| Seen {
                     place: center(place),
                     blur: BLUR,
+                    shape: None,
                 }))
             })
             .collect()

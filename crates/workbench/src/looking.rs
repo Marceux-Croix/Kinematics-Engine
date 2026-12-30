@@ -103,7 +103,7 @@ pub fn sightings(
         // The lens breathes and the picture creeps; the things behind the machine tell how.
         let drift = steady.drift(now);
         for (&Wanted { tip, point, .. }, seen) in wanted.iter().zip(seen) {
-            let Some(Seen { place, blur }) = seen else {
+            let Some(Seen { place, blur, .. }) = seen else {
                 continue;
             };
             found[tip].push(Sighting {
@@ -125,7 +125,7 @@ fn near(first: &Gray, starts: &[[f64; 2]], now: &Gray, rough: &[[f64; 2]]) -> Ve
     let sharp = sharpener.sharpen(now.clone(), &rough);
     sharp
         .into_iter()
-        .map(|place| place.map(|place| Seen::sharp(center(place))))
+        .map(|sharp| sharp.map(|sharp| Seen::sharp(center(sharp.place))))
         .collect()
 }
 

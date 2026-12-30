@@ -5,6 +5,7 @@ mod by_itself;
 mod doubts;
 mod draft;
 mod explore;
+mod firm_places;
 mod lane;
 mod look;
 mod look_again;

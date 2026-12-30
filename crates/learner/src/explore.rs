@@ -28,8 +28,9 @@ pub trait Explorer {
     /// when `next` has no pose.
     fn farther(&mut self, seen: &Observations, widest: f64) -> Option<Vec<f64>>;
 
-    /// The answer that was found since this was last asked, for a display. An explorer that
-    /// solves nothing has none.
+    /// The answer that was found since this was last asked. It goes to a display, and the
+    /// followed places are corrected with it. An explorer that solves nothing has none, and the
+    /// places then stay as they were followed.
     fn answer(&mut self) -> Option<Fit> {
         None
     }

@@ -15,6 +15,7 @@ flowchart LR
   D --> E[Neural network]
   E --> F[Make places exact]
   F --> G[Remove picture drift]
+  G --> H[Correct with the answer]
 ```
 
 ## Stand still, then take pictures
@@ -190,6 +191,49 @@ Plain points skip this step, because the nearest edge would pull them to a wrong
 score above 0.9, and it has the blur of 2.5.
 
 **Files:** `crates/vision/src/flow.rs`, `crates/vision/src/sharpen.rs`, `crates/vision/src/neighbors.rs`
+
+## Correct the places with the answer
+
+As soon as the program has a first answer (a calculated machine), it corrects the exact places with it.
+
+**Problem.** On a corner or near an edge, a wrong stretch and a wrong place of the patch can look as good as the right
+ones. The error is similar in all pictures, so more pictures do not cancel it. The answer knows the turn of each part to
+a few degrees, and that is better than what one small patch shows.
+
+**In:** for each point and picture, the exact place, the table $A$, and how the place depends on $A$. Also the present
+answer. **Out:** corrected places.
+
+1. The program assumes that the surface around a point is one small flat piece that moves with its part. Only the tilt
+   of this piece is unknown.
+2. It calculates the tilt that explains the measured tables $A$ of all pictures of the point best. Tables that do not
+   fit the others count less.
+3. The tilt and the motion of the part give a new table $A$ for each picture.
+4. The program moves each place to where the patch lies best with this new table. The formula gives this move:
+
+$$
+\Delta p = -H_{pp}^{-1} H_{pA}\,(A_{new} - A)
+$$
+
+- $\Delta p$: the move of the place, in pixels.
+- $H_{pp}$, $H_{pA}$: how the difference of the two patches grows with the place alone, and with the place and the table
+  together. Both come from the last step of the search, with contrast and brightness already taken out.
+- $A$, $A_{new}$: the measured and the new table.
+
+In words: the program knows how a change of the stretch moves the place, so it needs no pictures for the correction.
+
+Each new answer corrects the places again, always from the places that the tracker found. A wrong early answer therefore
+leaves no trace. An axis error of 5 degrees changes the stretch by only a few hundredths, so the answer does not pull
+the places to itself.
+
+The program uses only an answer that is sure of the parts: it explains the pictures, it has one joint for each motor,
+and no other machine explains the pictures as well. On a machine with closed loops or gears, the first answers can have
+wrong parts, and these would pull the places to themselves. The places then stay as the tracker found them.
+
+**When it fails.** A place that would move by more than 3 pixels stays where it is and gets the blur of 2.5. Without an
+answer, and for points of the simple tracker, nothing changes.
+
+**Files:** `crates/vision/src/free_shape.rs`, `crates/estimator/src/patch_shapes.rs`,
+`crates/learner/src/firm_places.rs`
 
 ## The simple tracker
 

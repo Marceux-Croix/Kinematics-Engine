@@ -8,6 +8,7 @@ use crate::{
     by_itself::ByItself,
     draft::Draft,
     explore::Explorer,
+    firm_places::FirmPlaces,
     lane::{Followed, Lane, SendTracker},
     look::{Eyes, LearnError},
     look_again::is_bumped,
@@ -104,6 +105,7 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
     let start = eyes.positions()?;
     let mut watcher = Watcher {
         seen: Observations::default(),
+        firm: FirmPlaces::default(),
         lanes: vec![],
         make_tracker: tools.tracker,
         eyes,
@@ -117,7 +119,7 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
         .collect();
     let mut done = vec![];
     let mut mixes = 0;
-    let mut has_answer = false;
+    let mut answer: Option<Fit> = None;
     loop {
         let expected = done.len() + alone.len() + USUAL_MIXES.max(mixes + 1);
         (tools.progress)((done.len() + mixes) as f64 / expected as f64);
@@ -130,6 +132,9 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
             }
             None => {
                 watcher.note_places(Lane::finish);
+                if let Some(answer) = &answer {
+                    watcher.firm.correct(answer, &mut watcher.seen);
+                }
                 let explorer = &mut *tools.explorer;
                 let seen = &watcher.seen;
                 let target = explorer
@@ -137,8 +142,8 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
                     .or_else(|| explorer.next(seen, plan.reach))
                     .or_else(|| explorer.farther(seen, plan.widest));
                 if let Some(fit) = explorer.answer() {
-                    has_answer = true;
                     watcher.tell(tools.draft, Some(&fit));
+                    answer = Some(fit);
                 }
                 let Some(target) = target else { break };
                 target
@@ -153,10 +158,13 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
         } else {
             mixes += 1;
         }
-        if !has_answer {
+        if answer.is_none() {
             watcher.note_places(Lane::ready);
             watcher.tell(tools.draft, None);
         }
+    }
+    if let Some(answer) = &answer {
+        watcher.firm.correct(answer, &mut watcher.seen);
     }
     let lanes = watcher.lanes.iter();
     let (views, steady) = lanes
@@ -181,6 +189,8 @@ struct Swings {
 struct Watcher<'a> {
     /// The motor positions of every look and the places of every followed point.
     seen: Observations,
+    /// Corrects the places in `seen` as soon as there is an answer.
+    firm: FirmPlaces,
     /// One for each camera.
     lanes: Vec<Lane>,
     make_tracker: &'a dyn Fn() -> SendTracker,
@@ -316,10 +326,11 @@ impl Watcher<'_> {
         for lane in &mut self.lanes {
             for followed in followed(lane) {
                 for (pose, places) in (followed.from..).zip(followed.places) {
-                    let own = self.seen.tracks.iter_mut();
-                    let own = own.filter(|track| track.camera == lane.view);
-                    for (track, place) in own.zip(places) {
+                    let own = self.seen.tracks.iter_mut().enumerate();
+                    let own = own.filter(|(_, track)| track.camera == lane.view);
+                    for ((index, track), place) in own.zip(places) {
                         let Some(seen) = place else { continue };
+                        self.firm.note(index, pose, &seen);
                         track.pixels[pose] = Some(seen.place);
                         track.blur[pose] = seen.blur;
                     }

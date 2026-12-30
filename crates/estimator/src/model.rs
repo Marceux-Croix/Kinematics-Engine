@@ -209,6 +209,17 @@ impl Fit {
         motors.into_iter().map(|(motor, _)| motor).collect()
     }
 
+    /// Returns whether the answer explains the pictures with one joint for each motor, and nothing
+    /// speaks for another division into parts. A wrong division can look right at first when one
+    /// motor moves several parts, so an answer with such a motor does not count as sure.
+    pub fn is_sure_of_parts(&self) -> bool {
+        let is_settled = !(self.is_strained || self.has_unknown_part || self.has_short_turn);
+        is_settled
+            && self.pixel_error <= UNEXPLAINED * self.noise
+            && !self.moves_several_parts()
+            && !(0..self.solved.len()).any(|joint| self.may_be_driven_otherwise(joint))
+    }
+
     /// Returns whether one of the other possible machines moves this joint in another way
     /// (motor or closed ring), or puts its points on another part.
     fn may_be_driven_otherwise(&self, joint: usize) -> bool {
@@ -578,6 +589,28 @@ mod tests {
             ..fit([0.02; 3])
         };
         assert!((0..3).all(|motor| fit.doubt(motor).is_some()));
+    }
+
+    #[test]
+    fn an_answer_with_a_doubted_joint_can_be_sure_of_its_parts() {
+        let with_drives = |motors: [usize; 3]| {
+            let mut fit = fit([0.02, 0.02, 0.5]);
+            fit.structure.drives = motors.map(|motor| vec![(motor, 1.0)]).to_vec();
+            fit
+        };
+        let sure = with_drives([0, 1, 2]);
+        assert!(sure.doubt(2).is_some() && sure.is_sure_of_parts());
+        assert!(!with_drives([0, 0, 1]).is_sure_of_parts());
+        let unexplained = Fit {
+            pixel_error: 0.9,
+            ..sure.clone()
+        };
+        assert!(!unexplained.is_sure_of_parts());
+        let strained = Fit {
+            is_strained: true,
+            ..sure
+        };
+        assert!(!strained.is_sure_of_parts());
     }
 
     #[test]
