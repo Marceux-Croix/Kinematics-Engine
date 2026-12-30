@@ -14,6 +14,7 @@ device = { path = "crates/device" }
 sim = { path = "crates/sim" }
 estimator = { path = "crates/estimator" }
 vision = { path = "crates/vision" }
+body = { path = "crates/body" }
 learner = { path = "crates/learner" }
 motion = { path = "crates/motion" }
 safety = { path = "crates/safety" }
@@ -46,4 +47,7 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.vision]
+opt-level = 3
+
+[profile.dev.package.body]
 opt-level = 3

@@ -44,6 +44,7 @@ Each row below is one method: what it does for you, the page that explains it, a
 | Joint ends | Feels how far each joint can go | [The ends of the joints](joint-ends.md) | `crates/learner/src/probe.rs`, `crates/workbench/src/limits.rs` |
 | Size and files | Sets the size from one length, and writes the model | [Size and the model file](size-and-model-file.md) | `crates/mechanism` |
 | Part weights | Finds how the weight is spread over the parts, from what the motors report | [The weight of each segment](part-weights.md) | `crates/weights` |
+| Body shapes | Finds the solid shape of each part from the outlines in the pictures | [The solid shape of each part](body-shapes.md) | `crates/body` |
 
 ### Use the machine
 
@@ -93,6 +94,9 @@ Each row is one method and the published work it comes from.
 | Clear points | J. Shi, C. Tomasi, "Good Features to Track", 1994 |
 | Exact places | B. Lucas, T. Kanade, "An Iterative Image Registration Technique with an Application to Stereo Vision", 1981 |
 | Neural network | [Decision 0010](../decisions/0010-locotrack-follows-the-points.md) |
+| Body shapes | A. Laurentini, "The Visual Hull Concept for Silhouette-Based Image Understanding", 1994 |
+| Surface | S. Gibson, "Constrained Elastic Surface Nets: Generating Smooth Surfaces from Binary Segmented Data", 1998 |
+| Fewer triangles | M. Garland, P. Heckbert, "Surface Simplification Using Quadric Error Metrics", 1997 |
 | Next move | J. Bongard, V. Zykov, H. Lipson, "Resilient Machines Through Continuous Self-Modeling", 2006 |
 | Path | J. Kuffner, S. LaValle, "RRT-Connect: An Efficient Approach to Single-Query Path Planning", 2000 |
 

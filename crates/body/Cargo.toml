@@ -1,0 +1,16 @@
+[package]
+name = "body"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mechanism = { workspace = true }
+nalgebra = "0.35.0"
+vision = { workspace = true }
+
+[dev-dependencies]
+device = { workspace = true }
+rand = "0.10.5"
+sim = { workspace = true }
