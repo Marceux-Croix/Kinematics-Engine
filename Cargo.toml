@@ -23,6 +23,7 @@ neural = { path = "crates/neural" }
 plugins = { path = "crates/plugins" }
 protocol = { path = "crates/protocol" }
 session-log = { path = "crates/session-log" }
+weights = { path = "crates/weights" }
 
 [profile.dev]
 opt-level = 1
@@ -39,6 +40,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.motion]
+opt-level = 3
+
+[profile.dev.package.weights]
 opt-level = 3
 
 [profile.dev.package.vision]
