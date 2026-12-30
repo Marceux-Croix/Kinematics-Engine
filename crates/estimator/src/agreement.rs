@@ -18,6 +18,7 @@ use crate::{
     wild_points::{usual, usual_place},
 };
 use nalgebra::{Point3, Vector3};
+use std::collections::BTreeMap;
 
 /// Returns, for each joint, the largest angle in radians between its axis in the answer and its
 /// axis from a part of the data. For a passive joint, differences of its position count too.
@@ -168,30 +169,47 @@ fn parts(fit: &Fit, seen: &Observations) -> Vec<Observations> {
     let by_pose = [true, false].map(|side| {
         seen.only_poses((1..seen.motors.len()).filter(|&pose| side_of_pose(pose) == side))
     });
-
-    let links = fit.screws.len();
-    let middles: Vec<Vector3<f64>> = (0..links)
-        .map(|link| {
-            let points: Vec<_> = (0..fit.points.len())
-                .filter(|&track| fit.structure.link_of_track[track] == Some(link))
-                .filter_map(|track| Some(fit.points[track]?.coords))
-                .collect();
-            points.iter().sum::<Vector3<f64>>() / points.len().max(1) as f64
-        })
-        .collect();
+    let is_right = on_the_right(fit, seen);
     let by_place = [true, false].map(|side| {
         let mut part = seen.clone();
-        for (index, track) in part.tracks.iter_mut().enumerate() {
-            if let (Some(point), Some(link)) =
-                (fit.points[index], fit.structure.link_of_track[index])
-                && (point.x > middles[link].x) != side
-            {
+        for (track, is_right) in part.tracks.iter_mut().zip(&is_right) {
+            if is_right.is_some_and(|is_right| is_right != side) {
                 track.pixels.fill(None);
             }
         }
         part
     });
     by_pose.into_iter().chain(by_place).collect()
+}
+
+/// Returns, for each track, whether its point is right of the middle of its link. `None` for a
+/// track without a point or a link.
+///
+/// Each camera has its own middle. A camera that was bumped early saw only some of the joints
+/// move, so the place of its points is not well known. With one middle for all, all of them could
+/// be on one side, and that half of the data would say nothing about the other joints.
+fn on_the_right(fit: &Fit, seen: &Observations) -> Vec<Option<bool>> {
+    let place = |track: usize| {
+        let group = (
+            fit.structure.link_of_track[track]?,
+            seen.tracks[track].camera,
+        );
+        Some((group, fit.points[track]?.x))
+    };
+    let places: Vec<_> = (0..seen.tracks.len()).map(place).collect();
+    let mut sums: BTreeMap<(usize, usize), (f64, f64)> = BTreeMap::new();
+    for (group, x) in places.iter().flatten() {
+        let (sum, count) = sums.entry(*group).or_default();
+        (*sum, *count) = (*sum + x, *count + 1.0);
+    }
+    let is_right = |(group, x): ((usize, usize), f64)| {
+        let (sum, count) = sums[&group];
+        x > sum / count
+    };
+    places
+        .into_iter()
+        .map(|place| place.map(is_right))
+        .collect()
 }
 
 #[cfg(test)]
@@ -222,5 +240,31 @@ mod tests {
             disagreement(&none, &seen, &fine_options(0.4)),
             (vec![f64::INFINITY], None)
         );
+    }
+
+    /// The points of the second camera seem to lie far to the right, as after a bump.
+    #[test]
+    fn each_half_of_the_points_has_points_of_every_camera() {
+        let structure = Structure {
+            parent: vec![None],
+            kinds: vec![JointKind::Rotating],
+            drives: vec![vec![(0, 1.0)]],
+            notes: vec![None],
+            link_of_track: vec![Some(0); 8],
+        };
+        let track = |index: usize| Track::new(index / 4, vec![Some([641.0, 360.0]); 3]);
+        let seen = Observations {
+            picture_sizes: vec![[1280.0, 720.0]; 2],
+            motors: vec![vec![0.0], vec![0.1], vec![-0.1]],
+            tracks: (0..8).map(track).collect(),
+        };
+        let mut fit = blank_fit(&seen, &structure, 0.95, false, 0.4);
+        for (index, point) in fit.points.iter_mut().enumerate() {
+            let x = (index % 4) as f64 + 100.0 * (index / 4) as f64;
+            *point = Some(Point3::new(x, 0.0, 1.0));
+        }
+        let halves = on_the_right(&fit, &seen);
+        assert_eq!(halves[..4], halves[4..]);
+        assert_eq!(halves[..4], [false, false, true, true].map(Some));
     }
 }

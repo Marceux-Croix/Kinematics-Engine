@@ -58,6 +58,9 @@ axis, in radians.
    - only positions in which it turned backward;
    - only points on the right half of each part;
    - only points on the left half of each part.
+
+   The halves are made for each camera on its own, so that every half has points from every camera. A camera that was
+   moved counts as a second camera.
 2. It calculates the machine again from each set.
 3. It compares each axis with the axis from all data. The largest angle is the disagreement.
 
