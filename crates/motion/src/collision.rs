@@ -209,6 +209,7 @@ mod tests {
             points: vec![],
             shape: vec![([0.0; 3].into(), [0.0, 0.0, 0.01].into(), 0.02)],
             body: None,
+            weight: None,
         };
         let machine = Mechanism {
             links: vec![link("one"), link("two")],

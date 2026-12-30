@@ -10,6 +10,7 @@ fn link(name: &str) -> Link {
         points: vec![Learned::estimated(Point3::new(0.1, 0.0, 0.0), 0.001)],
         shape: vec![],
         body: None,
+        weight: None,
     }
 }
 

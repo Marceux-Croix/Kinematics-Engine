@@ -160,6 +160,7 @@ fn build(seed: u64, closed: bool) -> ArmDesign {
         name: format!("part {index}"),
         points: vec![],
         body: None,
+        weight: None,
         shape: vec![{
             let z = layers[index] + LAYER / 2.0;
             let ends = [0.0, lengths[index]].map(|x| Point3::new(x, 0.0, z));

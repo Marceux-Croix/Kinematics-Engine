@@ -49,6 +49,8 @@ impl Mechanism {
             .ok_or(ScaleError::NoDistance)?;
         let error = self.joints[pair[1].0].origin.deviation.unwrap_or(0.0);
         let scale = millimeters / distance;
+        // The weights were calculated with the old size.
+        self.links.iter_mut().for_each(|link| link.weight = None);
         self.millimeters_per_unit = Some(Learned::estimated(scale, scale * error / distance));
         Ok(())
     }

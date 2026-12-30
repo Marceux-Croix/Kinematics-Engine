@@ -1,7 +1,9 @@
 //! The types of the machine graph: links as nodes and joints as edges, with loop
 //! closures (parts joined in a ring), motors and cameras.
 
-use crate::{actuation::ActuationMap, body::Body, camera::CameraModel, learned::Learned};
+use crate::{
+    actuation::ActuationMap, body::Body, camera::CameraModel, learned::Learned, weight::Weight,
+};
 use nalgebra::{Isometry3, Point3, Vector3};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -35,6 +37,9 @@ pub struct Link {
     /// The solid shape from the pictures. `None` when it is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<Body>,
+    /// The estimated weight. `None` when it was not measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<Weight>,
 }
 
 /// How a joint lets its child link move.
@@ -153,6 +158,8 @@ pub enum GraphError {
     MissingMotor(String),
     #[error("the solid shape of link {0} is damaged")]
     DamagedBody(String),
+    #[error("the weight of link {0} is damaged")]
+    DamagedWeight(String),
 }
 
 impl Mechanism {
@@ -188,7 +195,7 @@ impl Mechanism {
 
     /// Checks that every name and index in the description points to something that
     /// exists, that the joints form trees (no link has two parents, no cycle), and that the
-    /// solid shapes are whole.
+    /// solid shapes and the weights are whole.
     pub fn validate(&self) -> Result<(), GraphError> {
         self.joints_from_root()?;
         let link_exists = |link: LinkId| link.0 < self.links.len();
@@ -210,6 +217,10 @@ impl Mechanism {
         let damaged = |link: &&Link| link.body.as_ref().is_some_and(|body| !body.is_valid());
         if let Some(link) = self.links.iter().find(damaged) {
             return Err(GraphError::DamagedBody(link.name.clone()));
+        }
+        let damaged = |link: &&Link| link.weight.as_ref().is_some_and(|w| !w.is_valid());
+        if let Some(link) = self.links.iter().find(damaged) {
+            return Err(GraphError::DamagedWeight(link.name.clone()));
         }
         for term in &self.actuation.terms {
             if !self.actuators.iter().any(|a| a.address == term.motor) {

@@ -214,6 +214,7 @@ fn built(seed: u64, gears: Gears) -> ArmDesign {
         points: vec![],
         shape: vec![(a, b, radius)],
         body: None,
+        weight: None,
     };
     let along_y = |index, half: f64, radius| {
         let [a, b] = [-half, half].map(|y| Point3::new(0.0, y, 0.0));

@@ -142,6 +142,7 @@ mod tests {
             points: vec![],
             shape: vec![(Point3::new(0.0, -0.5, 0.0), Point3::new(0.0, 0.5, 0.0), 0.1)],
             body: None,
+            weight: None,
         };
         let mechanism = Mechanism {
             links: vec![link],

@@ -1,15 +1,16 @@
 //! The middle of a solid shape and how far its material spreads.
 
 use mechanism::Body;
-use nalgebra::Vector3;
+use nalgebra::{Matrix3, Vector3};
 
 /// Where the center of the weight is, if the material is even.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Middle {
     /// In the frame of the part, in meters.
     pub place: Vector3<f64>,
-    /// Root of the mean square distance of the material from the middle, in meters.
-    pub spread: f64,
+    /// The mean of the squares and products of the distances from the middle along each two
+    /// directions, in square meters.
+    pub squares: Matrix3<f64>,
     /// In cubic meters.
     pub volume: f64,
 }
@@ -19,26 +20,35 @@ impl Middle {
     /// `None` for a shape without volume.
     pub fn of(body: &Body, meters: f64) -> Option<Self> {
         let tip = body.corners.first()?.coords;
-        let (mut volume, mut sum, mut squares) = (0.0, Vector3::zeros(), 0.0);
+        let (mut volume, mut sum, mut squares) = (0.0, Vector3::zeros(), Matrix3::zeros());
         for triangle in &body.triangles {
             let [a, b, c] = triangle.map(|corner| body.corners[corner].coords - tip);
             let part = a.dot(&b.cross(&c)) / 6.0;
             let all = a + b + c;
             volume += part;
             sum += part * all / 4.0;
-            let own = a.norm_squared() + b.norm_squared() + c.norm_squared();
-            squares += part * (own + all.norm_squared()) / 20.0;
+            let own = [a, b, c, all].map(|side| side * side.transpose());
+            squares += own.iter().sum::<Matrix3<f64>>() * (part / 20.0);
         }
         if volume <= 0.0 {
             return None;
         }
         let place = sum / volume;
-        let spread = (squares / volume - place.norm_squared()).max(0.0).sqrt();
         Some(Self {
             place: (place + tip) * meters,
-            spread: spread * meters,
+            squares: (squares / volume - place * place.transpose()) * meters.powi(2),
             volume: volume * meters.powi(3),
         })
+    }
+
+    /// Root of the mean square distance of the material from the middle, in meters.
+    pub fn spread(&self) -> f64 {
+        self.squares.trace().max(0.0).sqrt()
+    }
+
+    /// The moments of inertia about the middle for this weight, if the material is even.
+    pub fn inertia(&self, mass: f64) -> Matrix3<f64> {
+        mass * (Matrix3::identity() * self.squares.trace() - self.squares)
     }
 }
 
@@ -82,7 +92,11 @@ pub(crate) mod tests {
         assert!((middle.place - Vector3::new(1.0, 2.0, 3.0)).norm() < 1e-9);
         // The mean square distance along a side of length s is s * s / 12.
         let spread = ((4.0 + 16.0 + 36.0) / 12.0_f64).sqrt();
-        assert!((middle.spread - 0.5 * spread).abs() < 1e-9);
+        assert!((middle.spread() - 0.5 * spread).abs() < 1e-9);
+        // About x, a block of mass m has m * (y * y + z * z) / 12.
+        let inertia = middle.inertia(12.0);
+        let expected = Vector3::new(4.0 + 9.0, 1.0 + 9.0, 1.0 + 4.0);
+        assert!((inertia - Matrix3::from_diagonal(&expected)).norm() < 1e-9);
         assert!((middle.volume - 48.0 / 8.0).abs() < 1e-9);
     }
 

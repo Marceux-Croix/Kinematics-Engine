@@ -32,6 +32,7 @@ pub fn machine(parts: &[Part], terms: &[(usize, usize, f64)]) -> ArmDesign {
         points: vec![],
         shape: vec![(Point3::origin(), Point3::new(0.0, 0.0, length), 0.025)],
         body: None,
+        weight: None,
     };
     let mut mechanism = Mechanism {
         links: vec![link("base".into(), 0.02)],

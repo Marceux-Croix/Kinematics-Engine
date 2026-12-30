@@ -148,6 +148,7 @@ mod tests {
                 .collect(),
             shape: vec![(Point3::origin(), Point3::new(0.0, 0.0, 1.0), 0.05)],
             body: None,
+            weight: None,
         }
     }
 

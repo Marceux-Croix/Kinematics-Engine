@@ -25,6 +25,7 @@ fn machine(body: Option<Body>) -> Mechanism {
             points: vec![],
             shape: vec![],
             body,
+            weight: None,
         }],
         ..Mechanism::default()
     }

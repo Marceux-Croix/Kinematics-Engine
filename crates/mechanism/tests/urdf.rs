@@ -9,6 +9,7 @@ fn arm() -> Mechanism {
         points: vec![],
         shape: vec![(Point3::origin(), Point3::new(0.0, 0.3, 0.4), 0.05)],
         body: None,
+        weight: None,
     };
     let joint = |index: usize, origin: Isometry3<f64>, axis: Vector3<f64>| Joint {
         name: format!("joint {}", index + 1),

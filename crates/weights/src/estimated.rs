@@ -6,8 +6,8 @@
 //! assume even material, so they enter as extra evidence with wide errors, and the result is an
 //! estimate, not a measurement.
 
-use crate::{Estimate, Weights, middle::Middle};
-use mechanism::LinkId;
+use crate::{Estimate, Scale, Weights, middle::Middle};
+use mechanism::{Learned, LinkId, Mechanism, Weight};
 use nalgebra::{DMatrix, DVector, Vector3};
 
 /// Usual distance between the center of the weight and the middle of the shape, along one
@@ -28,6 +28,8 @@ pub struct PartWeight {
     /// In kilograms, or in proportion to the other parts (see `Weights::scale`). `None` without
     /// any value above zero.
     pub mass: Option<Estimate>,
+    /// The center of the weight in the frame of the part, in meters.
+    pub center: Vector3<f64>,
     /// Why the weight is not known well enough to show it. The value is then only a guess.
     pub doubt: Option<&'static str>,
 }
@@ -51,6 +53,7 @@ impl Weights {
                 let sure = mass.deviation < SURE * mass.value;
                 PartWeight {
                     link,
+                    center: theta.fixed_rows::<3>(4 * part + 1) / mass.value,
                     mass: (mass.value > 0.0).then_some(mass),
                     doubt: match (sure, middle) {
                         (true, _) => None,
@@ -62,10 +65,41 @@ impl Weights {
             .collect()
     }
 
+    /// Writes the estimated weights into a model with the same parts. Only parts with a solid
+    /// shape get one, and only when the scale is kilograms and the model has its real size.
+    pub fn give(&self, mechanism: &mut Mechanism) {
+        mechanism
+            .links
+            .iter_mut()
+            .for_each(|link| link.weight = None);
+        let Some(size) = mechanism.millimeters_per_unit.as_ref() else {
+            return;
+        };
+        let meters = size.value / 1000.0;
+        if self.scale != Scale::Kilograms {
+            return;
+        }
+        for part in self.estimated() {
+            let (Some(mass), Some(middle)) = (part.mass, self.middle_of(part.link)) else {
+                continue;
+            };
+            let mut learned = Learned::estimated(mass.value, mass.deviation);
+            if let Some(doubt) = part.doubt {
+                learned = Learned::unknown(mass.value, doubt);
+                learned.deviation = Some(mass.deviation);
+            }
+            mechanism.links[part.link.0].weight = Some(Weight {
+                mass: learned,
+                center: (part.center / meters).into(),
+                inertia: middle.inertia(mass.value),
+            });
+        }
+    }
+
     /// The middle of the solid shape of a part in its own frame and the spread of the shape, in
     /// meters.
     pub fn middle(&self, link: LinkId) -> Option<(Vector3<f64>, f64)> {
-        self.middle_of(link).map(|m| (m.place, m.spread))
+        self.middle_of(link).map(|m| (m.place, m.spread()))
     }
 
     fn middle_of(&self, link: LinkId) -> Option<Middle> {
@@ -109,7 +143,7 @@ impl Weights {
                 for k in 0..3 {
                     rows[(at + 1 + k, 4 * part)] = -middle.place[k];
                     rows[(at + 1 + k, 4 * part + 1 + k)] = 1.0;
-                    errors[at + 1 + k] = (OFF * middle.spread * mass).powi(2);
+                    errors[at + 1 + k] = (OFF * middle.spread() * mass).powi(2);
                 }
             }
             let across = &before * rows.transpose();
@@ -133,7 +167,7 @@ mod tests {
     const DENSITY: f64 = 400.0;
 
     /// The weights of an arm made of blocks of one material, from exact torques.
-    fn weigh(shapes: bool) -> (Vec<f64>, Vec<PartWeight>) {
+    fn weigh(shapes: bool) -> (Vec<f64>, Weights) {
         let mut mechanism = desktop_arm().mechanism;
         for link in &mut mechanism.links {
             let (start, end, radius) = link.shape[0];
@@ -179,12 +213,13 @@ mod tests {
             rated_torque: vec![],
             weight: None,
         };
-        (masses, solve(&setup, &samples).unwrap().estimated())
+        (masses, solve(&setup, &samples).unwrap())
     }
 
     #[test]
     fn parts_of_one_material_get_their_weight() {
-        let (truth, found) = weigh(true);
+        let (truth, weights) = weigh(true);
+        let found = weights.estimated();
         for (true_mass, part) in truth.iter().zip(&found) {
             let mass = part.mass.unwrap();
             assert!(
@@ -197,8 +232,27 @@ mod tests {
     }
 
     #[test]
+    fn a_model_gets_the_weights_with_centers_in_its_own_unit() {
+        let (truth, weights) = weigh(true);
+        let mut model = weights.mechanism.clone();
+        weights.give(&mut model);
+        model.validate().unwrap();
+        assert!(model.links[0].weight.is_none());
+        for (link, true_mass) in model.links[1..].iter().zip(truth) {
+            let weight = link.weight.as_ref().unwrap();
+            assert!((weight.mass.value / true_mass - 1.0).abs() < 0.15);
+            let (start, end, radius) = link.shape[0];
+            let away = (weight.center - nalgebra::center(&start, &end)).norm();
+            assert!(away < radius, "{away} from the middle");
+        }
+        model.millimeters_per_unit = None;
+        weights.give(&mut model);
+        assert!(model.links.iter().all(|link| link.weight.is_none()));
+    }
+
+    #[test]
     fn without_shapes_no_weight_is_known() {
-        for part in weigh(false).1 {
+        for part in weigh(false).1.estimated() {
             assert_eq!(part.doubt, Some(NO_SHAPE));
         }
     }

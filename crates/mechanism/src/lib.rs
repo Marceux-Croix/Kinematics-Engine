@@ -16,6 +16,7 @@ mod passive;
 mod scale;
 mod stl;
 mod urdf;
+mod weight;
 
 pub use actuation::{ActuationMap, ActuationTerm};
 pub use body::Body;
@@ -33,3 +34,4 @@ pub use motor_drives::{MotorDrive, MotorDrives};
 pub use passive::{passive_joints, solve_passive};
 pub use scale::ScaleError;
 pub use urdf::{MeshFile, UrdfError, UrdfFiles, to_urdf};
+pub use weight::Weight;

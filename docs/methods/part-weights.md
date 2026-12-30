@@ -88,6 +88,11 @@ the least squares solution, each with a wide error, because both assume even mat
 The result is an estimate, not a measurement, and it is marked so. When its standard deviation is over 50% of the
 value, it is marked as a guess, with the reason.
 
+The estimate goes into the model file and the robot files (URDF and MuJoCo) with the center of the weight and the
+moments of inertia (how hard the part is to turn), which come from the shape and even material. A comment in the
+robot files says that the weight is estimated or guessed. A new size of the machine removes the weights, because they
+were calculated with the old one.
+
 Both errors come from the published weights and centers of the parts of two real arms (SO-101 and CR10). On other
 machines they can be larger, for example when a motor sits at one end of a long hollow part.
 

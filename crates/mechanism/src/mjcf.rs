@@ -155,7 +155,16 @@ impl Writer<'_> {
                 );
             }
         }
-        if !solid && moves {
+        if let Some(weight) = &body.weight {
+            let (center, mass, [xx, xy, xz, yy, yz, zz]) = weight.numbers(self.scale);
+            let _ = writeln!(
+                text,
+                "{indent}  <!-- {} -->\n{indent}  <inertial pos=\"{}\" mass=\"{mass:.6}\" \
+                 fullinertia=\"{xx:.9} {yy:.9} {zz:.9} {xy:.9} {xz:.9} {yz:.9}\"/>",
+                weight.remark(),
+                numbers(&center)
+            );
+        } else if !solid && moves {
             let _ = writeln!(
                 text,
                 "{indent}  <!-- unknown: shape and mass of {} -->",

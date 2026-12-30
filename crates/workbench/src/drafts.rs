@@ -64,6 +64,7 @@ mod tests {
             points: vec![],
             shape: vec![],
             body: None,
+            weight: None,
         };
         Mechanism {
             links: vec![link; links],

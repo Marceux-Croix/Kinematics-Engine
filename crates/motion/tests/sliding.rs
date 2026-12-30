@@ -11,6 +11,7 @@ fn carriage() -> Mechanism {
         points: vec![],
         shape: vec![(Point3::origin(), Point3::new(0.0, 0.0, length), 0.001)],
         body: None,
+        weight: None,
     };
     let motor = MotorAddress("1".into());
     Mechanism {

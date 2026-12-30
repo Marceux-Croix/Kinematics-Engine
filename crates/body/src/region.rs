@@ -98,6 +98,7 @@ mod tests {
                 points: points.collect(),
                 shape: vec![],
                 body: None,
+                weight: None,
             }],
             ..Default::default()
         }

@@ -83,6 +83,16 @@ fn write_link(text: &mut String, link: &Link, mesh: Option<&MeshFile>, scale: f6
             mesh.name
         );
     }
+    if let Some(weight) = &link.weight {
+        let ([x, y, z], mass, [xx, xy, xz, yy, yz, zz]) = weight.numbers(scale);
+        let _ = writeln!(
+            text,
+            "    <!-- {} -->\n    <inertial><origin xyz=\"{x:.6} {y:.6} {z:.6}\"/>\
+             <mass value=\"{mass:.6}\"/><inertia ixx=\"{xx:.9}\" ixy=\"{xy:.9}\" \
+             ixz=\"{xz:.9}\" iyy=\"{yy:.9}\" iyz=\"{yz:.9}\" izz=\"{zz:.9}\"/></inertial>",
+            weight.remark()
+        );
+    }
     let solid = link.body.as_ref().map(|body| &body.capsules);
     let capsules = solid.filter(|all| !all.is_empty()).unwrap_or(&link.shape);
     let kinds: &[&str] = match mesh {
