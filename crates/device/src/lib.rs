@@ -12,9 +12,11 @@ mod error;
 mod input;
 mod motor;
 mod output;
+mod picture_width;
 
 pub use camera::{Camera, CameraInfo, Frame};
 pub use error::DeviceError;
 pub use input::{InputBus, InputInfo, Reading};
 pub use motor::{MotorBus, MotorId, MotorInfo, MotorState};
 pub use output::{OutputBus, OutputInfo};
+pub use picture_width::times_usual_width;

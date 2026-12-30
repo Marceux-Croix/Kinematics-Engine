@@ -6,6 +6,7 @@ use crate::{
     flow::{Patch, follow},
     near::near_moving,
 };
+use device::times_usual_width;
 
 /// The view of one camera at a time when its place was known.
 #[derive(Clone)]
@@ -33,12 +34,12 @@ const CLEAR: f32 = 2000.0;
 /// Points keep this share of the picture width away from everything that moves. The
 /// middle of a dark arm often looks still, because dark moves in front of dark.
 const AWAY: f32 = 1.0 / 20.0;
-/// A mark counts as found when following it back misses its start by less than this, in
-/// pixels.
-const ROUND_TRIP: f32 = 0.7;
+/// A mark counts as found when following it back misses its start by less than this. This limit
+/// and the next one are in pixels of a picture of the usual width.
+const ROUND_TRIP: f64 = 0.7;
 /// Least likeness of a found mark, up to 1.
 const ALIKE: f32 = 0.8;
-/// A mark that shifted less than this, in pixels, stands where it stood.
+/// A mark that shifted less than this stands where it stood.
 const IN_PLACE: f64 = 1.0;
 /// When this share of the marks stands where it stood, the camera did not move: that would
 /// shift them all. The other marks are on things that move by themselves, as a curtain does.
@@ -77,8 +78,9 @@ impl Steady {
         &self.first[0]
     }
 
-    /// Usual shift of the still marks since then, in pixels. The arm must be back at its
-    /// first pose. The shift is infinite when the marks cannot be found again, and
+    /// Usual shift of the still marks since then, in pixels of a picture of the usual width. In a
+    /// larger picture, the same change of focus shifts the marks by more pixels. The arm must be
+    /// back at its first pose. The shift is infinite when the marks cannot be found again, and
     /// `None` when there never were enough.
     pub fn shift(&self, now: &Gray) -> Option<f64> {
         if self.still.len() < FEWEST {
@@ -94,7 +96,7 @@ impl Steady {
         Some(shifts[shifts.len() / 2])
     }
 
-    /// Usual shift of the marks behind the arm, which may stand anywhere now. It can
+    /// The same shift of the marks behind the arm, which may stand anywhere now. It can
     /// cover many of them, so lost marks say nothing. `None` when few are found again.
     pub fn shift_behind(&self, now: &Gray) -> Option<f64> {
         let shifts = self.shifts_of(&self.background, now);
@@ -113,7 +115,7 @@ impl Steady {
             let found = self.find(rest, &places);
             for ((last, moves), now) in last.iter_mut().zip(&mut moves).zip(found) {
                 let Some(now) = now else { continue };
-                if (now[0] - last[0]).hypot(now[1] - last[1]) > IN_PLACE {
+                if self.apart(*last, now) > IN_PLACE {
                     *moves += 1;
                 }
                 *last = now;
@@ -125,12 +127,17 @@ impl Steady {
             .collect()
     }
 
+    /// The distance between two places, in pixels of a picture of the usual width.
+    fn apart(&self, a: [f64; 2], b: [f64; 2]) -> f64 {
+        (a[0] - b[0]).hypot(a[1] - b[1]) / times_usual_width(self.first().width)
+    }
+
     /// How far each mark that is found again has shifted, smallest first.
     fn shifts_of(&self, marks: &[[f32; 2]], now: &Gray) -> Vec<f64> {
         let places: Vec<[f64; 2]> = marks.iter().map(|spot| outer(*spot)).collect();
         let found = self.find(now, &places).into_iter().zip(&places);
         let mut shifts: Vec<f64> = found
-            .filter_map(|(now, then)| now.map(|now| (now[0] - then[0]).hypot(now[1] - then[1])))
+            .filter_map(|(now, then)| Some(self.apart(*then, now?)))
             .collect();
         shifts.sort_by(f64::total_cmp);
         shifts
@@ -181,7 +188,7 @@ impl Steady {
             let guess = Patch::at([start[0] + shift[0], start[1] + shift[1]]);
             let (found, alike) = follow(&self.first, now, start, guess)?;
             let (back, _) = follow(now, &self.first, found.place, Patch::at(start))?;
-            let miss = (back.place[0] - start[0]).hypot(back.place[1] - start[1]);
+            let miss = self.apart(outer(back.place), *place);
             (alike > ALIKE && miss < ROUND_TRIP).then(|| outer(found.place))
         };
         places.iter().map(find).collect()
@@ -317,6 +324,35 @@ mod tests {
             values: values.collect(),
             ..wall
         }
+    }
+
+    /// A change of focus makes a picture a little larger. In a picture with more pixels, the
+    /// same change covers more of them.
+    #[test]
+    fn a_change_of_focus_is_the_same_shift_in_a_large_picture() {
+        let shift = |width: usize| {
+            let wall = |larger: f64| {
+                let (cell, height) = (width as f64 / 32.0, width * 9 / 16);
+                let from =
+                    |at: usize, middle: usize| middle as f64 + (at as f64 - middle as f64) / larger;
+                let value = |index: usize| {
+                    let x = from(index % width, width / 2) / cell;
+                    let y = from(index / width, height / 2) / cell;
+                    let wave = (4.1 * x + 1.3 * (y * 0.7).sin()).sin() * (3.7 * y + x).cos();
+                    (120.0 + 90.0 * (12.0 * wave).tanh()) as f32
+                };
+                Gray {
+                    width,
+                    height,
+                    values: (0..width * height).map(value).collect(),
+                }
+            };
+            let steady = Steady::new(wall(1.0), |_, _| false);
+            steady.shift(&wall(1.006)).unwrap()
+        };
+        let [usual, large] = [1280, 1920].map(shift);
+        assert!(usual > 1.0, "{usual}");
+        assert!((usual - large).abs() < 0.2 * usual, "{usual} {large}");
     }
 
     #[test]

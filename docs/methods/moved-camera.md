@@ -30,6 +30,9 @@ moved.
    shift. The way back must end within 0.7 pixels of the start, and both patches must be alike (above 0.8).
 4. **Decide.** The first rule that fits decides:
 
+The distances in this table and the 0.7 pixels above are for pictures up to 1280 pixels wide. They grow with wider
+pictures: at 1920 pixels, all are 1.5 times as large. A change of focus shifts a larger picture by more pixels.
+
 Each row is one rule and its result.
 
 | Rule | Result |
@@ -91,6 +94,8 @@ The lens stays as learned.
    A point that is farther off than 200, then 20, then 2 pixels counts less than
    in plain least squares.
 4. At least 10 points must be found, and the median distance must be at most 2 pixels.
+
+   These distances grow with pictures wider than 1280 pixels, as in the check above.
 
 **Success:** "The camera's new place is known."
 

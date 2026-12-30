@@ -16,22 +16,24 @@ pub type Sighting = (Point3<f64>, [f64; 2]);
 
 /// Fewer sightings than this do not show the place reliably.
 const FEWEST: usize = 10;
-/// Errors above this (in pixels) pull with constant force. One value for each round: the first
-/// round is loose, because a bump can shift the picture by a hundred pixels.
-const ROUNDS: [f64; 3] = [200.0, 20.0, 2.0];
-/// A usual error above this (in pixels) means that the points do not fit together.
-const TOO_FAR: f64 = 2.0;
+/// Errors above this pull with constant force, as a multiple of the usual error of a place. One
+/// value for each round: the first round is loose, because a bump can shift the picture by a
+/// hundred pixels.
+const ROUNDS: [f64; 3] = [500.0, 50.0, 5.0];
+/// A median error above this multiple of the usual one means that the points do not fit
+/// together.
+const TOO_FAR: f64 = 5.0;
 
 /// Returns the camera at its new place, or `None` when the sightings do not show it: there are
-/// fewer than ten, or they do not fit together. The deviation in the result is the usual error
+/// fewer than ten, or they do not fit together. `noise` is the usual error of a place in pixels. The deviation in the result is the usual error
 /// of the position, in the unit of length of the model.
-pub fn relocate(camera: &CameraModel, sightings: &[Sighting]) -> Option<CameraModel> {
+pub fn relocate(camera: &CameraModel, sightings: &[Sighting], noise: f64) -> Option<CameraModel> {
     if sightings.len() < FEWEST {
         return None;
     }
     let mut to_camera = camera.pose.value.inverse();
     let mut square = Matrix6::zeros();
-    for robust in ROUNDS {
+    for robust in ROUNDS.map(|times| times * noise) {
         let mut damping = 1e-3;
         for _ in 0..40 {
             let before = cost(camera, &to_camera, sightings, robust);
@@ -60,7 +62,7 @@ pub fn relocate(camera: &CameraModel, sightings: &[Sighting]) -> Option<CameraMo
         .collect();
     errors.sort_by(f64::total_cmp);
     let usual = errors[errors.len() / 2];
-    if usual > TOO_FAR {
+    if usual > TOO_FAR * noise {
         return None;
     }
     let spread = square.try_inverse()? * (usual / 1.177).powi(2);

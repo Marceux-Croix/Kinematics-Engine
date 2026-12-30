@@ -1,7 +1,7 @@
 //! After learning, notices that a camera was bumped and finds its new place. The
 //! learned arm stays as it is.
 
-use crate::{look::LearnError, routine::BUMPED};
+use crate::{look::LearnError, routine::BUMPED, usual_error_at};
 use estimator::{Sighting, relocate};
 use mechanism::{CameraModel, Mechanism, link_poses};
 use vision::{Gray, Steady};
@@ -45,5 +45,6 @@ pub fn find_camera(
         .zip(&points)
         .filter_map(|(found, (point, _))| Some((*point, found?)))
         .collect();
-    relocate(camera, &sightings).ok_or(LearnError::CameraLost)
+    let noise = usual_error_at(now.width as u32);
+    relocate(camera, &sightings, noise).ok_or(LearnError::CameraLost)
 }

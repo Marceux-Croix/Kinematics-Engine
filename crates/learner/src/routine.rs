@@ -75,7 +75,8 @@ pub struct Watched {
 
 /// Steps of the first swings. With one, slow parts near the base hardly move.
 const SWING_STEPS: u32 = 2;
-/// More background shift than this, in pixels, means that a camera was bumped.
+/// More background shift than this, in pixels of a picture of the usual width, means that a
+/// camera was bumped.
 pub(crate) const BUMPED: f64 = 2.0;
 /// A camera that is bumped again and again cannot be used.
 const MOST_VIEWS: usize = 6;

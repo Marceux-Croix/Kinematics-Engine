@@ -22,4 +22,4 @@ pub use look::LearnError;
 pub use look_again::{find_camera, is_bumped, is_bumped_at_rest};
 pub use probe::{End, Open, ProbePlan, Prober};
 pub use routine::{Plan, Tools, Watched, watch_arm};
-pub use usual_error::usual_error;
+pub use usual_error::{usual_error, usual_error_at};
