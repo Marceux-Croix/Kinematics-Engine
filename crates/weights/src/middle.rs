@@ -43,7 +43,7 @@ impl Middle {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use nalgebra::Point3;
 
@@ -83,6 +83,7 @@ mod tests {
         // The mean square distance along a side of length s is s * s / 12.
         let spread = ((4.0 + 16.0 + 36.0) / 12.0_f64).sqrt();
         assert!((middle.spread - 0.5 * spread).abs() < 1e-9);
+        assert!((middle.volume - 48.0 / 8.0).abs() < 1e-9);
     }
 
     #[test]

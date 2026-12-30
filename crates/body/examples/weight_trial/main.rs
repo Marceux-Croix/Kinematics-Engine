@@ -105,8 +105,9 @@ fn main() {
             let off = (place - Vector3::from(center)) / spread;
             (off.x, off.y, off.z, 1000.0 * spread)
         });
+        let sure = if part.doubt.is_none() { "" } else { " (guess)" };
         println!(
-            "{name}: part {link} | true {:.0} g | estimate {grams:.2?} | off {off:.2?}",
+            "{name}: part {link} | true {:.0} g | estimate {grams:.2?}{sure} | off {off:.2?}",
             1000.0 * mass
         );
     }
