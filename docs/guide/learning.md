@@ -56,5 +56,5 @@ When the program is not sure of a joint, it gives the reason.
 ## How long it takes
 
 An arm in front of a plain background needs about 8 minutes on a computer with 4 processor cores. In front of a busy background
-it needs about 15 minutes, and sometimes up to 26. A robot hand needs more than an hour. See the
+it needs 15 to 25 minutes, and sometimes up to 36. A robot hand needs more than an hour. See the
 [measured times](results.md#time-to-learn).

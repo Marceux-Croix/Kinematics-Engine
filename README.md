@@ -93,7 +93,7 @@ The robots stood in front of quiet and busy backgrounds:
 | Open point | Today | Done when |
 |---|---|---|
 | Find every joint | With the webcam in a recommended position, 2 of 10 runs missed at least one joint. Smooth parts that turn about their own length are the hardest | The program learns the last joint of smooth arms too |
-| Learn faster | Most arms take 8 to 20 minutes, and one run took 26 | Every arm takes at most 15 minutes |
+| Learn faster | An arm takes 8 to 26 minutes on a fast processor and up to 36 on a slower one | Every arm takes at most 15 minutes |
 | Four-bar linkages | Every answer in the last test was right, but at recommended positions only 7 of 10 runs gave an answer with one webcam, and 5 of 10 with two | At least 8 of 10 runs give an answer, and no answer is wrong |
 | Robot hands | Four runs found 14, 12, 11 and 0 of the joints, and took 69 to 148 minutes | Every run finds at least 12 joints, and each fingertip is right within 5 mm |
 | Parts that slide | Six runs, and no moving part was learned | The program learns sliding parts from webcam pictures |

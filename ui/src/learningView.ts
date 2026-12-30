@@ -5,8 +5,8 @@ import { LearningClock, minutes } from "./learningClock";
 import { learningParts } from "./learningParts";
 import { write } from "./lead";
 
-/** The longest time that the learning usually takes: 15 minutes. */
-const USUAL_MS = 15 * 60_000;
+/** The longest time that the learning usually takes: 30 minutes. */
+const USUAL_MS = 30 * 60_000;
 
 /** The block on the Learn screen that shows the progress. */
 export class LearningView {

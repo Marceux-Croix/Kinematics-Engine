@@ -59,7 +59,7 @@ export class LearnPanel implements Panel {
         ? "The joints are learned. Blue lines show them on the camera pictures."
         : this.wait.isLong
           ? "Learning takes longer than usual. It is still running."
-          : "An arm usually takes 8 to 15 minutes. The positions of all motors are below the picture.";
+          : "An arm usually takes 10 to 30 minutes. The positions of all motors are below the picture.";
       return { title: "Learning", lead };
     }
     if (learned && model) {
@@ -101,7 +101,7 @@ export class LearnPanel implements Panel {
     return {
       label: "Learn this machine",
       command: { type: "learn" },
-      cost: "Every motor moves. An arm usually takes 8 to 15 minutes.",
+      cost: "Every motor moves. An arm usually takes 10 to 30 minutes.",
     };
   }
 }

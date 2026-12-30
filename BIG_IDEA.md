@@ -88,7 +88,7 @@ required, and nobody should be within reach while the arm learns.
 
 It is designed for an ordinary laptop, and it needs no internet connection after
 it is installed. The goal is to learn a six-joint arm in 15 minutes or less.
-Simulated arms took 8 to 26 minutes. No real arm has been learned yet.
+Simulated arms took 8 to 36 minutes. No real arm has been learned yet.
 
 "Any arm" has one condition. Each family of motors speaks its own language, so
 each family needs a small add-on that translates.

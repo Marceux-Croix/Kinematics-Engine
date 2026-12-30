@@ -30,6 +30,9 @@ The recommended area is at most 2.2 arm lengths away and 20 to 35 degrees above 
 at the camera positions of an earlier test. There it learned all six joints in 6 of 10 runs with one webcam and in 7 of 10 with
 two. The [test report](../trials/scene-trial-exam-2.md) has all runs.
 
+The present version repeated the ten recommended positions with one webcam on 2026-12-30. It learned all six joints in 7 of 10
+runs, and no joint was wrong. In the run that is missing, the last joint missed the limit for "learned" by a small amount.
+
 ### Error of each joint
 
 The joints near the base are the most exact. The last joint is small and turns about its own axis, so its error is the largest.
@@ -63,12 +66,13 @@ Two arms learned their shape and then moved to random points ([test report](../e
 
 ## Time to learn
 
-Measured with one webcam on 4 processor cores of a server. The goal is 15 minutes.
+Measured with one webcam on 4 processor cores of a server. The goal is 15 minutes. The time depends much on the processor.
 
-| Background | Typical (median) time | Shortest and longest |
-|---|---|---|
-| Plain, best camera position | about 8 minutes | 7 to 8 minutes |
-| Carpet, posters or curtain, recommended camera positions | about 15 minutes | 8 to 26 minutes |
+| Background | Server | Typical (median) time | Shortest and longest |
+|---|---|---|---|
+| Plain, best camera position | slower processor (AMD EPYC 9V74) | about 8 minutes | 7 to 8 minutes |
+| Carpet, posters or curtain, recommended camera positions | faster processor (AMD EPYC 9V45) | about 15 minutes | 8 to 26 minutes |
+| The same positions, present version | slower processor (AMD EPYC 9V74) | about 26 minutes | 10 to 36 minutes |
 
 A robot hand needed 69 to 148 minutes. The longest run shared the server with other tests.
 

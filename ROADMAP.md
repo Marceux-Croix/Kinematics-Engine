@@ -143,6 +143,11 @@ arm that looks real. The first results on real robot shapes are in
   - Still to do: a reliable result, all four fingertips within the limit (the second run had errors of up to
     17.21 mm), and a shorter run than 69 to 94 minutes ([robot hand](docs/evidence/m6-hand.md)).
 
+- **M2 (accurate learning), 2026-12-30, PARTIAL.**
+  - The network that follows points now works on several pictures side by side. This makes learning 7 to 10% faster, with the
+    same result.
+  - Does not work yet: on a server with a slower processor, the ten recommended positions took 26 minutes (median) and at most
+    36 (limit 15). All six joints were learned in 7 of these 10 runs, and no joint was wrong.
 - **M5 (closed ring of four bars), 2026-12-30, PARTIAL.**
   - Works: in the [final test](docs/trials/four-bar-test.md) with 20 new rings, all 22 answers were right. The joints without a
     motor were at most 0.78 degrees wrong (limit 2). None of 10 look-alikes without a ring was taken for a ring.
