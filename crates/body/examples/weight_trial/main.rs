@@ -3,7 +3,7 @@
 //! `weight_trial <arm> <scene> <cameras> <width> <positions> <tilt> <seed> <noise>`: the first
 //! seven words are those of `body_trial`. The last is the error of each torque in percent of the
 //! usual torque of the arm. The torques come from the published weights and centers of weight,
-//! which are not the ones of the simulated motors.
+//! which are not the ones of the simulated motors. `MJCF=<file>` also writes a MuJoCo file.
 
 #[path = "../../tests/common/mod.rs"]
 mod common;
@@ -94,6 +94,11 @@ fn main() {
         weight: None,
     };
     let weights = solve(&setup, &samples).expect("a solution");
+    if let Ok(file) = env::var("MJCF") {
+        weights.give(&mut model);
+        let text = mechanism::to_mjcf(&model).expect("a machine with a size");
+        std::fs::write(file, text).expect("a folder");
+    }
     let name = words.join(" ");
     for part in weights.estimated() {
         let LinkId(link) = part.link;

@@ -124,12 +124,15 @@ You can save the model in three formats. Each row is one format.
 
 | File | For | What it can hold |
 |---|---|---|
-| Own format (JSON) | This program | Everything: links, joints, motors, loops, limits, uncertainties, cameras, solid shapes |
+| Own format (JSON) | This program | Everything: links, joints, motors, loops, limits, uncertainties, cameras, solid shapes, estimated weights |
 | URDF, a common file for robots | Other robot programs | A machine with a size and without closed loops |
 | MJCF | The simulator MuJoCo | A machine with a size, also with closed loops and with several motors on one joint |
 
 **Own format.** When the program reads a file, it checks that every link has one carrier and that no joint carries
 itself in a circle. It also checks that each solid shape is whole. A file without solid shapes reads as before.
+
+**Weights.** After the [weights are measured](part-weights.md), all three formats hold the estimated weight, center and
+moments of inertia of each part. The two robot formats have a comment beside each weight, because it is an estimate.
 
 **URDF.** This format has no capsules, so each one becomes a cylinder with a ball at each end. A part with a solid shape
 shows its surface, and its capsules are for contact. The surface is in a mesh file of its own (STL, in meters). The mesh
@@ -150,11 +153,12 @@ The program refuses a machine in two cases:
 which is inside the file, and its capsules are for contact. Parts without a solid shape have no contact, because their
 bars are only rough. Some pairs of parts have no contact with each other: parts that share a joint or a pin, and parts
 whose capsules overlap at the start pose or while one joint turns alone. MuJoCo would push such parts apart. In a test
-with three arms, these were 14 or 15 of all 15 pairs, so the capsules mostly serve for contact with other things. Joint ranges that are not known have no limit in the file. A value that is not learned has a
-comment that says why. `scripts/check_mjcf.py` loads such a file in MuJoCo and tests it.
+with three arms, these were 14 or 15 of all 15 pairs, so the capsules mostly serve for contact with other things.
+Joint ranges that are not known have no limit in the file. A value that is not learned has a comment that says why.
+`scripts/check_mjcf.py` loads such a file in MuJoCo and tests it.
 
 **Files:** `crates/mechanism/src/format.rs`, `crates/mechanism/src/graph.rs`, `crates/mechanism/src/urdf.rs`,
 `crates/mechanism/src/stl.rs`, `crates/mechanism/src/mjcf.rs`, `crates/mechanism/src/mjcf/solid.rs`,
-`crates/workbench/src/archive.rs`, `crates/cli/src/export.rs`
+`crates/mechanism/src/weight.rs`, `crates/workbench/src/archive.rs`, `crates/cli/src/export.rs`
 
 Next: [planning a move](planning.md).
