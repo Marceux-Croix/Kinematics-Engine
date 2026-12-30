@@ -1,8 +1,8 @@
 # Windows check (2026-12-29)
 
-The program was built on Linux for Windows and tested on a Windows Server 2025 computer. Learning worked, but
-two tests failed in the first check, and the second check could not test the neural network that follows spots
-because a Microsoft library was missing.
+The program was built on Linux for Windows and tested on a Windows Server 2025 computer. In the third check, on
+2026-12-30, it learned a robot arm with the neural network that follows spots. Two tests failed in the first check, and in
+the second check that network could not start, because a Microsoft library was missing.
 
 ## First check
 
@@ -34,6 +34,21 @@ The script `scripts/get-runtime.ps1` now warns when that library is missing or t
 simple spot follower and shows a message.
 
 The window tests in the second check ask the build tool where the safety process is, so a stand-in gave its location.
+
+## Third check (the program as of 2026-12-30)
+
+This time the computer had the Microsoft Visual C++ Redistributable, version 14.44.
+
+| What was tested | Result |
+| --- | --- |
+| The library of the neural network starts | Yes |
+| Following points in three simulated video clips (white arm, black arm, full desk) with the neural network | Pass. 98 to 99.6% of the followed points stay on the right part |
+| The two point following tests (`tracker`) | Pass |
+| Learning the simulated SO-101 arm with the neural network, two webcams of 1920 x 1080 pixels, a recommended camera position, test run 13 | All 6 joints learned, none wrong, largest tip error 0.19% of the arm's length |
+| Learning from pictures (6 tests), after the camera is bumped (4 tests), the limit search and the second look | All pass |
+| A saved model file gives back exactly the same numbers | Failed: the last digit of a number could change. Corrected since then |
+
+The tests that start a second program could not judge anything, because the test package did not hold those programs.
 
 ## Conditions
 

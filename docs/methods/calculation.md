@@ -258,6 +258,9 @@ nothing. The program then repeated seven runs with step 5, among them four that 
 [third test](../trials/scene-trial-exam-3.md). All four learned all six joints, one other run still missed a joint, and no joint was wrong. A person would
 have waited 18 to 102 minutes.
 
+The places of the webcams that are left out are not calculated. The program then draws no arm over their pictures, takes no
+clicks in them and does not use them to correct the tip.
+
 To save time, step 5 leaves out a camera that would need sliding joints or gears to explain its pictures.
 
 **When it fails.** A camera that sees too little of the machine cannot help, but the others still can. A camera with
