@@ -1,0 +1,282 @@
+/* The optional helps: a quiet card with one advice, what the user told, and the forms. */
+
+.helps {
+  margin-bottom: 20px;
+}
+
+.helps h2,
+.first-length h2 {
+  margin-top: 0;
+}
+
+.advice {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--oui-radius-card);
+  background: var(--oui-panel-2);
+}
+
+.advice .said {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.advice .said svg {
+  margin-top: 2px;
+  color: var(--oui-data-confirmed);
+}
+
+.advice .btn {
+  min-height: 40px;
+  border-radius: 20px;
+  background: var(--oui-bg);
+  box-shadow: inset 0 0 0 1px var(--oui-field-border);
+}
+
+.advice .btn:hover {
+  box-shadow: inset 0 0 0 1px var(--oui-text);
+}
+
+.advice.is-complete {
+  padding: 4px 0;
+  background: none;
+}
+
+.calculating,
+.looking {
+  margin-bottom: 12px;
+}
+
+.calculating {
+  display: flex;
+  gap: 10px;
+  color: var(--oui-text-dim);
+}
+
+.calculating::before {
+  content: "";
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin: 4px 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 3px var(--oui-accent);
+  animation: breathe 2s ease-in-out infinite;
+}
+
+.looking progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-top: 8px;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--oui-additive);
+}
+
+.looking progress::-webkit-progress-bar {
+  background: none;
+}
+
+.looking progress::-webkit-progress-value {
+  background: var(--oui-accent);
+  transition: width var(--oui-dur-3) var(--oui-ease-std);
+}
+
+.looking progress::-moz-progress-bar {
+  background: var(--oui-accent);
+}
+
+.given {
+  margin-top: 16px;
+}
+
+.given li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--oui-line);
+}
+
+.given b {
+  font-weight: 500;
+}
+
+.given p {
+  grid-column: 1 / -1;
+  color: var(--oui-text-dim);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.given .tag {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: var(--oui-radius-tag);
+  background: var(--oui-additive);
+  font-size: 12px;
+}
+
+.given [data-status="used"] .tag {
+  color: var(--oui-data-confirmed);
+}
+
+.given [data-status="not_used"] .tag {
+  background: var(--needs-input-bg);
+  box-shadow: inset 0 0 0 1px var(--oui-needs-input);
+  color: var(--oui-needs-input);
+}
+
+.given [data-status="not_used"] b {
+  color: var(--oui-text-dim);
+}
+
+details.more {
+  margin-top: 12px;
+  border-bottom: 1px solid var(--oui-line);
+}
+
+details.more > summary {
+  color: var(--oui-text-dim);
+}
+
+details.more > .drawer {
+  gap: 0;
+  padding-left: 12px;
+}
+
+.help-form {
+  display: grid;
+  gap: 8px;
+}
+
+.help-form select {
+  min-width: 144px;
+}
+
+.first-length {
+  margin-bottom: 20px;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.choices label {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 10px 4px;
+  border-radius: var(--oui-radius-card);
+  box-shadow: inset 0 0 0 1px var(--oui-field-border);
+  font-size: 12px;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* The radio covers its card, and the card shows the choice and the focus. */
+.choices input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choices label:has(:checked) {
+  box-shadow: inset 0 0 0 2px var(--oui-primary);
+  color: var(--oui-primary);
+}
+
+.choices label:has(:focus-visible) {
+  outline: 2px solid var(--oui-text);
+  outline-offset: 2px;
+}
+
+.choices label:has(:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.choices svg {
+  width: 40px;
+  height: 30px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.choices .sign {
+  stroke-width: 1.25;
+}
+
+.choices .sign.meeting {
+  stroke-width: 6;
+}
+
+.touch-steps {
+  display: grid;
+  gap: 8px;
+  counter-reset: step;
+}
+
+.touch-steps li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 8px;
+  counter-increment: step;
+}
+
+.touch-steps li::before {
+  content: counter(step);
+  color: var(--oui-text-dim);
+  font: 400 12px/20px var(--oui-font-mono);
+}
+
+.tally {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.tally span {
+  display: flex;
+  gap: 4px;
+}
+
+.tally i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--oui-ink-4);
+}
+
+.tally i.is-done {
+  background: var(--oui-primary);
+  box-shadow: none;
+}
+
+.facts li > .btn {
+  grid-column: 2 / -1;
+  justify-self: start;
+  margin-top: 6px;
+}

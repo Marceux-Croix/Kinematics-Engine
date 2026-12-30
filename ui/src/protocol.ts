@@ -1,6 +1,8 @@
 /** Messages between the workbench and this window. They mirror the Rust types of the protocol
  * crate. A "frame" here is a coordinate system; a link is one rigid part of the machine. */
 
+import type { HelpCommand, Helps } from "./helpsProtocol";
+
 /** A point or direction: x, y and z. */
 export type Triple = [number, number, number];
 
@@ -191,6 +193,8 @@ export interface Hello {
   inputs: Channel[];
   /** The step that is not possible, with the reason. */
   problem: [number, string] | null;
+  /** The optional helps for joints that stay unknown. */
+  helps: Helps;
 }
 
 /** What a motor reports by itself. */
@@ -285,6 +289,7 @@ export interface Refused {
 /** What the window can ask the program to do. Joints are numbered from zero; places are in the
  * frame of the first link. A "jog" command moves only while it is sent again and again. */
 export type Command =
+  | HelpCommand
   | { type: "area_is_clear" | "stop" | "learn" | "look_again" | "end_jog" }
   | { type: "save_sequence" | "check_sequence" | "guide" | "end_guide" }
   | { type: "set_joint"; joint: number; position: number }

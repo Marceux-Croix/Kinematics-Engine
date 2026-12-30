@@ -45,4 +45,8 @@ export interface Panel {
   state(state: ArmState): void;
   /** Returns the main button for the present state, or null for none. */
   action(state: ArmState, hello: Hello): MainAction | null;
+  /** The program did not accept the last command. */
+  refused?(): void;
+  /** The joints that the 3D view marks while this screen is open. */
+  marks?(): number[];
 }

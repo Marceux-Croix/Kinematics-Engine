@@ -19,6 +19,7 @@ import { PAGE } from "./colors";
 import { dragJoint, type Grab } from "./drag";
 import { frameOf, type Frame } from "./framing";
 import { Ghost } from "./ghost";
+import { JointMarks } from "./jointMarks";
 import { linkPoses } from "./kinematics";
 import { MachineMesh } from "./machineMesh";
 import type { ArmState, Hello, Mechanism, Preview, Triple } from "./protocol";
@@ -84,6 +85,9 @@ export class ArmView {
   private readonly preview = new Ghost();
   private readonly tips: TipHandles;
   private readonly surroundings = new SurroundingsMesh();
+  private readonly marks = new JointMarks();
+  /** The joints that are marked. */
+  private marked: number[] = [];
 
   /** `container` is the element that the view fills, `on` receives the user's actions. */
   constructor(
@@ -99,7 +103,7 @@ export class ArmView {
     this.sun.shadow.mapSize.set(1024, 1024);
     this.sun.shadow.radius = 6;
     this.scene.add(this.sky, this.sun, this.sun.target);
-    this.scene.add(this.surroundings.group);
+    this.scene.add(this.surroundings.group, this.marks.group);
 
     const canvas = this.renderer.domElement;
     container.prepend(canvas);
@@ -132,6 +136,7 @@ export class ArmView {
     // Only a new model may end a drag.
     this.show(this.shown.setLearned(model));
     this.showSurroundings();
+    this.placeMarks();
     this.draw();
   }
 
@@ -156,6 +161,19 @@ export class ArmView {
     this.firstDraft = change.isDraft ? (change.reframe ? change.model : this.firstDraft) : null;
     if (change.reframe) this.frame = null;
     this.setModel(change.model, !change.isDraft || change.reframe);
+  }
+
+  /** Marks these joints, for the form that asks about them. */
+  mark(joints: number[]): void {
+    if (joints.join() === this.marked.join()) return;
+    this.marked = joints;
+    this.placeMarks();
+    this.draw();
+  }
+
+  private placeMarks(): void {
+    const model = this.isDraft ? null : this.model;
+    this.marks.show(model, this.marked, this.positions, this.frame?.radius ?? 0.3);
   }
 
   /** Lets the ghost arm play a planned motion. */
@@ -242,6 +260,7 @@ export class ArmView {
     this.busy = busy;
     if (this.model && this.mustTurn) this.lookAt(this.model);
     this.machine?.place(positions);
+    if (this.marked.length > 0) this.placeMarks();
     const mayHold = mode === "ready" && learning === null && !busy && !this.isDraft;
     this.tips.follow(mayHold ? tips : []);
     // Only the program can solve the passive joints of a closed loop.

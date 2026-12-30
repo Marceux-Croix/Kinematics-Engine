@@ -10,6 +10,7 @@ import { fresh, model, ready } from "./testMachine";
 vi.mock("./armView", () => ({
   ArmView: class {
     setShowsRanges() {}
+    mark() {}
     hello() {}
     update() {}
     play() {}

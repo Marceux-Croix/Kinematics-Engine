@@ -1,7 +1,7 @@
 /** One row per learned joint: its dial, its range and how sure the program is. */
 
 import { Dial } from "./dial";
-import { make } from "./elements";
+import { button, make } from "./elements";
 import { jointFacts } from "./jointFacts";
 import type { Mechanism } from "./protocol";
 import { scaleOf } from "./units";
@@ -17,6 +17,7 @@ export class FactList {
     const text = JSON.stringify(model);
     if (text === this.shown) return;
     this.shown = text;
+    this.offered = "";
     const joints = model?.joints ?? [];
     this.dials = joints.map((joint) => new Dial(joint));
     this.element.replaceChildren(
@@ -33,6 +34,21 @@ export class FactList {
         return row;
       }),
     );
+  }
+
+  private offered = "";
+
+  /** Puts a button with this label on the rows of these joints, and takes it from the others. */
+  offer(joints: number[], label: string, pick: (joint: number) => void): void {
+    if (joints.join() === this.offered) return;
+    this.offered = joints.join();
+    [...this.element.children].forEach((row, joint) => {
+      row.querySelector("button")?.remove();
+      if (!joints.includes(joint)) return;
+      const offer = button(label, () => pick(joint));
+      offer.ariaLabel = `${label}: ${row.querySelector("b")!.textContent}`;
+      row.append(offer);
+    });
   }
 
   /** Moves the dot on each dial. `positions` has one entry per joint; null hides the dot. */

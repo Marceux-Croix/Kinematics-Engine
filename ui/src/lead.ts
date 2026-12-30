@@ -23,6 +23,11 @@ export class Lead {
     this.element.append(this.title, this.words, this.notice, this.act);
   }
 
+  /** Brings the main button into view and puts the keyboard on it. */
+  focus(): void {
+    this.main.focus();
+  }
+
   /** Writes a new head. An empty part is hidden. */
   show({ title, lead, notice, action }: Prompt): void {
     this.next = action;
