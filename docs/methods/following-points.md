@@ -96,7 +96,9 @@ In words: a spot is strong only if the picture changes both sideways and up and 
 This is the test of Shi and Tomasi (1994). The program takes the strongest spots first.
 
 **Plain points.** Small and smooth parts have few corners. For the neural network, the program adds spots there without
-clear detail.
+clear detail. It adds only as many as a part needs. A smooth surface shows only shading, so the place that the network
+finds there slides when the part turns. All these places slide in a similar way, so more of them do not cancel the
+error: they pull the whole answer to a wrong machine.
 
 Each row is one setting of this step and why it has that value.
 
@@ -105,9 +107,8 @@ Each row is one setting of this step and why it has that value.
 | Most clear points | 260 for each camera | Limits the time |
 | Distance between clear points | 7 pixels | Points close together tell the same thing |
 | Weakest clear point | 1% of the strongest | Weaker spots are mostly noise |
-| Points wanted on each part, clear and plain together | 45, or 320 divided by the number of parts when that is less | A small part needs its own points |
+| Points wanted on each part, clear and plain together | 20, or 320 divided by the number of parts when that is less | A small part needs its own points, but plain ones slide |
 | Distance between plain points | 11 pixels, or 6 on a part with too little room | Fills small parts |
-| Plain points in total | When each part has its share, more are added up to a total of 140 | Limits the time |
 
 **Files:** `crates/vision/src/corners.rs`, `crates/vision/src/points.rs`
 
