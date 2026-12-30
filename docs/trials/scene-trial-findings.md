@@ -324,6 +324,21 @@ On 2026-12-28, before the calculation used several processors, the same steps to
 minutes (CR10), with 0.18 GB of memory. The simulator needed 357 and 278 seconds more to draw the pictures, which a
 real camera does not need.
 
+## Larger pictures
+
+On 2026-12-30, the ten recommended positions of the second final test were repeated with one webcam and without stickers. The
+larger pictures have 1920 x 1080 pixels, with 1.5 times as much blur and noise in each pixel, as from the same lens. With
+them, the program also looks for each point a second time, once it knows how the part turns.
+
+| | 1280 x 720 pixels | 1920 x 1080 pixels, and each point is looked for twice |
+|---|---|---|
+| Runs with all six joints learned | 7 of 10 | 9 of 10 |
+| Mean error of the direction of the last joint | 1.34 degrees | 0.71 degrees |
+| Median tip error | 0.24% of the arm's length | 0.19% |
+
+No joint reported as learned was wrong by more than 5 degrees. These positions were also used to develop the program, so
+this is not a final test.
+
 ## Reproduce
 
 One run (the variables are explained at the top of `crates/learner/examples/scene_trial/main.rs`):

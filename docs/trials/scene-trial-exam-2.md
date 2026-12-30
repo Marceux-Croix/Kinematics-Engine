@@ -29,6 +29,9 @@ between the learned and the true position of the arm's tip, as a share of the ar
 **Learning took too long.** Moving the arm, following spots, choosing positions and the last calculation took a
 typical 18 minutes at recommended positions with one webcam (from 9 to 30), and 19 with two (from 11 to 44). Each run
 had 4 processors of a server. The column `seconds` in the result files leaves out the arm's moves.
+The times with two webcams are too short: the trial program subtracts the time to draw the simulated pictures, and it
+subtracted too much when two webcams drew at the same time. This was found on 2026-12-30. The learned arms are not
+affected.
 
 - **The joints at the end of the arm are the hard ones.** At recommended positions, 3 of 60 joints stay not learned
   with one webcam and 3 with two, all among the last two joints.

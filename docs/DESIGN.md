@@ -191,7 +191,7 @@ view (standard width 85.6 mm). A motor cannot help when it is hidden inside the 
    picture skew from the sensor (rolling shutter) and USB delay do not matter.
 2. **Average** 4 still pictures for each position.
 3. **Track roughly, then refine.** A **neural network** (a program trained on examples) follows points in a 512 × 384
-   picture, where one pixel covers 2.5 pixels of a 1280-wide picture. An older method then sharpens each position at full
+   picture, where one pixel covers 2.5 pixels of a 1280-wide picture and 3.75 of a 1920-wide one. An older method then sharpens each position at full
    resolution.
 4. **Reject bad points** that slip or land on the background.
 5. **Remove small picture changes.** Each camera gets one lens value for the whole run. The program measures autofocus
@@ -199,7 +199,9 @@ view (standard width 85.6 mm). A motor cannot help when it is hidden inside the 
    length for each position.
 
 At 1280 pixels wide with a lens that sees 60°, one pixel covers about 0.7 mm at 0.8 m. That makes the tip limit of 2%
-(8 mm on a 400 mm arm) plausible. It does not prove it.
+(8 mm on a 400 mm arm) plausible. It does not prove it. Larger pictures help: with 1920 x 1080 pixels, and with
+a second search for each point, the error of the last joint was about half of that with 1280 x 720 pixels
+([measurements](trials/scene-trial-findings.md#larger-pictures)).
 
 The point follower is LocoTrack, "base" size ([decision 0010](decisions/0010-locotrack-follows-the-points.md)). In a test
 on simulated video it kept 89% of the visible points in the right place, the method without a neural network 64%, and
