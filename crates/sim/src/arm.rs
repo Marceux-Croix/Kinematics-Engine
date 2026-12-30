@@ -175,7 +175,7 @@ pub(crate) fn chain(base: (f64, f64), segments: Vec<Segment>) -> ArmDesign {
         scene: Scene::Plain,
         rated_torque: 2.5,
         coupling: Coupling::Serial,
-        channels: ChannelDesign::bench(),
+        channels: ChannelDesign::none(),
     }
 }
 
@@ -214,7 +214,7 @@ pub fn desktop_arm() -> ArmDesign {
         offset,
     };
     let (y, z) = (Vector3::y(), Vector3::z());
-    chain(
+    let arm = chain(
         (0.05, 0.045),
         vec![
             segment(z, 0.05, 0.05, 0.030, [-2.6, 2.6], 1.0, 0.0),
@@ -224,5 +224,9 @@ pub fn desktop_arm() -> ArmDesign {
             segment(y, 0.04, 0.05, 0.014, [-FRAC_PI_2, FRAC_PI_2], -1.0, 0.1),
             segment(z, 0.05, 0.04, 0.012, [-2.8, 2.8], 1.0, 0.0),
         ],
-    )
+    );
+    ArmDesign {
+        channels: ChannelDesign::bench(),
+        ..arm
+    }
 }

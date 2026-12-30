@@ -258,6 +258,6 @@ pub fn leap_hand() -> ArmDesign {
         scene: Scene::Plain,
         rated_torque: 0.9,
         coupling: Coupling::Serial,
-        channels: ChannelDesign::bench(),
+        channels: ChannelDesign::none(),
     }
 }

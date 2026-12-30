@@ -1,5 +1,5 @@
 //! Simulated emitters and sensors. Each sensor moves slowly toward a value that
-//! the outputs set. By default there is a small heater and the thermometer on its
+//! the outputs set. The plain test arm has a small heater with a thermometer on its
 //! block.
 
 use crate::Clock;
@@ -32,6 +32,14 @@ pub struct SensorDesign {
 }
 
 impl ChannelDesign {
+    /// No outputs and no sensors.
+    pub fn none() -> Self {
+        Self {
+            outputs: vec![],
+            inputs: vec![],
+        }
+    }
+
     /// The heater and its thermometer.
     pub fn bench() -> Self {
         Self {

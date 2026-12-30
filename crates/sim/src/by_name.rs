@@ -75,6 +75,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_the_plain_test_arm_has_a_heater() {
+        let outputs = |name| design_by_name(name).unwrap().channels.outputs.len();
+        assert_eq!(outputs("desktop"), 1);
+        for name in [
+            "so101",
+            "cr10+gripper",
+            "tm12",
+            "leap",
+            "fourbar:1",
+            "random:1:5",
+        ] {
+            assert_eq!(outputs(name), 0, "{name}");
+        }
+    }
+
+    #[test]
     fn names_are_checked() {
         assert_eq!(design_by_name("random:3:5").unwrap().masses.len(), 6);
         let gripper = design_by_name("gripper").unwrap();

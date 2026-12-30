@@ -251,6 +251,6 @@ fn build(seed: u64, closed: bool) -> ArmDesign {
         scene: Scene::Plain,
         rated_torque: 2.5,
         coupling: Coupling::Linked(linkage),
-        channels: ChannelDesign::bench(),
+        channels: ChannelDesign::none(),
     }
 }
