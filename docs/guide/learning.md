@@ -43,6 +43,7 @@ One webcam is enough for an arm. A second webcam makes the result a little more 
 fingers hide each other.
 
 - Put the webcam **at most two robot lengths away**, a little higher than the robot.
+- Use a webcam with **1920 x 1080 pixels**. With 1280 x 720 pixels, the program misses a joint more often.
 - The picture must show the **whole robot**, also when it stretches out.
 - Keep the webcam still. If somebody moves it while the robot learns, the program notices this and repeats the single moves
   from the new position. If somebody moves it after learning, press **Look again**. The robot goes back to its first
@@ -72,5 +73,5 @@ When the program is not sure of a joint, it gives the reason.
 ## How long it takes
 
 An arm in front of a plain background needs about 8 minutes on a computer with 4 processor cores. In front of a busy background
-it needs 15 to 25 minutes, and sometimes up to 36. A robot hand needs more than an hour. See the
+it typically needs 10 minutes, and sometimes up to 34 with one webcam. With two webcams, two of 20 runs needed more than an hour. A robot hand needs more than an hour. See the
 [measured times](results.md#time-to-learn).

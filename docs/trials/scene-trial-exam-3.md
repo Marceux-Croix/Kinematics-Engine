@@ -2,9 +2,9 @@
 
 The program had to learn three robot arms from 30 new camera positions, in three backgrounds that were new to it. With one
 webcam it did **not** pass (2026-12-30): it learned all six joints in 15 of 20 runs at recommended positions, and 16 were
-required. With two webcams, all 18 runs that have ended there were complete.
+required. With two webcams it passed: it learned them in 18 of 20 runs.
 
-No joint reported as learned was wrong by more than 5 degrees in any of the 88 runs that have ended.
+No joint reported as learned was wrong by more than 5 degrees in any of the 90 runs.
 
 A **joint** is a place where two parts of an arm move against each other, and its **axis** is the line it turns about.
 A **recommended camera position** is near the one that worked in earlier tests: 20 degrees around the arm, 25 degrees
@@ -20,13 +20,13 @@ and the true position of the arm's tip, as a share of the arm's length when stre
 |---|---|---|---|---|
 | Joints reported as learned that are wrong by more than 5 degrees, all 30 runs | 0 | 0 | 0 | 0 |
 | Median axis error, recommended positions | 0.5 degrees | 0.29 | 0.19 | 0.36 |
-| Median tip error, recommended positions | 2% of arm length | 0.24% | 0.18% | 0.32% |
-| Runs with all six joints learned, recommended positions | 16 of 20 | **15 of 20, not met** | 18 of 18 | **13 of 20, not met** |
-| Goal: the same | 18 of 20 | 15 of 20 | 18 of 18 | 13 of 20 |
+| Median tip error, recommended positions | 2% of arm length | 0.24% | 0.19% | 0.32% |
+| Runs with all six joints learned, recommended positions | 16 of 20 | **15 of 20, not met** | 18 of 20 | **13 of 20, not met** |
+| Goal: the same | 18 of 20 | 15 of 20 | 18 of 20 | 13 of 20 |
 | Goal: runs with all six joints learned, random positions | 8 of 10 | 7 of 10 | 6 of 10 | 5 of 10 |
 
-Two of the repeated runs with two webcams (702 and 714) have not ended yet. The result for two webcams is final when they
-have.
+**Long runs with two webcams.** Runs 702 and 714 calculated for more than 6 hours and then learned no joint. A run that
+finds no sure answer takes the longest.
 
 **Time.** Learning took a typical 8 minutes at recommended positions with one webcam of 1920 x 1080 pixels (from 8 to
 46), and 13 with 1280 x 720 pixels (from 8 to 35). Each run had 4 processors of a server. The times with two webcams
@@ -54,7 +54,7 @@ the joints learned (of 6) and the median axis error in degrees. "-" means that n
 | Test run | Arm | Background | One webcam 1920: joints | Error | Two webcams 1920: joints | Error | One webcam 1280: joints | Error |
 |---|---|---|---|---|---|---|---|---|
 | 701 | TM12 | workshop | 6 | 0.17 | 6 | 0.15 | 6 | 0.64 |
-| 702 | TM12 | windows | 0 | - | not ended | - | 5 | 0.23 |
+| 702 | TM12 | windows | 0 | - | 0 | - | 5 | 0.23 |
 | 703 | TM12 | wallpaper | 6 | 0.09 | 6 | 0.09 | 6 | 0.21 |
 | 704 | TM12 | workshop | 4 | 0.05 | 6 | 0.11 | 6 | 0.36 |
 | 705 | TM12 | windows | 6 | 0.53 | 6 | 0.13 | 5 | 0.08 |
@@ -66,7 +66,7 @@ the joints learned (of 6) and the median axis error in degrees. "-" means that n
 | 711 | SO-101 | windows | 6 | 0.30 | 6 | 0.17 | 6 | 0.28 |
 | 712 | SO-101 | wallpaper | 6 | 0.54 | 6 | 0.13 | 6 | 0.34 |
 | 713 | SO-101 | workshop | 6 | 0.27 | 6 | 0.21 | 6 | 0.27 |
-| 714 | CR10 | windows | 4 | 1.16 | not ended | - | 5 | 0.60 |
+| 714 | CR10 | windows | 4 | 1.16 | 0 | - | 5 | 0.60 |
 | 715 | CR10 | wallpaper | 6 | 0.37 | 6 | 0.38 | 6 | 0.45 |
 | 716 | CR10 | workshop | 6 | 0.49 | 6 | 0.46 | 5 | 0.50 |
 | 717 | CR10 | windows | 6 | 0.27 | 6 | 0.39 | 6 | 0.54 |
@@ -84,7 +84,7 @@ the joints learned (of 6) and the median axis error in degrees. "-" means that n
 | 729 | CR10 | windows | 3 | 1.91 | 5 | 0.27 | 4 | 1.45 |
 | 730 | CR10 | wallpaper | 6 | 0.40 | 6 | 0.34 | 6 | 0.27 |
 
-**Repeated runs.** 7 runs with two webcams were repeated once with the same program and the same numbers: 705, 708, 711, 717, 723, 727, 729. The
+**Repeated runs.** 9 runs with two webcams were repeated once with the same program and the same numbers: 702, 705, 708, 711, 714, 717, 723, 727, 729. The
 first time, the trial program stopped with a fault of its own after learning, before it wrote the result: it subtracted the time
 to draw the pictures twice. The fault was in the measurement of the time and not in the program under test. Their time was not
 measured again.
