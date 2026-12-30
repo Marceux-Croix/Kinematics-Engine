@@ -4,7 +4,7 @@
 use std::{fs, path::Path};
 
 /// Crates that must work with any arm, any device and any operating system.
-const CORE: [&str; 14] = [
+const CORE: [&str; 17] = [
     "control",
     "sequence",
     "device",
@@ -14,6 +14,9 @@ const CORE: [&str; 14] = [
     "learner",
     "motion",
     "session-log",
+    "weights",
+    "body",
+    "touch",
     "safety/src/guard.rs",
     "safety/src/outputs.rs",
     "safety/src/inputs.rs",
@@ -32,6 +35,15 @@ fn sources(path: &Path) -> Vec<(String, String)> {
         .filter(|path| path.is_dir() || path.extension().is_some_and(|kind| kind == "rs"))
         .flat_map(|path| sources(&path))
         .collect()
+}
+
+/// The code without its tests, which may use the simulated machines. They are not in the
+/// program.
+fn shipped(text: &str) -> &str {
+    let tests =
+        ["mod tests", "pub(crate) mod tests"].map(|name| format!("#[cfg(test)]\n{name} {{"));
+    let starts = tests.iter().filter_map(|start| text.find(start));
+    &text[..starts.min().unwrap_or(text.len())]
 }
 
 fn crates() -> std::path::PathBuf {
@@ -68,7 +80,7 @@ fn the_core_names_no_arm_device_or_system() {
             path
         };
         for (file, text) in sources(&path) {
-            let text = text.to_lowercase();
+            let text = shipped(&text).to_lowercase();
             for word in forbidden {
                 assert!(!text.contains(word), "{file} contains {word:?}");
             }
@@ -87,7 +99,7 @@ fn only_the_safety_process_opens_motors() {
             continue;
         }
         for (file, text) in sources(&folder.join("src")) {
-            if text.contains("SimMotorBus") {
+            if shipped(&text).contains("SimMotorBus") {
                 openers.push(file);
             }
         }

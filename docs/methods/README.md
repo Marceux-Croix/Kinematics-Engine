@@ -38,6 +38,7 @@ Each row below is one method: what it does for you, the page that explains it, a
 | Calculation | Finds every axis, every point and the camera in space, and how uncertain they are | [The calculation](calculation.md) | `crates/estimator/src/solver.rs`, `init.rs` |
 | Checks | Decide whether a joint counts as learned | [Checks on each joint](checks.md) | `crates/estimator/src/model.rs`, `agreement.rs` |
 | Outside facts | Use measured lengths, contacts of the tip and relations between axes as extra evidence | [Facts from outside the pictures](outside-evidence.md) | `crates/estimator/src/assisted.rs`, `facts.rs` |
+| Gentle contacts | Touches the table with the tip and feels it with the motors, as extra evidence | [Gentle contacts with a table](touches.md) | `crates/touch` |
 | Next move | Selects the moves that teach the most | [Choosing the next move](next-move.md) | `crates/learner/src/routine.rs`, `crates/estimator/src/next_pose.rs` |
 | Gears and loops | Explain motors that move several parts | [Gears, second parts and closed loops](loops-and-gears.md) | `crates/estimator/src/gears.rs`, `coupled.rs`, `linkage.rs` |
 | Slides | Find out whether a joint turns or slides | [Joints that slide](slides.md) | `crates/estimator/src/straight.rs`, `kinds.rs` |

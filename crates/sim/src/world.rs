@@ -1,6 +1,10 @@
 //! The state of the simulated arm over time, shared by its motors and cameras.
 
-use crate::{ArmDesign, Clock, Coupling, motor::Servo};
+use crate::{
+    ArmDesign, Clock, Coupling, Gears, HardTable, Pressed,
+    motor::Servo,
+    pressing::{Settled, Stand},
+};
 use mechanism::{JointId, LinkId, MotorAddress, link_poses};
 use nalgebra::{Isometry3, Point3, Vector3, center};
 use std::{
@@ -33,6 +37,8 @@ struct State {
     hands_until: Duration,
     /// A weight that a person fastened to a part: link, point in its frame and kilograms.
     weight: Option<(usize, Point3<f64>, f64)>,
+    /// A hard table under the machine. It takes the place of `ArmDesign::table`.
+    stand: Option<Stand>,
 }
 
 /// A handle to one simulated world. Clones share the same arm.
@@ -76,6 +82,7 @@ impl SimWorld {
                 joints,
                 simulated_to,
                 weight: None,
+                stand: None,
             })),
             shown: None,
             shower: Arc::default(),
@@ -210,6 +217,24 @@ impl SimWorld {
         state.weight = weight.map(|(link, point, kilograms)| (link.0, point, kilograms));
     }
 
+    /// Puts the machine on a hard table, on which it can press, and gives it these gears. Only a
+    /// machine with one motor for each joint feels the table.
+    pub fn put_on(&self, table: HardTable, gears: Gears) {
+        let mut state = self.advance();
+        state.stand = Some(Stand::new(&self.design, table, gears));
+        for servo in &mut state.servos {
+            servo.sticking = gears.sticking;
+        }
+    }
+
+    /// Returns what presses on the hard table now, and the largest force since `put_on`, in
+    /// newtons.
+    pub fn pressed(&self) -> (Option<Pressed>, f64) {
+        let state = self.advance();
+        let stand = state.stand.as_ref();
+        stand.map_or((None, 0.0), |stand| (stand.now, stand.largest))
+    }
+
     /// Returns the number of the motor with this address.
     pub(crate) fn servo_index(&self, address: &str) -> Option<usize> {
         let address = MotorAddress(address.into());
@@ -260,9 +285,15 @@ impl SimWorld {
             state.servos[index].push = pull.unwrap_or_default();
         }
         let holding = holding_torques(&self.design, &state.joints, state.weight);
+        let hands: Vec<f64> = state.servos.iter().map(|servo| servo.push).collect();
+        let mut stand = state.stand.take();
         for _ in 0..steps {
-            step(&self.design, state, &holding);
+            match &mut stand {
+                Some(stand) => step_on(stand, &self.design, state, &holding, &hands),
+                None => step(&self.design, state, &holding),
+            }
         }
+        state.stand = stand;
     }
 }
 
@@ -313,6 +344,30 @@ fn step(design: &ArmDesign, state: &mut State, holding: &[f64]) {
                 .clamp(driven - slack, driven + slack)
                 .clamp(range[0], range[1]);
         }
+    }
+}
+
+/// Simulates one step of a serial machine on a hard table. Each motor feels the table, the
+/// weight and the pull of a hand (`hands`), and its joint follows as far as the gears allow.
+fn step_on(
+    stand: &mut Stand,
+    design: &ArmDesign,
+    state: &mut State,
+    holding: &[f64],
+    hands: &[f64],
+) {
+    let ratio = |joint: usize| design.mechanism.actuation.terms[joint].ratio;
+    let driven: Vec<f64> = (0..holding.len())
+        .map(|joint| to_joint(design, joint, state.servos[joint].position))
+        .collect();
+    let Settled { joints, pushes } = stand.settle(design, &driven, holding);
+    state.joints = joints;
+    for (joint, servo) in state.servos.iter_mut().enumerate() {
+        servo.push = hands[joint] + pushes[joint] * ratio(joint);
+        let range = design.mechanism.joints[joint].range.value;
+        let ends = range.map(|end| to_motor(design, joint, end));
+        let stops = [ends[0].min(ends[1]), ends[0].max(ends[1])];
+        servo.step(STEP, holding[joint] * ratio(joint), stops);
     }
 }
 

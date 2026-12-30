@@ -30,6 +30,8 @@ pub struct Readings {
     /// give. Both as a fraction of rated torque.
     pub load_noise: f64,
     pub load_step: f64,
+    /// The step between two positions that the motor can report, in radians. Zero is exact.
+    pub position_step: f64,
     /// Seed of the noise, so that a run can be repeated.
     pub seed: u64,
 }
@@ -55,6 +57,7 @@ impl Readings {
             rest_friction: 0.0,
             load_noise: 0.0,
             load_step: 0.0,
+            position_step: 0.0,
             seed: 0,
         }
     }
@@ -103,6 +106,13 @@ impl Sensors {
 
     pub fn reports_load(&self) -> bool {
         self.readings.load
+    }
+
+    pub fn position(&self, servo: &Servo) -> f64 {
+        match self.readings.position_step {
+            step if step > 0.0 => (servo.position / step).round() * step,
+            _ => servo.position,
+        }
     }
 
     pub fn load(&mut self, servo: &Servo) -> Option<f64> {
@@ -184,6 +194,14 @@ mod tests {
         assert_eq!(sensors.load(&servo), Some(0.3));
         assert_eq!(sensors.power(&servo, 10.0), None);
         assert_eq!(Sensors::new(Readings::nothing()).load(&servo), None);
+    }
+
+    #[test]
+    fn a_position_comes_in_steps_when_the_motor_has_them() {
+        let mut readings = Readings::exact_load();
+        assert_eq!(Sensors::new(readings).position(&Servo::at(0.34)), 0.34);
+        readings.position_step = 0.25;
+        assert_eq!(Sensors::new(readings).position(&Servo::at(0.34)), 0.25);
     }
 
     #[test]
