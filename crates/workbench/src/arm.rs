@@ -14,8 +14,12 @@ mod draft_tests;
 mod driving_tests;
 mod helps;
 mod helps_follow;
+mod helps_table;
+#[cfg(test)]
+mod helps_table_tests;
 #[cfg(test)]
 mod helps_tests;
+mod job;
 #[cfg(test)]
 mod moving_tips_tests;
 #[cfg(test)]
@@ -29,7 +33,7 @@ use crate::{
     devices::Hand,
     drafts::Drafts,
     following::Following,
-    helps::Helps,
+    helps::{Helps, table},
     knowledge::{Knowledge, clearance, joints_at},
     learning::{self, Learning, News, Setup},
     overlay::skeletons,
@@ -113,6 +117,8 @@ pub struct Arm {
     notice: Option<String>,
     /// The optional helps for joints that stay unknown.
     helps: Helps,
+    /// The most contacts of one run at the table. Only the tests make it smaller.
+    touch_contacts: usize,
     mode: Mode,
     started: Instant,
 }
@@ -120,7 +126,7 @@ pub struct Arm {
 type Done = Result<(), String>;
 
 const LOCKED: &str = "Confirm first that the area is clear.";
-const LEARNING: &str = "The machine is learning. Press Stop to end that.";
+const LEARNING: &str = "The machine is busy with its own work. Press Stop to end that.";
 const NOT_LEARNED: &str = "Learn the machine first.";
 /// The arm waits for the ghost arm, but no longer than this.
 const LONGEST_PREVIEW: Duration = Duration::from_millis(1500);
@@ -163,6 +169,7 @@ impl Arm {
             measured: vec![],
             notice: None,
             helps: Helps::default(),
+            touch_contacts: table::CONTACTS,
             mode: Mode::Locked,
             started: Instant::now(),
         })
@@ -191,9 +198,10 @@ impl Arm {
             problem: self.desk.problem.clone(),
             outputs: self.channels.outputs.clone(),
             inputs: self.channels.inputs.clone(),
-            helps: self
-                .helps
-                .report(model.as_ref().filter(|_| self.knowledge.learned)),
+            helps: self.helps.report(
+                model.as_ref().filter(|_| self.knowledge.learned),
+                self.free_height().is_ok(),
+            ),
         }
     }
 
@@ -408,6 +416,7 @@ impl Arm {
             tip,
             motors,
             mode: self.mode,
+            job: self.job(),
             learning: self.learning.as_ref().map(|(_, done)| *done),
             running,
             busy: !self.mover.is_resting() || self.planner.is_busy() || self.watch.is_looking(),

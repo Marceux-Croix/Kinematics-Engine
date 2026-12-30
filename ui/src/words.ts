@@ -5,6 +5,9 @@ import type { ArmState, Command } from "./protocol";
 /** What the user must check before the machine may move. */
 export const SAFETY_CHECK =
   "Check that nobody is near the machine and that you can reach its power switch.";
+/** What the user must check before the machine may touch the table. */
+export const TABLE_CHECK =
+  "Check that only the table is near the machine, that nobody is near it, and that you can reach its power switch.";
 /** What the window says when the connection to the program is lost. */
 export const NO_CONNECTION =
   "The window has no connection to the program, so its Stop button does not work. Use the power switch to stop the machine. Start the workbench program again if it ended.";
@@ -44,10 +47,12 @@ export function describeState(state: ArmState): Words {
 }
 
 /** Returns the status of a machine that is unlocked. */
-function doing({ mode, learning, running, busy }: ArmState): Pick<Words, "status" | "tone"> {
+function doing({ mode, job, learning, running, busy }: ArmState): Pick<Words, "status" | "tone"> {
   if (mode === "guiding") return { status: "Follows your hand", tone: "moving" };
   if (learning !== null) {
-    return { status: `Learning: ${Math.round(learning * 100)}%`, tone: "learning" };
+    const names = { learning: "Learning", look_at_joint: "Looking", touch_table: "Touching" };
+    const name = names[job?.kind ?? "learning"];
+    return { status: `${name}: ${Math.round(learning * 100)}%`, tone: "learning" };
   }
   if (running?.paused) return { status: "Paused", tone: "ready" };
   if (running && running.step !== null) {

@@ -46,8 +46,9 @@ test("the advice asks before a look, and the progress takes the place of the hel
   expect(helps.marks()).toEqual([2]);
   expect(helps.element.querySelector<HTMLElement>(".advice")!.hidden).toBe(true);
   look.start(0);
-  look.see({ ...ready, learning: 0.4 }, 1);
-  helps.state({ ...ready, learning: 0.4 });
+  const report = { ...ready, job: { kind: "look_at_joint" as const, joint: 2 }, learning: 0.4 };
+  look.see(report, 1);
+  helps.state(report);
   expect(helps.element.querySelector(".looking")!.textContent).toBe("The program looks at joint 3: 40%");
   expect(helps.element.querySelector<HTMLElement>(".offers")!.hidden).toBe(true);
 });

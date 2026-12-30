@@ -2,7 +2,7 @@
  * to help. */
 
 import { AdviceCard } from "./adviceCard";
-import { drawer, make } from "./elements";
+import { button, drawer, make } from "./elements";
 import type { FactList } from "./factList";
 import { FactsGiven } from "./factsGiven";
 import type { Advice } from "./helpsProtocol";
@@ -50,7 +50,7 @@ export class HelpsView {
   private readonly doing = make("p", { role: "status" });
   private readonly wait = make("div", { className: "looking", hidden: true }, this.doing, this.progress);
   private readonly calm = make("div", { className: "offers" });
-  private readonly sections: Record<"look" | "length" | "relation" | "mark", HTMLDetailsElement>;
+  private readonly sections: Record<"look" | "table" | "mark" | "length" | "relation", HTMLDetailsElement>;
   private readonly more: HTMLDetailsElement;
   private hello_: Hello | null = null;
   private learning: number | null = null;
@@ -72,9 +72,14 @@ export class HelpsView {
         "Look again at a joint",
         make("p", { className: "dim" }, "The machine moves one joint again and the cameras watch. Choose the joint in the list below."),
       ),
+      table: section(
+        "Touch the table",
+        make("p", { className: "dim" }, "The machine touches the table gently with its tip, in several places. This can make the model a little more exact."),
+        make("div", { className: "row" }, button("Touch the table", () => this.ask("table"))),
+      ),
+      mark: section("Touch a fixed mark", this.mark.element),
       length: section("Measure a length", this.length.element),
       relation: section("Say how two axes lie", this.relation.element),
-      mark: section("Touch a fixed mark", this.mark.element),
     };
     for (const each of Object.values(this.sections)) {
       each.addEventListener("toggle", () => {
@@ -119,6 +124,7 @@ export class HelpsView {
   /** The joints that the 3D view marks, for the open form. */
   marks(): number[] {
     if (!this.element.hidden && this.look.joint !== null) return [this.look.joint];
+    if (!this.element.hidden && this.look.target === "table") return [];
     if (!this.first.hidden) return this.length.joints ?? [];
     if (this.element.hidden || !this.more.open) return [];
     const { length, relation, mark } = this.sections;
@@ -144,16 +150,20 @@ export class HelpsView {
     this.offerLook();
     this.calm.hidden = !helps.available || isLooking;
     this.wait.hidden = !isLooking;
-    if (isLooking) {
-      const name = jointName(model, this.look.joint!);
-      const done = this.look.phase === "looking" ? (this.learning ?? 0) : 0;
-      this.doing.textContent =
-        this.look.phase === "looking"
-          ? `The program looks at ${name}: ${Math.round(done * 100)}%`
-          : "The machine goes back to its first position.";
-      this.progress.value = done;
-      this.progress.ariaLabel = `Look at ${name}`;
-    }
+    if (isLooking) this.showProgress(model);
+  }
+
+  private showProgress(model: Hello["model"]): void {
+    const { joint, phase } = this.look;
+    const done = phase === "looking" ? (this.learning ?? 0) : 0;
+    const share = `${Math.round(done * 100)}%`;
+    const name = joint === null ? "the table" : jointName(model, joint);
+    let words = "The machine goes back to its first position.";
+    if (joint === null) words = `The machine touches the table: ${share}`;
+    else if (phase === "looking") words = `The program looks at ${name}: ${share}`;
+    this.doing.textContent = words;
+    this.progress.value = done;
+    this.progress.ariaLabel = joint === null ? "Touch the table" : `Look at ${name}`;
   }
 
   /** Puts a button on each joint of the list while the user picks one for a look. */
@@ -162,11 +172,12 @@ export class HelpsView {
     const motored = model?.actuation?.terms.map(({ joint }) => joint);
     const joints = pickable(model, "moving").filter((joint) => motored?.includes(joint) ?? true);
     const isOpen = this.more.open && this.sections.look.open && !this.look.isRunning;
-    this.list.offer(isOpen ? joints : [], "Look again", (joint) => this.askLook(joint));
+    this.list.offer(isOpen ? joints : [], "Look again", (joint) => this.ask(joint));
   }
 
-  private askLook(joint: number): void {
-    this.look.ask(joint);
+  /** Puts the question about a second look or the table at the head of the screen. */
+  private ask(target: number | "table"): void {
+    this.look.ask(target);
     this.show();
     this.hooks.confirm();
   }
@@ -174,7 +185,8 @@ export class HelpsView {
   /** Does what the advice says, or opens its form. */
   private take(advice: Advice): void {
     if (advice.kind === "nothing") return;
-    if (advice.kind === "look_at_joint") return this.askLook(advice.joint);
+    if (advice.kind === "look_at_joint") return this.ask(advice.joint);
+    if (advice.kind === "touch_table") return this.ask("table");
     const at = { measure_length: "length", touch_mark: "mark", state_relation: "relation" } as const;
     const name = at[advice.kind];
     const form = { length: this.length, mark: this.mark, relation: this.relation }[name];

@@ -29,6 +29,17 @@ pub fn with_knowledge(
     cameras: &[&str],
     recorder: Recorder,
 ) -> Arm {
+    opened(name, knowledge, cameras, recorder, false)
+}
+
+/// The arm on a hard table, or in the air.
+pub fn opened(
+    name: &str,
+    knowledge: Knowledge,
+    cameras: &[&str],
+    recorder: Recorder,
+    sim_table: bool,
+) -> Arm {
     let motors = format!("sim:{name}");
     let folder = std::env::temp_dir().join("ke-arm-test");
     let cameras: Vec<String> = cameras.iter().map(|c| c.to_string()).collect();
@@ -38,6 +49,7 @@ pub fn with_knowledge(
         plugins: &folder,
         allowed: &[],
         sim_shape: None,
+        sim_table,
     })
     .unwrap();
     Arm::new(Parts {

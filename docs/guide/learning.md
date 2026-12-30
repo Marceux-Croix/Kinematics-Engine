@@ -30,11 +30,17 @@ the others:
 | Help | What you do |
 |---|---|
 | Look again at a joint | Make sure that the area is clear. The robot moves that joint again, and the webcams watch |
+| Touch the table | Check that only the table is near the robot, that nobody is near it, and that you can reach its power switch. The robot touches the table gently with its tip, in several places |
 | Measure a length | Measure the distance between the center lines of two joints with a ruler, and enter it |
 | Say how two axes lie | Choose parallel, right angle or axes meet. Do this only if you know it from how the robot was made |
 | Touch a fixed mark | Put a small mark on the table. Bring the same spot of the robot to it from two or more directions; five is better |
 
-The window lists what you told the program and whether it fits. A fact that does not fit is not used. You can remove
+The program first tries by itself and only then asks you for facts. The touches of the table were tested **in
+simulation only**, and they make the model [only a little more exact](../methods/touches.md#test). If the program
+does not know how low the robot can safely go, if you marked boxes, or if too few touches come, it says why and
+changes nothing. Stop ends the touches at once.
+
+The window lists the extra facts and whether each one fits. A fact that does not fit is not used. You can remove
 each one. The [method](../methods/outside-evidence.md) shows how the program uses these facts.
 
 ## Where to put the webcam

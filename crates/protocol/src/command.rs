@@ -30,6 +30,12 @@ pub enum Command {
         /// The joint to look at.
         joint: usize,
     },
+    /// Touches the table with the tip, gently and several times, and keeps the contacts as a
+    /// fact. Moves motors.
+    TouchTable {
+        /// A person confirmed that only the table is near the machine.
+        only_the_table_is_near: bool,
+    },
     /// Adds the measured distance between the axes of two turning joints.
     AddLength {
         /// The two joints.
@@ -280,6 +286,12 @@ mod tests {
             (
                 r#"{"type":"look_at_joint","joint":1}"#,
                 Command::LookAtJoint { joint: 1 },
+            ),
+            (
+                r#"{"type":"touch_table","only_the_table_is_near":true}"#,
+                Command::TouchTable {
+                    only_the_table_is_near: true,
+                },
             ),
             (
                 r#"{"type":"add_length","joints":[0,1],"millimeters":120}"#,

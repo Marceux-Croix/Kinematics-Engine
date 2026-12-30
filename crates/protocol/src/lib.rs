@@ -10,6 +10,6 @@ pub use command::{Answer, Command};
 pub use helps::{Advice, FactReport, FactShape, FactStatus, Helps, Relation, Step};
 pub use plugin::{ControlInfo, ControlShape, PluginInfo, PluginKind};
 pub use report::{
-    ArmState, Draft, DraftLine, DraftPose, Hello, Measurable, OutputValue, Preview, Running,
+    ArmState, Draft, DraftLine, DraftPose, Hello, Job, Measurable, OutputValue, Preview, Running,
     TipMark, ToWindow,
 };

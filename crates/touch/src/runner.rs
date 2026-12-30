@@ -6,27 +6,20 @@
 use crate::{
     Allowance, Contact, Failed, Problem, Report, TouchError,
     descent::{Met, Way, touch_twice},
-    far_end::far_end,
     machine::Machine,
     motors::Motors,
     plan::{Approach, Heights, plan, plan_first},
+    ready::{Ready, ready},
     travel::travel,
-    uncertainty::{size, tip_uncertainty},
 };
 use device::MotorBus;
 use mechanism::Mechanism;
 use motion::{ContactChecker, Surroundings, find_path};
 use std::time::Duration;
 
-/// The clearance of free moves: this many times the usual error of the tip, and at least this share
-/// of the size of the machine.
-const SURE: f64 = 2.0;
-const LEAST: f64 = 0.02;
 /// Space under all parts but the tip at a contact, as a share of the size. It is less than the
 /// clearance, because the parts near the tip share most of its error.
 const ROOM: f64 = 0.02;
-/// With a clearance above this share of the size, the machine must be learned better first.
-const MOST: f64 = 0.1;
 /// Largest speed of the tip on the way down, as a share of the size for each second.
 const FALL: f64 = 0.02;
 /// How far below the free height the surface is searched, as a share of the size.
@@ -66,15 +59,18 @@ impl Toucher<'_> {
     /// Collects contacts. An error means that nothing has moved. When the run ends early, the report
     /// says why and has the contacts until then.
     pub fn run(&mut self) -> Result<Report, TouchError> {
+        self.run_with(&mut |_| {})
+    }
+
+    /// Like `run`, and tells after each place the share of the allowed contacts that is done.
+    pub fn run_with(&mut self, progress: &mut dyn FnMut(f64)) -> Result<Report, TouchError> {
         self.allowance.check()?;
-        let tip = far_end(self.model).ok_or(TouchError::NoTip)?;
-        // The estimator counts the parts from the first one that moves.
-        let link = tip.link.0.checked_sub(1).ok_or(TouchError::NoTip)?;
-        let size = size(self.model, &tip);
-        let clearance = (SURE * tip_uncertainty(self.model, &tip)).max(LEAST * size);
-        if clearance.is_nan() || clearance > MOST * size {
-            return Err(TouchError::TooUncertain);
-        }
+        let Ready {
+            tip,
+            link,
+            size,
+            clearance,
+        } = ready(self.model)?;
         let mut motors = Motors::new(self.bus, self.wait, self.model)?;
         let here = motors.read()?.positions;
         let mut run = Run {
@@ -98,7 +94,7 @@ impl Toucher<'_> {
             return Err(TouchError::NoPlace);
         }
         motors.limit(self.allowance.speed, self.allowance.torque)?;
-        run.report.ended = run.collect(&mut motors, first, heights).err();
+        run.report.ended = run.collect(&mut motors, first, heights, progress).err();
         Ok(run.report)
     }
 }
@@ -163,10 +159,13 @@ impl Run<'_> {
         motors: &mut Motors,
         first: Vec<Approach>,
         heights: Heights,
+        progress: &mut dyn FnMut(f64),
     ) -> Result<(), TouchError> {
+        let allowed = self.allowance.contacts as f64;
         let tries = first.len();
         for (number, approach) in first.into_iter().enumerate() {
             self.contact(motors, &approach, heights, number)?;
+            progress((number + 1) as f64 / allowed);
             if !self.report.contacts.is_empty() {
                 break;
             }
@@ -177,6 +176,7 @@ impl Run<'_> {
         let mut missed = 0;
         for (number, approach) in self.plan(heights, left).into_iter().enumerate() {
             self.contact(motors, &approach, heights, used + number)?;
+            progress((used + number + 1) as f64 / allowed);
             let last = self.report.failed.last();
             let is_miss = last.is_some_and(|failed| {
                 failed.number == used + number && failed.problem == Problem::NothingThere

@@ -5,7 +5,8 @@
 
 use super::facts::{Fact, Facts};
 use estimator::{
-    AxisRelation, MeasuredLength, OutsideEvidence, RelationKind, TouchedMark, Verdict, Verdicts,
+    AxisRelation, MeasuredLength, OutsideEvidence, RelationKind, TouchedMark, TouchedSurface,
+    Verdict, Verdicts,
 };
 use mechanism::{JointId, Mechanism, MotorAddress};
 use protocol::Relation;
@@ -34,10 +35,33 @@ pub fn number_in(old: &Mechanism, new: &Mechanism, joint: usize) -> Option<usize
     shared(new).get(rank).copied()
 }
 
+/// The millimeters of one unit of the model, from its size or else from a length that the
+/// person measured. `None` when neither is known.
+pub fn millimeters_per_unit(model: &Mechanism, facts: &Facts) -> Option<f64> {
+    if let Some(scale) = &model.millimeters_per_unit {
+        return Some(scale.value);
+    }
+    let apart = model.measurable_distances();
+    facts.iter().find_map(|(_, fact)| match fact {
+        Fact::Length {
+            joints: [a, b],
+            millimeters,
+            ..
+        } => apart.iter().find_map(|&([c, d], distance)| {
+            let same = [c.0, d.0] == [*a, *b] || [c.0, d.0] == [*b, *a];
+            (same && distance > 0.0).then(|| millimeters / distance)
+        }),
+        _ => None,
+    })
+}
+
 /// The facts in the form of the calculation, and their numbers in the order of the verdicts.
-pub fn evidence(facts: &Facts) -> (OutsideEvidence, Vec<u32>) {
+/// `millimeters_per_unit` turns the error of contacts into millimeters. Without any length the
+/// calculation does not read it.
+pub fn evidence(facts: &Facts, millimeters_per_unit: Option<f64>) -> (OutsideEvidence, Vec<u32>) {
     let mut evidence = OutsideEvidence::default();
     let [mut lengths, mut marks, mut relations] = [vec![], vec![], vec![]];
+    let mut surfaces = vec![];
     for (id, fact) in facts.iter() {
         match fact {
             Fact::Length {
@@ -64,6 +88,18 @@ pub fn evidence(facts: &Facts) -> (OutsideEvidence, Vec<u32>) {
                     error: *error,
                 });
             }
+            Fact::Table {
+                joint,
+                contacts,
+                error,
+            } => {
+                surfaces.push(id);
+                evidence.surfaces.push(TouchedSurface {
+                    link: *joint,
+                    touches: contacts.clone(),
+                    error: *error * millimeters_per_unit.unwrap_or(1.0),
+                });
+            }
             Fact::Relation {
                 joints,
                 relation,
@@ -83,14 +119,15 @@ pub fn evidence(facts: &Facts) -> (OutsideEvidence, Vec<u32>) {
         }
     }
     // The order of `Verdicts`, which `in_order` reads.
-    let order = [lengths, marks, relations].concat();
+    let order = [lengths, marks, surfaces, relations].concat();
     (evidence, order)
 }
 
 /// Each verdict with the number of its fact. `order` is the second answer of `evidence`.
 pub fn in_order(verdicts: Verdicts, order: &[u32]) -> Vec<(u32, Verdict)> {
     let all = verdicts.lengths.into_iter();
-    let all = all.chain(verdicts.marks).chain(verdicts.relations);
+    let all = all.chain(verdicts.marks).chain(verdicts.surfaces);
+    let all = all.chain(verdicts.relations);
     order.iter().copied().zip(all).collect()
 }
 
@@ -138,15 +175,23 @@ mod tests {
             tolerance: None,
         });
         let length = facts.set_length([0, 1], 10.0, 1.0);
-        let (evidence, order) = evidence(&facts);
+        let table = facts.set_table(Fact::Table {
+            joint: 2,
+            contacts: vec![vec![0.0]],
+            error: 0.002,
+        });
+        let (evidence, order) = evidence(&facts, Some(1000.0));
         assert_eq!((evidence.lengths.len(), evidence.relations.len()), (1, 1));
-        assert_eq!(order, [length, relation]);
+        assert_eq!(evidence.surfaces[0].error, 2.0);
+        assert_eq!(order, [length, table, relation]);
         let verdicts = Verdicts {
             lengths: vec![Verdict::Unusable("a".into())],
             relations: vec![Verdict::Unusable("b".into())],
+            surfaces: vec![Verdict::Unusable("c".into())],
             ..Verdicts::default()
         };
         let back = in_order(verdicts, &order);
-        assert_eq!(back[1], (relation, Verdict::Unusable("b".into())));
+        assert_eq!(back[1], (table, Verdict::Unusable("c".into())));
+        assert_eq!(back[2], (relation, Verdict::Unusable("b".into())));
     }
 }

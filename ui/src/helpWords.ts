@@ -14,7 +14,11 @@ export const RELATIONS: Record<Relation, { choice: string; says: string }> = {
   meeting: { choice: "Axes meet", says: "meet" },
 };
 
-/** One line that says what the user gave. */
+/** What the program does in a second look (a joint number) or at the table. */
+export const watchTitle = (target: number | "table", model: Mechanism | null): string =>
+  target === "table" ? "Touching the table" : `Looking at ${jointName(model, target)}`;
+
+/** One line that says what a fact is. */
 export function factTitle(fact: Fact, model: Mechanism | null): string {
   const name = (joint: number) => jointName(model, joint);
   switch (fact.kind) {
@@ -26,6 +30,8 @@ export function factTitle(fact: Fact, model: Mechanism | null): string {
       const [a, b] = fact.joints.map(name);
       return `Axes of ${a} and ${b} ${RELATIONS[fact.relation].says}`;
     }
+    case "table":
+      return `Touches of the table: ${fact.contacts} contacts`;
     case "mark":
       return `Mark for ${name(fact.joint)}: ${fact.touches} ${fact.touches === 1 ? "touch" : "touches"}`;
   }
@@ -36,6 +42,8 @@ export function adviceButton(advice: Advice, model: Mechanism | null): string | 
   switch (advice.kind) {
     case "nothing":
       return null;
+    case "touch_table":
+      return "Touch the table";
     case "look_at_joint":
       return `Look again at ${jointName(model, advice.joint)}`;
     case "measure_length":

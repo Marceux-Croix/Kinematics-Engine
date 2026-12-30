@@ -19,6 +19,7 @@ nalgebra = { version = "0.35.0", features = ["serde-serialize"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = "1.0.157"
 sim = { workspace = true }
+touch = { workspace = true }
 estimator = { workspace = true }
 learner = { workspace = true }
 motion = { workspace = true }

@@ -15,6 +15,9 @@ impl Arm {
             Command::Learn => self.learn(),
             Command::LookAgain => self.look_again(),
             Command::LookAtJoint { joint } => self.look_at_joint(joint),
+            Command::TouchTable {
+                only_the_table_is_near,
+            } => self.touch_table(only_the_table_is_near),
             Command::AddLength {
                 joints,
                 millimeters,
@@ -155,6 +158,10 @@ impl Arm {
             learning.cancel();
         }
         self.helps.looking = None;
+        if std::mem::take(&mut self.helps.touching) {
+            // A run that is stopped can stand close to the table.
+            self.lower_floor(vec![]);
+        }
         self.drafts.clear();
         self.bus.stop().map_err(|error| error.to_string())
     }

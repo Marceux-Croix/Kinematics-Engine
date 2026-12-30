@@ -4,8 +4,8 @@ After learning, the program can touch the table with the tip of the machine, man
 [facts from outside the pictures](outside-evidence.md) that make the learned model a little more exact. No sensor is
 needed: the motors feel the table.
 
-This was tested **in simulation only**. How exact the contacts are on a real arm is not known. No screen starts it
-yet.
+This was tested **in simulation only**. How exact the contacts are on a real arm is not known. The measured
+[gain is small](#test).
 
 - A **joint** is a place where two parts move against each other. Its **axis** is the line that it turns about.
 - The **tip** is the far end of the last part.
@@ -29,6 +29,23 @@ flowchart LR
   E --> F[Up]
   F --> B
 ```
+
+## In the program
+
+The Model screen offers **Touch the table** as an advice and under **More ways to help**, after a second look at the
+joint and before it asks a person for facts. The command `touch_table` does the same.
+
+- A person confirms first that only the table is near the machine.
+- The speed is 0.4 radians per second, the torque 70% of the rated torque, and there are at most 16 contacts. At the
+  end, also after a failure or Stop, the motors get their own limits back.
+- The free height is the lowest place that the machine reached while it learned. Without it, or with marked boxes,
+  the program refuses, because the run does not look for boxes.
+- With at least 7 contacts, they become one fact, which takes the place of an earlier one and can be removed. With
+  fewer, nothing changes, and the program says why.
+- Stop ends the run at once, and no contact is kept.
+
+The advice comes once for each learning run. It does not come for a model that is too uncertain, or when no joint in
+doubt carries the tip.
 
 ## The permission
 
@@ -200,4 +217,5 @@ Each row is one case and what happens.
 `crates/touch/src/descent.rs`, `crates/touch/src/feel.rs`, `crates/touch/src/travel.rs`,
 `crates/touch/src/machine.rs`, `crates/touch/src/motors.rs`, `crates/touch/src/far_end.rs`,
 `crates/touch/src/uncertainty.rs`, `crates/touch/src/allowance.rs`, `crates/touch/src/report.rs`,
-`crates/touch/src/error.rs`
+`crates/touch/src/error.rs`, `crates/touch/src/ready.rs`, `crates/workbench/src/helps/table.rs`,
+`crates/workbench/src/helps/contacts.rs`, `crates/workbench/src/arm/helps_table.rs`

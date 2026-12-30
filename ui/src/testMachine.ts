@@ -33,6 +33,7 @@ export const ready: ArmState = {
   tip: null,
   motors: [],
   mode: "ready",
+  job: null,
   learning: null,
   running: null,
   busy: false,

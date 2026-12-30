@@ -3,7 +3,7 @@
 import { button, drawer, make } from "../elements";
 import { FactList } from "../factList";
 import { summary } from "../jointFacts";
-import { jointName } from "../helpWords";
+import { watchTitle } from "../helpWords";
 import { LearningView } from "../learningView";
 import type { LookWatch } from "../lookWatch";
 import { PluginList } from "../pluginList";
@@ -35,7 +35,7 @@ export class LearnPanel implements Panel {
   private readonly plugins: PluginList[];
 
   /** `send` passes a command to the program; `go` opens another screen; `look` follows a
-   * second look at a joint, which is not a learning run. */
+   * second look or the touches of the table, which are not a learning run. */
   constructor(
     send: Send,
     private readonly go: (screen: string) => void,
@@ -62,7 +62,7 @@ export class LearnPanel implements Panel {
   /** Returns the title and text, for before, during and after the learning. */
   head({ learning }: ArmState, { learned, model }: Hello) {
     if (this.look.isRunning) {
-      const title = `Looking at ${jointName(model, this.look.joint!)}`;
+      const title = watchTitle(this.look.target!, model);
       return { title, lead: "The machine moves. Stay near the Stop button." };
     }
     if (learning !== null) {
@@ -98,9 +98,9 @@ export class LearnPanel implements Panel {
   }
 
   /** Shows the progress of the learning and the positions of the joints. */
-  state({ learning, motors, joints }: ArmState): void {
-    // A second look has its progress on the Model screen, and must not count as learning time.
-    if (!this.look.isRunning) this.wait.update(learning, joints.length || motors.length);
+  state({ job, learning, motors, joints }: ArmState): void {
+    // The other jobs show their progress on the Model screen, and must not count as learning time.
+    if ((job?.kind ?? "learning") === "learning") this.wait.update(learning, joints.length || motors.length);
     this.facts.element.hidden = !this.hasModel || learning !== null;
     this.facts.update(joints);
     this.again.hidden = learning !== null;

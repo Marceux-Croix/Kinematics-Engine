@@ -88,6 +88,10 @@ struct Options {
     #[arg(long)]
     sim_shape: Option<String>,
 
+    /// Puts a simulated arm on a hard table, which it can then touch.
+    #[arg(long)]
+    sim_table: bool,
+
     /// Keeps the pictures of each learning run in the session record. They need
     /// about 1.3 GB for each camera and run.
     #[arg(long)]
@@ -108,6 +112,7 @@ async fn main() -> anyhow::Result<()> {
         plugins: &options.plugins,
         allowed: &options.allow_program,
         sim_shape: options.sim_shape.as_deref(),
+        sim_table: options.sim_table,
     })?;
     let pictures = pictures::start(devices.cameras);
     let recorder = record::Recorder::start(&options.sessions, &pictures.cameras, &devices.motors)?;

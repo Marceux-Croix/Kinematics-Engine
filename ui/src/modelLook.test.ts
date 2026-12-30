@@ -21,7 +21,7 @@ test("the screen asks before the machine moves, and shows the look until Stop", 
   expect(look.phase).toBe("returning");
   expect(panel.head(ready, message).title).toBe("Looking at joint 3");
   expect(panel.action(ready, message)).toBeNull();
-  panel.state({ ...ready, learning: 0.5 });
+  panel.state({ ...ready, job: { kind: "look_at_joint", joint: 2 }, learning: 0.5 });
   panel.refused();
   expect(look.phase).toBe("looking");
   panel.state({ ...ready, mode: "stopped" });

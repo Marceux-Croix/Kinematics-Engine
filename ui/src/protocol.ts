@@ -207,6 +207,11 @@ export interface Motor {
 /** The two ends of a line on a picture, each as x and y in fractions of the picture's size. */
 export type Line = [[number, number], [number, number]];
 
+/** A job that moves the machine on its own. */
+export type Job =
+  | { kind: "learning" | "touch_table" }
+  | { kind: "look_at_joint"; joint: number };
+
 /** The present state of the machine, sent again and again. */
 export interface ArmState {
   type: "state";
@@ -223,7 +228,9 @@ export interface ArmState {
   /** Locked until the user confirms that the area is clear; guiding while a hand leads the
    * machine. */
   mode: "locked" | "ready" | "guiding" | "stopped";
-  /** Share of the learning that is done, while the arm learns. */
+  /** The job that runs, or null. */
+  job: Job | null;
+  /** Share of the job that is done, while the arm learns, looks again or touches the table. */
   learning: number | null;
   /** The motion that runs now. `step` is null for a single move. */
   running: { step: number | null; paused: boolean } | null;
