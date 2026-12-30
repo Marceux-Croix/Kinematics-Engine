@@ -296,7 +296,8 @@ fn step(design: &ArmDesign, state: &mut State, holding: &[f64]) {
             }
             _ => stops,
         };
-        let holding = holding[index] * ratio.signum();
+        // A motor that turns farther than its joint needs less torque for the same work.
+        let holding = holding[index] * ratio;
         let before = servo.clone();
         servo.step(STEP, holding, stops);
         let reached = to_joint(design, index, servo.position);
