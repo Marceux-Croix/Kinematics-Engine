@@ -194,3 +194,102 @@ fn blocks((part, own): (usize, &Part)) -> Vec<Mutex<Block>> {
     };
     cubes.chunks(BLOCK).map(block).collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mask::{Mark, Mask};
+    use mechanism::{Learned, Link};
+    use nalgebra::Vector3;
+    use sim::{desktop_arm, webcam};
+
+    const SIZE: [usize; 2] = [640, 360];
+
+    /// Places all over a bar of length 1 and width 0.2 along the x axis.
+    fn bar() -> Vec<Point3<f64>> {
+        let place = |at: usize| {
+            let [x, y, z] = [at % 101, at / 101 % 11, at / 1111].map(|side| side as f64);
+            Point3::new(0.01 * x, 0.02 * y - 0.1, 0.02 * z - 0.1)
+        };
+        (0..101 * 11 * 11).map(place).collect()
+    }
+
+    /// A machine whose only moving part is the bar, which turns about the z axis.
+    fn machine() -> Mechanism {
+        let mut joint = desktop_arm().mechanism.joints[0].clone();
+        joint.origin.value = Isometry3::identity();
+        joint.axis.value = Vector3::z();
+        let corners = bar()
+            .into_iter()
+            .filter(|p| p.y.abs() > 0.099 && p.z.abs() > 0.099);
+        let part = |name: &str| Link {
+            name: name.into(),
+            points: vec![],
+            shape: vec![],
+        };
+        let bar = Link {
+            points: corners.map(|p| Learned::estimated(p, 0.0)).collect(),
+            shape: vec![(Point3::origin(), Point3::new(1.0, 0.0, 0.0), 0.1)],
+            ..part("bar")
+        };
+        let eye = Point3::new(3.0, 0.0, 1.5);
+        let size = SIZE.map(|side| side as u32);
+        Mechanism {
+            links: vec![part("base"), bar],
+            joints: vec![joint],
+            cameras: vec![webcam("test", eye, Point3::origin(), 60.0, size)],
+            ..Default::default()
+        }
+    }
+
+    /// One look for each angle. Pixels away from the bar get the mark `elsewhere`.
+    fn sights(machine: &Mechanism, elsewhere: Mark) -> Vec<Sight> {
+        let sight = |turn: usize| {
+            let positions = vec![turn as f64 * 0.1];
+            let pose = link_poses(machine, &positions).unwrap()[1];
+            let mut marks = vec![elsewhere; SIZE[0] * SIZE[1]];
+            for place in bar() {
+                let pixel = machine.cameras[0].project(&(pose * place)).unwrap();
+                let [x, y] = [pixel.x as usize, pixel.y as usize];
+                for row in y - 2..=y + 2 {
+                    marks[row * SIZE[0] + x - 2..=row * SIZE[0] + x + 2].fill(Mark::Machine);
+                }
+            }
+            Sight {
+                camera: 0,
+                positions,
+                mask: Mask::new(SIZE[0], &marks),
+                shrink: 1,
+            }
+        };
+        (0..63).map(sight).collect()
+    }
+
+    fn carved(elsewhere: Mark) -> Solid {
+        let machine = machine();
+        let sights = sights(&machine, elsewhere);
+        let looks = Looks::new(&machine, &sights).unwrap();
+        looks.carve(&[1], 1.0).remove(0).unwrap()
+    }
+
+    #[test]
+    fn the_bar_stays_and_the_space_past_its_edges_goes() {
+        let solid = carved(Mark::Free);
+        let at = |place: Point3<f64>| {
+            let cell = (place - solid.grid.first) / solid.grid.step;
+            let [x, y, z] = [0, 1, 2].map(|axis| cell[axis].round() as usize);
+            solid.cubes[(z * solid.grid.size[1] + y) * solid.grid.size[0] + x]
+        };
+        assert!(bar().into_iter().all(|place| at(place) == Cube::Kept));
+        // The camera looks down, so it sees past the upper edges from many sides.
+        for side in [-0.135, 0.135] {
+            assert_eq!(at(Point3::new(0.6, side, 0.135)), Cube::Carved);
+        }
+    }
+
+    #[test]
+    fn unknown_pixels_carve_nothing() {
+        let solid = carved(Mark::Unknown);
+        assert!(solid.cubes.iter().all(|&cube| cube != Cube::Carved));
+    }
+}

@@ -164,8 +164,8 @@ The new shapes are too large in three places:
 - The second part of the two large arms is up to 13% of the arm's length too far out at one end. The cameras see
   the parts near the base from the fewest sides.
 - Near a joint, a part also gets some material of its neighbor. So the shapes of neighbors, and perhaps of the
-  next part but one, can overlap at positions that the machine has already taken. A contact check must leave out pairs that touch
-  at such positions.
+  next part but one, can overlap at positions that the machine has already taken. A contact check must leave
+  out pairs that touch at such positions.
 
 **Time.** The work uses at most four processors. While the computer was busy with other work, 120 pictures took 10 to
 16 seconds, and 500 pictures of two webcams with 1920 pixels took 83 seconds. With less other work, 120 pictures took 4
