@@ -77,7 +77,7 @@ fn solve_from(
     noise: f64,
     geared: bool,
 ) -> Result<Fit, FitError> {
-    let hold = |options: Options| match start {
+    let hold = |options: Options<'static>| match start {
         Start::AnyLens => options,
         Start::UsualLens => Options {
             free: Free::EverythingButLenses,
@@ -151,7 +151,7 @@ fn take_back_points(mut fit: Fit, seen: &Observations, single: &Observations, no
 }
 
 /// Returns the settings for the last solution, when the answer is nearly right.
-pub(crate) fn fine_options(noise: f64) -> Options {
+pub(crate) fn fine_options(noise: f64) -> Options<'static> {
     Options {
         fades: true,
         ..options(noise, 60, 0.5, Free::Everything)
@@ -159,13 +159,18 @@ pub(crate) fn fine_options(noise: f64) -> Options {
 }
 
 /// Returns the settings for a start that is far from its answer.
-pub(crate) fn rough_options(noise: f64) -> Options {
+pub(crate) fn rough_options(noise: f64) -> Options<'static> {
     options(noise, 40, 2.0, Free::Everything)
 }
 
 /// Returns the settings of the solver. `looseness` is large for a rough start: large errors
 /// then still pull the answer into place. The error limit is `4 * looseness * noise` pixels.
-pub(crate) fn options(noise: f64, iterations: usize, looseness: f64, free: Free) -> Options {
+pub(crate) fn options(
+    noise: f64,
+    iterations: usize,
+    looseness: f64,
+    free: Free,
+) -> Options<'static> {
     Options {
         iterations,
         enough: 1e-9,
@@ -174,6 +179,7 @@ pub(crate) fn options(noise: f64, iterations: usize, looseness: f64, free: Free)
         lens_prior: 30.0 * noise * noise * looseness,
         gear_prior: 4.0 * noise * noise,
         free,
+        facts: None,
     }
 }
 
@@ -298,6 +304,7 @@ pub(crate) fn blank_fit(
         pixel_error: f64::INFINITY,
         noise,
         covariance: None,
+        unproven: vec![],
     }
 }
 

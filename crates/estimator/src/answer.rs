@@ -32,7 +32,7 @@ use crate::{
     second_part::may_have_second_part,
     separate::with_single_moves,
     settle_linkage::{settle_linkage, with_columns},
-    solver::{covariance, solve},
+    solver::{Options, covariance, solve},
     straight::may_slide,
 };
 use mechanism::JointKind;
@@ -370,9 +370,16 @@ pub fn refine(fit: &Fit, seen: &Observations, noise: f64) -> Fit {
 /// Solves again with more data as `refine` does, and then checks each joint, so that
 /// `Fit::doubt` tells which ones need more data.
 pub fn examine(fit: &Fit, seen: &Observations, noise: f64) -> Fit {
-    let mut fit = refine(fit, seen, noise);
+    let fit = refine(fit, seen, noise);
     let seen = &fit.structure.as_joints(seen);
-    (fit.disagreement, fit.shared_tilt) = disagreement(&fit, seen, &fine_options(noise));
+    compared(fit, seen, &fine_options(noise))
+}
+
+/// Returns a solved answer with a new check of each joint. `seen` has one column of movements
+/// for each joint.
+pub(crate) fn compared(mut fit: Fit, seen: &Observations, options: &Options) -> Fit {
+    (fit.disagreement, fit.shared_tilt) = disagreement(&fit, seen, options);
     fit.too_small = too_small(&fit, seen);
+    fit.unproven.clear();
     fit
 }

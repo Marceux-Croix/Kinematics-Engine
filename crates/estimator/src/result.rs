@@ -270,7 +270,7 @@ fn root_frame(fit: &Fit) -> Isometry3<f64> {
 /// sliding joint has no line, so its origin is a point on its link: the one nearest the joint
 /// before it, or for a joint on the base the one farthest from the middle, which is an end of
 /// the link.
-fn anchor(fit: &Fit, motor: usize) -> Point3<f64> {
+pub(crate) fn anchor(fit: &Fit, motor: usize) -> Point3<f64> {
     let points: Vec<_> = points_on(fit, motor)
         .into_iter()
         .map(|(_, point)| point)

@@ -93,6 +93,9 @@ pub struct Fit {
     /// of the camera, joint and pin unknowns, in the order of `apply`. `None` when it was not
     /// calculated for the present numbers.
     pub covariance: Option<DMatrix<f64>>,
+    /// For each joint, why it was in doubt before measured facts were used, when these facts
+    /// say too little about its axis to end the doubt (see `refine_with`). Empty without facts.
+    pub unproven: Vec<Option<&'static str>>,
 }
 
 /// The largest difference (radians, 3 degrees) between the axes that parts of the data give for
@@ -175,7 +178,8 @@ impl Fit {
         } else if self.rivals[motor].is_some() {
             Some("two answers fit equally well; move the camera to the side")
         } else {
-            None
+            let unproven = |&m: &usize| self.unproven.get(m).copied().flatten();
+            chain.iter().find_map(unproven)
         }
     }
 
@@ -531,6 +535,7 @@ mod tests {
             pixel_error: 0.3,
             noise: 0.4,
             covariance: None,
+            unproven: vec![],
         }
     }
 
@@ -538,6 +543,17 @@ mod tests {
     fn one_joint_in_doubt_leaves_the_others_known() {
         let fit = fit([0.02, 0.02, 0.5]);
         assert!(fit.doubt(0).is_none() && fit.doubt(2).is_some());
+    }
+
+    #[test]
+    fn an_unproven_joint_keeps_its_doubt_and_passes_it_on() {
+        let mut fit = fit([0.02; 3]);
+        fit.structure.parent = vec![None, Some(0), None];
+        fit.unproven = vec![Some("why"), None, None];
+        assert_eq!(
+            [0, 1, 2].map(|j| fit.doubt(j)),
+            [Some("why"), Some("why"), None]
+        );
     }
 
     #[test]

@@ -4,6 +4,7 @@
 
 pub mod linkage;
 pub mod machine;
+pub mod outside;
 
 use estimator::{Fit, Observations, Track};
 use mechanism::{CameraModel, link_poses};

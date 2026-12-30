@@ -15,7 +15,8 @@
 //!   answer against other possible ones (`mirror`, `kinds`, `agreement`, and the `linkage`
 //!   modules).
 //! - `best_next`, `best_for_motor` and `most_telling` tell which pose would teach the most.
-//! - `refine` and `examine` add new data to an answer.
+//! - `refine` and `examine` add new data to an answer. `refine_with` also adds facts from
+//!   outside the pictures, such as measured lengths and touches.
 //! - `to_mechanism` changes the answer to the machine model that the rest of the program uses.
 //!
 //! Words that the whole crate uses:
@@ -35,15 +36,21 @@
 mod agreement;
 mod align;
 mod answer;
+mod assisted;
+mod axis_gap;
 mod axis_start;
 mod best_branches;
 mod bodies;
 mod cameras;
+mod choose_facts;
 mod coupled;
 mod dolly;
 mod drives;
 mod evidence;
 mod expected_places;
+mod fact;
+mod fact_reach;
+mod facts;
 mod far_view;
 mod flat_ring;
 mod front;
@@ -65,6 +72,7 @@ mod model;
 mod next_pose;
 mod observations;
 mod order;
+mod outside_evidence;
 mod own_motion;
 mod parallel;
 mod part_motion;
@@ -72,6 +80,7 @@ mod patch_shapes;
 mod path;
 mod picture_size;
 mod pins;
+mod pixel_trust;
 mod place_errors;
 mod reassign;
 mod relocate;
@@ -90,16 +99,28 @@ mod straight;
 mod structure;
 mod sums;
 mod telling_pose;
+#[cfg(test)]
+mod test_arm;
+mod touched_mark;
+mod touched_surface;
+mod touches;
 mod upright;
+mod usable;
 mod wild_points;
+mod yardstick;
 
 pub use answer::{FitError, examine, fit, refine};
+pub use assisted::{Assisted, Scale, refine_with};
 pub use drives::Share;
 pub use expected_places::expected_places;
 pub use loops::Pin;
 pub use model::Fit;
 pub use next_pose::{NextPose, best_for_motor, best_next};
 pub use observations::{Observations, Track};
+pub use outside_evidence::{
+    AxisRelation, MeasuredLength, Misfit, OutsideEvidence, RelationKind, TouchedMark,
+    TouchedSurface, Unit, Verdict, Verdicts,
+};
 pub use patch_shapes::{PatchShape, patch_shapes};
 pub use relocate::{Sighting, relocate};
 pub use result::to_mechanism;

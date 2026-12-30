@@ -355,6 +355,7 @@ mod tests {
             pixel_error: 0.3,
             noise: 0.3,
             covariance: None,
+            unproven: vec![],
         }
     }
 

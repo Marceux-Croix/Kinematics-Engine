@@ -15,6 +15,7 @@
 
 use crate::{
     Fit, Observations, Screw,
+    facts::Facts,
     model::{CAMERA_SIZE, LENS_SIZE, SCREW_SIZE},
     parallel::on_free_processors,
     residuals::{Motions, error, row},
@@ -23,7 +24,7 @@ use crate::{
 use nalgebra::{DMatrix, DVector, Matrix3, Vector2, Vector3};
 
 /// Settings of one solution.
-pub(crate) struct Options {
+pub(crate) struct Options<'a> {
     /// Most rounds.
     pub iterations: usize,
     /// The search ends when a round lowers the cost by less than this share.
@@ -40,9 +41,11 @@ pub(crate) struct Options {
     pub gear_prior: f64,
     /// Which unknowns may change.
     pub free: Free,
+    /// Facts from outside the pictures.
+    pub facts: Option<&'a Facts>,
 }
 
-impl Options {
+impl Options<'_> {
     /// Returns the cost of one pixel error. `error` is a distance in pixels.
     pub(crate) fn loss(&self, error: f64) -> f64 {
         if self.fades {
@@ -141,7 +144,7 @@ pub(crate) const PENALTY_BEHIND: f64 = 1e4;
 const CLOSE_PULL: f64 = 9e6;
 /// How strongly axes in `Fit::parallel` stay parallel: one degree costs as much as an error of
 /// 30 pixels.
-const TIE_PULL: f64 = 3e6;
+pub(crate) const TIE_PULL: f64 = 3e6;
 
 /// The linear system of one round (the normal equations): products of the derivatives of all
 /// errors.
@@ -199,8 +202,8 @@ fn poses_of(seen: &Observations, track: usize) -> impl Iterator<Item = usize> {
 }
 
 /// Returns the cost that `solve` makes small: the pixel errors, and the charges for unusual
-/// lenses, gear ratios, open loops and axes that are not parallel. Points that the fit does not
-/// use cost nothing here; see `fair_cost`.
+/// lenses, gear ratios, open loops, axes that are not parallel and outside facts that are
+/// missed. Points that the fit does not use cost nothing here; see `fair_cost`.
 pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f64 {
     let motions = Motions::new(fit, seen);
     let losses = on_free_processors(&used_tracks(fit, seen), |&track| {
@@ -246,7 +249,8 @@ pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f
         .iter()
         .map(|pair| across(fit, *pair).norm_squared())
         .sum();
-    pixels + lenses + bends + views + gears + CLOSE_PULL * loops + TIE_PULL * ties
+    let facts = options.facts.map_or(0.0, |facts| facts.cost(fit));
+    pixels + lenses + bends + views + gears + CLOSE_PULL * loops + TIE_PULL * ties + facts
 }
 
 /// Returns the cost for a comparison of two answers. A point on the machine that an answer
@@ -376,6 +380,9 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
             .gemv_tr(CLOSE_PULL, slopes, &closed.gap, 1.0);
     }
     tie(&mut normal, fit);
+    if let Some(facts) = options.facts {
+        facts.add_to(fit, &mut normal.shared, &mut normal.gradient);
+    }
     if fit.moves_several_parts() {
         // No picture shows how far a second camera is shifted along parallel axes. A little
         // more resistance to every change of its numbers stops rounding errors from moving it
@@ -512,9 +519,16 @@ fn eliminate_points(
     }
 }
 
+/// Returns the variance of a pixel in x or y. For random errors that are equal in both, the
+/// middle distance is 1.177 standard deviations.
+pub(crate) fn variance(fit: &Fit) -> f64 {
+    (fit.pixel_error / 1.177).powi(2).max(1e-12)
+}
+
 /// Returns the covariance of the shared unknowns: how uncertain each number is after the fit,
 /// and how the errors depend on each other. Unknowns that are held still get zero. So do
-/// directions that no picture can show, such as the overall size.
+/// directions that no picture can show, such as the overall size. Outside facts count with their
+/// `Pulls`.
 pub(crate) fn covariance(fit: &Fit, seen: &Observations, options: &Options) -> DMatrix<f64> {
     let normal = build(fit, seen, options);
     let mut reduced = normal.shared.clone();
@@ -525,9 +539,7 @@ pub(crate) fn covariance(fit: &Fit, seen: &Observations, options: &Options) -> D
         .map(|block| block.square.try_inverse())
         .collect();
     eliminate_points(&normal, &inverses, &mut reduced, &mut unused);
-    // For random errors that are equal in x and y, the middle distance is 1.177 standard
-    // deviations.
-    let variance = (fit.pixel_error / 1.177).powi(2).max(1e-12);
+    let variance = variance(fit);
     // A held unknown has no error. Its huge entry is also removed because the eigenvalues below
     // are judged against the largest one, and the weak directions would then look like nothing.
     for index in 0..reduced.nrows() {
@@ -572,7 +584,7 @@ pub(crate) fn point_follows(
     seen: &Observations,
     options: &Options,
 ) -> Vec<Option<PointFollows>> {
-    let variance = (fit.pixel_error / 1.177).powi(2).max(1e-12);
+    let variance = variance(fit);
     let follows = |block: PointBlock| {
         let inverse = block.square.try_inverse()?;
         let slope = |(index, pull): &(usize, Vector3<f64>)| (*index, -(inverse * pull));
