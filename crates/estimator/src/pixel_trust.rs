@@ -28,7 +28,7 @@ pub(crate) fn overstated(fit: &Fit) -> f64 {
         debug_assert!(start + SCREW_SIZE <= covariance.nrows());
         let told = covariance[(start, start)] + covariance[(start + 1, start + 1)];
         let seen = fit.direction_apart(joint).powi(2) / BY_CHANCE;
-        (told > 0.0 && seen.is_finite()).then(|| seen / told)
+        (told > 0.0 && seen.is_finite()).then_some(seen / told)
     };
     let joints = (0..fit.screws.len()).filter(|&joint| fit.solved[joint] && !fit.is_passive(joint));
     let mut ratios: Vec<f64> = joints.filter_map(ratio).collect();

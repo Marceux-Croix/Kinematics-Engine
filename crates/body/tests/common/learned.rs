@@ -34,14 +34,8 @@ pub fn learn(case: &Case, scenery: &Scenery) -> Model {
     let mut model = design.mechanism.clone();
     model.cameras = scenery.cameras.clone();
     let first = model.joints.len().saturating_sub(WRONG_JOINTS);
-    for index in first..model.joints.len() {
-        tilt(
-            &mut model,
-            index,
-            design.start[index],
-            case.tilt.to_radians(),
-            &mut rng,
-        );
+    for (index, start) in design.start.iter().enumerate().skip(first) {
+        tilt(&mut model, index, *start, case.tilt.to_radians(), &mut rng);
     }
     let step = scenery.positions.len().div_ceil(TRACKED);
     let looks: Vec<_> = scenery.positions.iter().step_by(step).collect();
