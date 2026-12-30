@@ -108,6 +108,7 @@ The extra terms keep the guess possible. Each row is one of them, with what it d
 | Gear ratio | Pulls weakly to 1 | Most motors turn their joint directly |
 | Loop | Pulls the two halves of a pin together. A gap of 0.1% of the distance costs as much as 3 pixels | A closed loop must stay closed |
 | Parallel axes | Holds axes parallel where gears on one motor turn several parts. 1 degree costs as much as 30 pixels | Such parts turn about parallel axes |
+| Facts from outside the pictures | Pulls the machine toward measured lengths, contacts of the tip and relations between axes, when there are any. [The page about them](outside-evidence.md) gives the weights | They say what the pictures do not show |
 | Point behind the camera | Costs 10,000 for each sighting | It cannot be seen there |
 
 **Files:** `crates/estimator/src/residuals.rs`, `crates/estimator/src/solver.rs`

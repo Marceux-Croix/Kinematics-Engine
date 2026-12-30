@@ -124,6 +124,7 @@ mod tests {
                 position: Some((self.goal - self.droop).max(self.lowest)),
                 velocity: None,
                 load: None,
+                power_watts: None,
                 temperature_celsius: None,
             })
         }

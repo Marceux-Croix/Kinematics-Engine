@@ -71,7 +71,7 @@ The program checks each time the machine is back at the start position after a m
 **When it fails.** After more than 6 new places, or 6 disturbed looks at the start, learning ends: "a camera moves again
 and again; fix it in place".
 
-**File:** `crates/learner/src/routine.rs`
+**Files:** `crates/learner/src/watcher.rs`, `crates/learner/src/routine.rs`
 
 ## After learning
 
