@@ -11,7 +11,7 @@ use nalgebra::{Point3, Vector3};
 /// Number of flat sides.
 const SIDES: usize = 128;
 /// The region reaches this share of the machine's size past the points.
-const PAST: f64 = 0.06;
+const PAST: f64 = 0.09;
 /// Side of a cube as a share of the machine's size.
 pub(crate) const STEP: f64 = 1.0 / 200.0;
 /// Fewest points that say where a part is.
@@ -120,7 +120,8 @@ mod tests {
             (0..grid.len()).any(|at| cubes[at] && (grid.middle(at) - place).norm() < half)
         };
         assert!(points[..4].iter().all(|&point| has(point)));
-        assert!(has([0.5, 0.1, 0.05]) && !has([0.5, 0.1, 0.1]));
+        // It reaches far enough past them for a side that no camera saw.
+        assert!(has([0.5, 0.1, 0.08]) && !has([0.5, 0.1, 0.13]));
         assert!(!has([0.0, 1.0, 0.0]));
     }
 

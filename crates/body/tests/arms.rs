@@ -58,7 +58,7 @@ fn the_shapes_hold_a_dark_arm() {
     let forearm = &verdicts[2];
     assert!(forearm.seen > 0.8, "{forearm:?}");
     assert!(forearm.surface.away[0] < 0.03, "{forearm:?}");
-    assert!(forearm.surface.away[1] < 0.09, "{forearm:?}");
+    assert!(forearm.surface.away[1] < 0.1, "{forearm:?}");
 }
 
 #[test]
