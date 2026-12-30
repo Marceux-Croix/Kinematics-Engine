@@ -4,7 +4,7 @@
 
 mod files;
 mod model;
-mod quiet_threads;
+mod pool;
 mod shrink;
 mod tracker;
 

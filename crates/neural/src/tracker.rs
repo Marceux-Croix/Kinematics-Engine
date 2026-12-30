@@ -3,7 +3,7 @@
 use crate::{
     Model, ModelError,
     model::{Features, Found},
-    shrink::{shrink, to_large, to_small},
+    shrink::{to_large, to_small},
 };
 use std::{
     iter,
@@ -22,6 +22,7 @@ const SURE: f32 = 0.9;
 /// of `docs/trials/tracker-comparison.md`.
 const BLUR: f64 = 2.5;
 
+/// Follows points of one camera with the neural network.
 pub struct NeuralTracker {
     model: Arc<Model>,
     /// Why the network stopped working. After that no point is seen.
@@ -31,6 +32,7 @@ pub struct NeuralTracker {
     since: Vec<Features>,
 }
 
+/// What is kept of the first picture.
 struct Start {
     features: Features,
     /// The points in the small picture. The first ones have clear detail and can be made
@@ -40,6 +42,7 @@ struct Start {
 }
 
 impl NeuralTracker {
+    /// `fault` receives the first error of the network, for the caller to read.
     pub fn new(model: Arc<Model>, fault: Arc<Mutex<Option<String>>>) -> Self {
         Self {
             model,
@@ -49,6 +52,7 @@ impl NeuralTracker {
         }
     }
 
+    /// Keeps the first error of the network in `fault`.
     fn note(&self, error: &ModelError) {
         let mut fault = self.fault.lock().expect("no panic while locked");
         fault.get_or_insert(error.to_string());
@@ -65,6 +69,7 @@ impl NeuralTracker {
             .collect())
     }
 
+    /// Prepares the first picture. The points have pixel centers at whole numbers.
     fn begin(
         &self,
         first: Gray,
@@ -72,7 +77,7 @@ impl NeuralTracker {
         plain: Vec<[f32; 2]>,
     ) -> Result<Start, ModelError> {
         Ok(Start {
-            features: self.model.features(&shrink(&first))?,
+            features: self.model.features(std::slice::from_ref(&first))?.remove(0),
             points: clear
                 .iter()
                 .chain(&plain)
@@ -102,10 +107,10 @@ impl NeuralTracker {
         places.iter().map(|_| found.next().flatten()).collect()
     }
 
+    /// Adds these pictures to those of the move, drops the oldest, and finds the points in
+    /// the new ones.
     fn try_follow(&mut self, pictures: &[Gray]) -> Result<Vec<Vec<Found>>, ModelError> {
-        for picture in pictures {
-            self.since.push(self.model.features(&shrink(picture))?);
-        }
+        self.since.extend(self.model.features(pictures)?);
         let old = self
             .since
             .len()
