@@ -87,6 +87,7 @@ mod reassign;
 mod relocate;
 mod residuals;
 mod result;
+mod rough_shape;
 mod same_machine;
 mod same_part;
 mod screw;
@@ -107,6 +108,7 @@ mod touched_surface;
 mod touches;
 mod upright;
 mod usable;
+mod weak_axes;
 mod wild_points;
 mod yardstick;
 

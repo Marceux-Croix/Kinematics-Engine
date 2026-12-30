@@ -41,7 +41,8 @@ joints it holds in every position.
 1. The program calculates the machine from the pictures alone.
 2. It checks each fact. A fact that says nothing usable gets a reason, for example "a surface needs at least seven
    contacts".
-3. It calculates the machine again with all facts, starting from the result of step 1.
+3. It calculates the machine again with all facts, starting from the result of step 1. An axis that the contacts
+   [cannot show](#an-axis-that-the-contacts-cannot-show) keeps its direction from step 1.
 4. If a fact is still far off, or if the pictures fit clearly worse than in step 1, something is wrong. The program
    leaves out each fact in turn, to find the one without which the rest fits best. If this is a mark or a surface, the
    program first tries to leave out single touches, at most one in four. If that does not help, it drops the whole
@@ -128,12 +129,39 @@ trusts the pictures less, and the facts count more. The limit for a rise of the 
 With the fixed large weight, contacts with an error of 1 mm made machines worse whose pictures were good, because the
 calculation then followed the errors of the contacts.
 
+## An axis that the contacts cannot show
+
+**Problem.** The tip can lie near the axis of the joint that turns the touching part. Turning this joint then hardly
+moves the tip. The spot on the tip is not known either. So the contacts say almost nothing about this axis. But the
+calculation can still tilt the axis a lot, at little cost in the pictures, to explain the errors of other joints. In a
+test, the last axis of an industrial arm went from 9 to 23 degrees of error in this way. The statistics do not show
+this: the pictures know such an axis poorly, so by their numbers every fact seems to hold it.
+
+The axis keeps its direction from the pictures when
+
+$$
+r \sin 10^\circ < m
+$$
+
+- $r$: how far at most the tip is from the axis at the contacts. The tip is the
+  [far end](touches.md#steps) of the followed points.
+- $m$: the usual miss of the contacts, with the machine of step 1.
+
+In words: a tilt of 10 degrees would move the tip less than the contacts miss. The miss then comes from somewhere
+else.
+
+Such an axis also does not count as held by the facts, so a doubt about it stays. The rule is only for the joint that
+turns the touching part. A joint further down moves the whole part around, and the same rule there took away gains
+that the contacts really give. A length or a relation that names the joint ends the rule, because it speaks about the
+axis itself.
+
 ## When a fact may end a doubt
 
 The limits of the [checks](checks.md) stay the same. A joint that was in doubt counts as learned only when all of
 these are true:
 
 - It passes all checks, with the parts of the data in agreement.
+- It is not an axis that the contacts cannot show.
 - The facts take away at least half of the uncertainty (variance) of its axis, in the direction in which the axis is
   least certain.
 - The same holds for each joint that carries it, if that joint was in doubt too.
@@ -152,6 +180,7 @@ Each row is one number that the method uses, and the reason for it.
 | Fewest contacts with a surface | 7 | Six always fit |
 | Smallest spread of the contacts | 5% of the machine's size, in two directions | Contacts on one line do not show how the surface is tilted |
 | Smallest change of the arm's direction | 15 degrees between two contacts | Otherwise a longer tip and a lower table look the same |
+| Tilt that the contacts must be able to show | 10 degrees | Chosen from tests. Where the contacts gave a true gain, they missed by at most 0.12 of the distance of the tip from the axis. Where they did harm, by 0.25 or more |
 | Touches that may be dropped | 1 in 4 | With more, the whole mark or surface is wrong |
 | Axes that count as parallel for a length | less than about 6 degrees apart, or stated as parallel | The same as for [the size](size-and-model-file.md#one-length-gives-the-size) |
 
@@ -197,10 +226,12 @@ Each row is one case and what happens.
 | A wrong fact about a joint that the pictures hardly show | The pictures cannot contradict it, so the program uses it |
 | A true fact, but the points slipped in one direction in most pictures | The pictures can seem to contradict the fact, and the program drops it |
 | A level table and an upright first joint | Turning the first joint does not change the height of the tip, so the contacts say nothing about this turn |
+| The tip near the axis of the last joint | The axis keeps its direction from the pictures. Another joint may then take up a part of the error |
 | A length to a sliding joint | Not usable: a sliding joint has a direction but no line to measure from |
 
 **Files:** `crates/estimator/src/assisted.rs`, `crates/estimator/src/choose_facts.rs`,
 `crates/estimator/src/facts.rs`, `crates/estimator/src/fact.rs`, `crates/estimator/src/pixel_trust.rs`,
 `crates/estimator/src/touches.rs`, `crates/estimator/src/touched_mark.rs`, `crates/estimator/src/touched_surface.rs`,
 `crates/estimator/src/axis_gap.rs`, `crates/estimator/src/fact_reach.rs`, `crates/estimator/src/usable.rs`,
-`crates/estimator/src/outside_evidence.rs`, `crates/estimator/src/yardstick.rs`
+`crates/estimator/src/outside_evidence.rs`, `crates/estimator/src/yardstick.rs`,
+`crates/estimator/src/weak_axes.rs`

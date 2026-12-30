@@ -164,7 +164,8 @@ pub(crate) fn solve(mut fit: Fit, seen: &Observations, options: &Options) -> Fit
     let mut cost = total_cost(&fit, seen, options);
     let mut damping = 1e-3;
     for _ in 0..options.iterations {
-        let normal = build(&fit, seen, options);
+        let mut normal = build(&fit, seen, options);
+        hold_still(&mut normal, &fit, options);
         let mut improved = false;
         for _ in 0..8 {
             let Some((shared, points)) = step(&normal, damping) else {
@@ -187,6 +188,17 @@ pub(crate) fn solve(mut fit: Fit, seen: &Observations, options: &Options) -> Fit
     }
     fit.pixel_error = median_error(&fit, seen);
     fit
+}
+
+/// Keeps the axis directions that the facts cannot show as they are. The covariance does not use
+/// this, because the pictures still do not know such an axis any better.
+fn hold_still(normal: &mut Normal, fit: &Fit, options: &Options) {
+    let still = options.facts.map(Facts::still).unwrap_or_default();
+    for motor in still {
+        for index in fit.screw_start(motor)..fit.screw_start(motor) + 2 {
+            normal.shared[(index, index)] += HOLD;
+        }
+    }
 }
 
 /// Returns the tracks that take part in the calculation.

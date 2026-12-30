@@ -45,11 +45,15 @@ pub(crate) fn usable_facts(
         surface_fact(touches, surface.error, fit, yardstick)
     });
     let relations = evidence.relations.iter().map(|one| relation_fact(one, fit));
-    lengths
-        .chain(marks)
-        .chain(surfaces)
-        .chain(relations)
-        .collect()
+    let touched = marks.chain(surfaces).map(|fact| {
+        fact.map(|mut fact: Fact| {
+            if let Some(yardstick) = &yardstick {
+                fact.find_still(fit, yardstick);
+            }
+            fact
+        })
+    });
+    lengths.chain(touched).chain(relations).collect()
 }
 
 fn is_positive(number: f64) -> bool {

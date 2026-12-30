@@ -133,6 +133,11 @@ fn checked(fit: Fit, known: &Fit, seen: &Observations, facts: &Facts) -> Fit {
     // Here a fact counts with its own error, and is not said to be more exact than it is.
     let plain = facts.with_pulls(Pulls::all(variance(&fit)));
     fit.covariance = Some(covariance(&fit, seen, &with(&plain)));
+    // An axis that stayed still in every part of the data cannot disagree there. It keeps what the
+    // pictures alone showed.
+    for joint in facts.still() {
+        fit.disagreement[joint] = known.disagreement[joint];
+    }
     let held = held_axes(&fit, seen, facts);
     // A fact that holds an axis does not depend on how large the part is in the pictures.
     for (is_small, is_held) in fit.too_small.iter_mut().zip(&held) {

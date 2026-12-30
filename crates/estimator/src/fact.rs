@@ -72,6 +72,19 @@ impl Fact {
         }
     }
 
+    /// For a mark or a surface: decides whether it can show the axis that turns the touching part
+    /// (`weak_axes`), from how far its touches are from `fit`, the answer of the pictures.
+    pub fn find_still(&mut self, fit: &Fit, yardstick: &Yardstick) {
+        let off = self.off(fit, None, Some(yardstick));
+        let count = self.equations().max(1) as f64;
+        // Without a scale, the error of a touch is the usual share of the size.
+        let squares: f64 = off.iter().map(|off| off * off).sum();
+        let miss = (squares / count).sqrt() * USUAL_SHARE * yardstick.size(fit);
+        if let Self::Mark { touches, .. } | Self::Surface { touches, .. } = self {
+            touches.find_hidden(miss);
+        }
+    }
+
     /// Returns how many independent numbers the fact says about the shape of the machine. A
     /// length counts as none, because the first one is used up by the scale.
     pub fn equations(&self) -> usize {

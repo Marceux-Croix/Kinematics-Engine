@@ -6,6 +6,7 @@ mod actuation;
 mod body;
 mod camera;
 mod closeness;
+mod far_point;
 mod format;
 mod graph;
 mod kinematics;
@@ -22,6 +23,7 @@ pub use actuation::{ActuationMap, ActuationTerm};
 pub use body::Body;
 pub use camera::{CameraModel, Lens};
 pub use closeness::{segment_distance, usual_positions};
+pub use far_point::far_point;
 pub use format::{FORMAT_VERSION, FormatError, from_json, to_json};
 pub use graph::{
     Actuator, Drive, GraphError, Gripper, Joint, JointId, JointKind, Link, LinkId, LoopClosure,

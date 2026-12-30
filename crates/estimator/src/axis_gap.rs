@@ -27,6 +27,10 @@ impl AxisPair {
         }
     }
 
+    pub fn joints(&self) -> [usize; 2] {
+        self.joints
+    }
+
     /// Returns the shift from one axis to the other at the reference pose. For parallel axes it
     /// is measured at the parts, square to the first axis. For others it is the shortest one
     /// between the two lines.

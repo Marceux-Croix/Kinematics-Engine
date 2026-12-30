@@ -2,7 +2,7 @@
 //! capsules and errors of the joints.
 
 use super::scenery::{Case, Scenery};
-use mechanism::{CameraModel, Learned, Mechanism, joint_motion, link_poses};
+use mechanism::{CameraModel, Learned, Mechanism, far_point, joint_motion, link_poses};
 use nalgebra::{Isometry3, Matrix3, Point2, Point3, Unit, UnitQuaternion, Vector2, Vector3};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use sim::{Facet, Mesh};
@@ -185,7 +185,7 @@ fn place_from(
 }
 
 /// The capsules that the program gives to a part today: from its joint to each next joint, or
-/// toward its points, with the median distance of the points as radius.
+/// to the far end of its points, with the median distance of the points as radius.
 fn rough_shape(model: &Mechanism, link: usize) -> Vec<(Point3<f64>, Point3<f64>, f64)> {
     let points: Vec<Vector3<f64>> = model.links[link]
         .points
@@ -200,8 +200,12 @@ fn rough_shape(model: &Mechanism, link: usize) -> Vec<(Point3<f64>, Point3<f64>,
         .map(|joint| joint.origin.value.translation.vector)
         .collect();
     if ends.is_empty() {
-        let along = points.iter().sum::<Vector3<f64>>().normalize();
-        ends.push(along * points.iter().map(|p| p.dot(&along)).fold(0.0, f64::max));
+        let poses = link_poses(model, &vec![0.0; model.joints.len()]).expect("a tree");
+        let joint = model.joints.iter().find(|joint| joint.child.0 == link);
+        let carrier = poses[joint.expect("a joint carries it").parent.0].translation;
+        let before = poses[link].inverse_transform_point(&carrier.vector.into());
+        let seen = points.iter().map(|p| Point3::from(*p));
+        ends.extend(far_point(seen, before).map(|end| end.coords));
     }
     let bar = |end: Vector3<f64>| {
         let along = end.try_normalize(1e-9).unwrap_or(Vector3::z());
