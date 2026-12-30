@@ -6,9 +6,11 @@
 //! its shape. It can be too large where no camera looked, but it must not be too small.
 //!
 //! The steps are: [`Album`] keeps small pictures of one camera, [`outlines`] splits each
-//! picture into machine, free and unknown, and [`bodies`] carves the shapes.
+//! picture into machine, free and unknown, [`bodies`] carves the shapes, and [`attach`] puts
+//! them into the model.
 
 mod album;
+mod attach;
 mod background;
 mod behind;
 mod bodies;
@@ -32,6 +34,7 @@ mod views;
 mod window;
 
 pub use album::Album;
+pub use attach::attach;
 pub use bodies::{Body, bodies};
 pub use cover::Capsule;
 pub use mask::{Mark, Mask};

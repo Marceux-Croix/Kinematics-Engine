@@ -2,10 +2,10 @@
 //! are capsules: a line segment with a radius.
 
 use crate::{
-    cover::{self, cover},
     ring_gap::ring_gap,
+    shapes::{Capsule, Shapes},
 };
-use mechanism::{JointKind, Mechanism, link_poses, solve_passive};
+use mechanism::{JointKind, Mechanism};
 use nalgebra::{Point3, Vector3};
 
 /// A box that the user marked, in the root frame, with sides along its axes.
@@ -24,13 +24,6 @@ pub struct Surroundings {
     pub table: Option<f64>,
 }
 
-/// Free space to keep between two links of the machine, as a multiple of the
-/// clearance. It is larger than for other things, because the far side of a learned part
-/// was perhaps never seen.
-const OWN_PARTS: f64 = 3.0;
-/// Places on each joint's range at which parts that lie close together are measured.
-const LOOKS: usize = 9;
-
 /// A closed ring counts as closed when its gap is at most this share of the reach larger than at
 /// the start position. A learned model is not exact, so its rings have small gaps everywhere.
 const MORE_GAP: f64 = 0.01;
@@ -38,14 +31,14 @@ const MORE_GAP: f64 = 0.01;
 /// Checks poses of one mechanism.
 pub struct ContactChecker<'a> {
     mechanism: &'a Mechanism,
-    /// Capsules of each link, in its own frame.
-    parts: Vec<Vec<cover::Capsule>>,
+    /// The bars and the followed points of each link.
+    bars: Shapes,
+    /// The solid shapes. They are checked as well as the bars, never in their place, so that a
+    /// solid shape can only make the check stricter.
+    solid: Option<Shapes>,
     surroundings: &'a Surroundings,
     /// Free space to keep around every link.
     clearance: f64,
-    /// Pairs of links that can touch, with the free space to keep between them.
-    /// Neighbors always touch at their joint.
-    pairs: Vec<([usize; 2], f64)>,
     /// Links that may not touch the table. The base stands on it.
     above_table: Vec<usize>,
     /// Largest gap in a closed ring that the machine may have.
@@ -54,54 +47,12 @@ pub struct ContactChecker<'a> {
     as_turns: Vec<f64>,
 }
 
-/// One capsule of a link, placed in the root frame.
-struct Capsule {
-    link: usize,
-    start: Point3<f64>,
-    end: Point3<f64>,
-    radius: f64,
-}
-
 impl<'a> ContactChecker<'a> {
     /// Prepares the checks for one machine. `clearance` is the free space to keep, in
     /// length units of the model. Decides here which pairs of links are checked and how
     /// close each pair may come.
     pub fn new(mechanism: &'a Mechanism, surroundings: &'a Surroundings, clearance: f64) -> Self {
         let links = mechanism.links.len();
-        let neighbors = |a: usize, b: usize| {
-            let joined = mechanism.joints.iter().map(|j| [j.parent.0, j.child.0]);
-            // The two links of a loop closure meet at its pin.
-            let mut pinned = mechanism.loops.iter().map(|c| [c.link_a.0, c.link_b.0]);
-            joined
-                .into_iter()
-                .chain(&mut pinned)
-                .any(|ends| ends == [a, b] || ends == [b, a])
-        };
-        let parts: Vec<_> = mechanism.links.iter().map(cover).collect();
-        // The learning routine turns each joint alone over its range. Parts that are built
-        // close together come near each other then, so they may come near again.
-        let been: Vec<_> = visited(mechanism)
-            .iter()
-            .map(|pose| place(mechanism, &parts, pose))
-            .collect();
-        let kept = |a: usize, b: usize| {
-            let gaps = been
-                .iter()
-                .flat_map(|pose| pairs_of(pose, a, b).map(|(a, b)| gap(a, b)));
-            let least = gaps.fold(f64::INFINITY, f64::min);
-            if least > 0.0 {
-                (OWN_PARTS * clearance).min(0.5 * least)
-            } else {
-                // Parts that overlap by their build may stay as they are, so the
-                // limit lies a little deeper than they have been.
-                least - clearance
-            }
-        };
-        let pairs = (0..links)
-            .flat_map(|a| (a + 1..links).map(move |b| [a, b]))
-            .filter(|&[a, b]| !neighbors(a, b))
-            .map(|[a, b]| ([a, b], kept(a, b)))
-            .collect();
         let child = |link: usize| mechanism.joints.iter().any(|joint| joint.child.0 == link);
         let carried_by_moving = |link: usize| {
             mechanism
@@ -109,8 +60,10 @@ impl<'a> ContactChecker<'a> {
                 .iter()
                 .any(|joint| joint.child.0 == link && child(joint.parent.0))
         };
-        // The first pose has all joints at zero.
-        let reach = been[0]
+        let zero = vec![0.0; mechanism.joints.len()];
+        let bars = Shapes::bars(mechanism, clearance);
+        let reach = bars
+            .place(mechanism, &zero)
             .iter()
             .flat_map(|capsule| [capsule.start, capsule.end])
             .map(|place| place.coords.norm())
@@ -120,13 +73,13 @@ impl<'a> ContactChecker<'a> {
             JointKind::Rotating | JointKind::Fixed => 1.0,
         };
         Self {
-            most_gap: ring_gap(mechanism, &vec![0.0; mechanism.joints.len()]) + MORE_GAP * reach,
+            most_gap: ring_gap(mechanism, &zero) + MORE_GAP * reach,
             as_turns: mechanism.joints.iter().map(as_turn).collect(),
             mechanism,
-            parts,
+            bars,
+            solid: Shapes::solid(mechanism, clearance),
             surroundings,
             clearance,
-            pairs,
             above_table: (0..links).filter(|&link| carried_by_moving(link)).collect(),
         }
     }
@@ -138,26 +91,36 @@ impl<'a> ContactChecker<'a> {
         if open > self.most_gap {
             return -open;
         }
-        let capsules = place(self.mechanism, &self.parts, positions);
-        let own = self.pairs.iter().flat_map(|&([a, b], kept)| {
-            pairs_of(&capsules, a, b).map(move |(a, b)| gap(a, b) - kept)
-        });
-        let moving = || capsules.iter().filter(|capsule| capsule.link > 0);
-        let blocks = moving().flat_map(|capsule| {
-            let blocks = self.surroundings.blocks.iter();
-            blocks.map(|block| block_gap(capsule, block))
-        });
+        let bars = self.bars.place(self.mechanism, positions);
+        // The height of the table is learned from the lowest place of the bars, so only they are
+        // compared with it. A solid shape is too large, and would already lie below it.
         let table = self.surroundings.table.into_iter().flat_map(|height| {
-            let above = moving().filter(|capsule| self.above_table.contains(&capsule.link));
+            let above = bars.iter();
+            let above = above.filter(|capsule| self.above_table.contains(&capsule.link));
             above.map(move |c| c.start.z.min(c.end.z) - c.radius - height)
         });
-        let around = blocks.chain(table).map(|gap| gap - self.clearance);
-        own.chain(around).fold(f64::INFINITY, f64::min)
+        let table = table.fold(f64::INFINITY, f64::min) - self.clearance;
+        let free = self.free_of(&self.bars, &bars).min(table);
+        self.solid.as_ref().map_or(free, |solid| {
+            let placed = solid.place(self.mechanism, positions);
+            free.min(self.free_of(solid, &placed))
+        })
+    }
+
+    /// The smallest free distance of placed capsules to each other and to the marked boxes.
+    fn free_of(&self, shapes: &Shapes, placed: &[Capsule]) -> f64 {
+        let moving = placed.iter().filter(|capsule| capsule.link > 0);
+        let blocks = moving.flat_map(|capsule| {
+            let blocks = self.surroundings.blocks.iter();
+            blocks.map(|block| block_gap(capsule, block) - self.clearance)
+        });
+        blocks.fold(shapes.own_distance(placed), f64::min)
     }
 
     /// Height of the lowest place on the links that may not touch the table.
     pub fn lowest(&self, positions: &[f64]) -> Option<f64> {
-        place(self.mechanism, &self.parts, positions)
+        self.bars
+            .place(self.mechanism, positions)
             .iter()
             .filter(|capsule| self.above_table.contains(&capsule.link))
             .map(|c| c.start.z.min(c.end.z) - c.radius)
@@ -195,71 +158,6 @@ impl<'a> ContactChecker<'a> {
             self.is_free(&pose)
         })
     }
-}
-
-/// Every joint alone at places over its range, and all joints at zero.
-fn visited(mechanism: &Mechanism) -> Vec<Vec<f64>> {
-    let zero = vec![0.0; mechanism.joints.len()];
-    let mut poses = vec![zero.clone()];
-    for (joint, about) in mechanism.joints.iter().enumerate() {
-        let [low, high] = about.range.value;
-        poses.extend((0..LOOKS).map(|look| {
-            let mut pose = zero.clone();
-            pose[joint] = low + (high - low) * look as f64 / (LOOKS - 1) as f64;
-            pose
-        }));
-    }
-    poses
-}
-
-/// Returns every capsule of the machine in the root frame at this pose. Empty when the
-/// graph is not valid.
-fn place(mechanism: &Mechanism, parts: &[Vec<cover::Capsule>], positions: &[f64]) -> Vec<Capsule> {
-    // Passive joints follow the driven ones, whatever the pose says of them.
-    let Ok(poses) = link_poses(mechanism, &solve_passive(mechanism, positions)) else {
-        return vec![];
-    };
-    let links = parts.iter().zip(poses).enumerate();
-    links
-        .flat_map(|(link, (body, pose))| {
-            body.iter().map(move |(start, end, radius)| Capsule {
-                link,
-                start: pose * start,
-                end: pose * end,
-                radius: *radius,
-            })
-        })
-        .collect()
-}
-
-/// Every capsule of link `a` paired with every capsule of link `b`.
-fn pairs_of(all: &[Capsule], a: usize, b: usize) -> impl Iterator<Item = (&Capsule, &Capsule)> {
-    let first = all.iter().filter(move |capsule| capsule.link == a);
-    first.flat_map(move |one| {
-        let second = all.iter().filter(move |capsule| capsule.link == b);
-        second.map(move |other| (one, other))
-    })
-}
-
-/// Free space between two capsules. Negative when they overlap.
-fn gap(a: &Capsule, b: &Capsule) -> f64 {
-    segment_distance(&a.start, &a.end, &b.start, &b.end) - a.radius - b.radius
-}
-
-/// Shortest distance between two line segments.
-fn segment_distance(a: &Point3<f64>, b: &Point3<f64>, c: &Point3<f64>, d: &Point3<f64>) -> f64 {
-    let (ab, cd, ca) = (b - a, d - c, a - c);
-    let (e, f) = (ab.norm_squared().max(1e-18), cd.norm_squared().max(1e-18));
-    let (g, h, i) = (ab.dot(&cd), ab.dot(&ca), cd.dot(&ca));
-    let denominator = e * f - g * g;
-    let mut s = if denominator > 1e-12 * e * f {
-        ((g * i - h * f) / denominator).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let t = ((g * s + i) / f).clamp(0.0, 1.0);
-    s = ((g * t - h) / e).clamp(0.0, 1.0);
-    ((a + ab * s) - (c + cd * t)).norm()
 }
 
 /// Distance from a point to a box is convex along a line, so a narrowing search
@@ -310,6 +208,7 @@ mod tests {
             name: name.into(),
             points: vec![],
             shape: vec![([0.0; 3].into(), [0.0, 0.0, 0.01].into(), 0.02)],
+            body: None,
         };
         let machine = Mechanism {
             links: vec![link("one"), link("two")],
@@ -318,15 +217,6 @@ mod tests {
         let surroundings = Surroundings::default();
         let checker = ContactChecker::new(&machine, &surroundings, 0.001);
         assert!(checker.is_free(&[]));
-    }
-
-    #[test]
-    fn gaps_have_the_expected_size() {
-        let a = capsule([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.1);
-        let b = capsule([0.5, 1.0, -1.0], [0.5, 1.0, 1.0], 0.2);
-        assert!((gap(&a, &b) - 0.7).abs() < 1e-12);
-        let parallel = capsule([0.0, 0.5, 0.0], [1.0, 0.5, 0.0], 0.1);
-        assert!((gap(&a, &parallel) - 0.3).abs() < 1e-12);
     }
 
     #[test]
@@ -339,5 +229,43 @@ mod tests {
         assert!((block_gap(&over, &block) - 0.25).abs() < 1e-6);
         let through = capsule([-1.0, 0.0, 0.1], [1.0, 0.0, 0.1], 0.05);
         assert!(block_gap(&through, &block) < 0.0);
+    }
+
+    #[test]
+    fn a_solid_shape_only_makes_the_check_stricter() {
+        let bare = sim::so101().mechanism;
+        let mut arm = bare.clone();
+        for link in &mut arm.links[1..] {
+            let (start, end, radius) = link.shape[0];
+            link.body = Some(mechanism::Body {
+                capsules: vec![(start, end, 1.5 * radius)],
+                ..Default::default()
+            });
+        }
+        let nothing = Surroundings::default();
+        let around = Surroundings {
+            blocks: vec![Block {
+                low: [0.2, -0.05, 0.0].into(),
+                high: [0.3, 0.05, 0.1].into(),
+            }],
+            table: Some(-0.05),
+        };
+        let mut stricter = 0;
+        for around in [&nothing, &around] {
+            let checkers = [&bare, &arm].map(|arm| ContactChecker::new(arm, around, 0.004));
+            for turn in 0..200 {
+                let ranges = arm.joints.iter().map(|joint| joint.range.value).enumerate();
+                let share = |joint: usize| (f64::from(turn) * 0.618 * (joint + 1) as f64).fract();
+                let pose: Vec<f64> = ranges
+                    .map(|(joint, [low, high])| low + share(joint) * (high - low))
+                    .collect();
+                let [without, with] = [0, 1].map(|index| checkers[index].free_distance(&pose));
+                assert!(with <= without);
+                stricter += usize::from(with < without);
+                let [a, b] = [0, 1].map(|index| checkers[index].lowest(&pose));
+                assert_eq!(a, b);
+            }
+        }
+        assert!(stricter > 0);
     }
 }

@@ -1,6 +1,6 @@
 //! Capsules (cylinders with round ends) that cover the points seen on one part. The
 //! model's own capsules only join the joints of a part, and much of a real part lies
-//! outside them.
+//! outside them. A part with a solid shape has better capsules, which hold the whole shape.
 
 use mechanism::Link;
 use nalgebra::Point3;
@@ -15,8 +15,37 @@ const FEWEST_POINTS: usize = 4;
 /// A point this many times farther out than nine of ten others is a tracking error.
 const STRAY: f64 = 1.3;
 
-/// The capsules of the part, and one more from them to each group of points outside them.
+/// The capsules that stand for the part in a contact check.
 pub fn cover(link: &Link) -> Vec<Capsule> {
+    match &link.body {
+        Some(body) if !body.capsules.is_empty() => solid(link, &body.capsules),
+        _ => bars(link),
+    }
+}
+
+/// The capsules of the solid shape, and more for the points outside them. Here a point far away
+/// also counts, because the shape already holds every usual point.
+fn solid(link: &Link, capsules: &[Capsule]) -> Vec<Capsule> {
+    let outside = |reach: &Reach| {
+        let near = |(a, b, radius): &Capsule| {
+            (reach.point - nearest(&reach.point, a, b)).norm() <= *radius
+        };
+        !capsules.iter().any(near)
+    };
+    let mut points: Vec<Reach> = link
+        .points
+        .iter()
+        .filter_map(|point| Reach::new(point.value, capsules))
+        .filter(outside)
+        .collect();
+    points.sort_by(|a, b| a.length().total_cmp(&b.length()));
+    let more = groups(&points);
+    let more = more.iter().map(|group| around(group));
+    capsules.iter().copied().chain(more).collect()
+}
+
+/// The capsules between the joints, and one more from them to each group of points outside them.
+pub fn bars(link: &Link) -> Vec<Capsule> {
     let mut points: Vec<Reach> = link
         .points
         .iter()
@@ -60,7 +89,10 @@ impl Reach {
 /// Splits the points into at most `PIECES` groups, as small as that number allows.
 /// The first point of each group is its middle.
 fn groups(points: &[Reach]) -> Vec<Vec<Reach>> {
-    let mut middles = vec![points[points.len() - 1]];
+    let Some(farthest) = points.last() else {
+        return vec![];
+    };
+    let mut middles = vec![*farthest];
     let near = |point: &Reach, middles: &[Reach]| {
         let distances = middles.iter().map(|m| (m.point - point.point).norm());
         distances
@@ -115,6 +147,7 @@ mod tests {
                 .map(|&p| Learned::estimated(p.into(), 0.0))
                 .collect(),
             shape: vec![(Point3::origin(), Point3::new(0.0, 0.0, 1.0), 0.05)],
+            body: None,
         }
     }
 
@@ -148,6 +181,33 @@ mod tests {
         let mut points = beside();
         points.push([3.0, 0.0, 0.5]);
         assert!(!inside([1.5, 0.0, 0.5], &cover(&part(&points))));
+    }
+
+    #[test]
+    fn a_solid_shape_takes_the_place_of_the_bars_and_no_point_is_lost() {
+        let mut link = part(&beside());
+        let solid = vec![(
+            Point3::new(0.15, 0.0, 0.0),
+            Point3::new(0.15, 0.0, 0.7),
+            0.1,
+        )];
+        link.body = Some(mechanism::Body {
+            capsules: solid.clone(),
+            ..Default::default()
+        });
+        assert_eq!(cover(&link), solid);
+        let outside = [[0.3, 0.0, 0.2], [0.15, -0.2, 0.6], [3.0, 0.0, 0.5]];
+        let more = outside.map(|point| Learned::estimated(point.into(), 0.0));
+        link.points.extend(more);
+        let capsules = cover(&link);
+        assert_eq!(capsules[..1], solid);
+        assert!(outside.iter().all(|&point| inside(point, &capsules)));
+        assert!(!inside([0.0, 0.0, 0.5], &capsules));
+        // A body without capsules says nothing.
+        link.body = Some(mechanism::Body::default());
+        let bars = cover(&link);
+        link.body = None;
+        assert_eq!(bars, cover(&link));
     }
 
     #[test]

@@ -85,6 +85,9 @@ zero means contact. In words: the free space is the distance between the middle 
 - **Shapes.** Capsules join the joints of each link. When at least 4 points were seen on a link, up to 12 more capsules
   reach from these to groups of seen points, and the first ones are made thinner. A point that is more than 1.3 times as
   far out as 9 of 10 points is left out as an error.
+- **Solid shapes.** When the model holds [the solid shape](body-shapes.md#the-shapes-in-the-contact-check) of a part, the
+  program checks its capsules too, with a capsule to each group of followed points outside them. Two such capsules may
+  overlap by at most 8% of the machine's size, because solid shapes are a little too large.
 - **Blocked places.** The boxes that you marked, for every link except the base. Everything below the
   [floor](joint-ends.md#the-floor), for every link except the base and the link on the first joint.
 - **Clearance.** The gap to a box or to the floor must be at least 1% of the machine's size, which is the sum of the
@@ -100,7 +103,8 @@ zero means contact. In words: the free space is the distance between the middle 
 program calculates the gap at each pin. A position is not allowed when the gap is more than 1% of the machine's reach
 larger than at the start position.
 
-**Files:** `crates/motion/src/collision.rs`, `crates/motion/src/cover.rs`, `crates/motion/src/ring_gap.rs`
+**Files:** `crates/motion/src/collision.rs`, `crates/motion/src/shapes.rs`, `crates/motion/src/cover.rs`,
+`crates/motion/src/ring_gap.rs`
 
 ## Find a path
 

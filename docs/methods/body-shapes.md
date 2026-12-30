@@ -164,14 +164,61 @@ The new shapes are too large in three places:
 - The second part of the two large arms is up to 13% of the arm's length too far out at one end. The cameras see
   the parts near the base from the fewest sides.
 - Near a joint, a part also gets some material of its neighbor. So the shapes of neighbors, and perhaps of the
-  next part but one, can overlap at positions that the machine has already taken. A contact check must leave
-  out pairs that touch at such positions.
+  next part but one, can overlap at positions that the machine has already taken. The contact check allows for this.
 
 **Time.** The work uses at most four processors. While the computer was busy with other work, 120 pictures took 10 to
 16 seconds, and 500 pictures of two webcams with 1920 pixels took 83 seconds. With less other work, 120 pictures took 4
 to 6 seconds.
 
 `cargo run --release -p body --example body_trial -- so101 plain 1 1280 120 2 3` repeats one row.
+
+## The shapes in the contact check
+
+The model can hold the surface and the capsules of each part. The [planner](planning.md#check-for-collisions) then
+checks them in addition to the bars of the model.
+
+**Problem.** The shapes are too large, and near a joint they overlap. The rule for bars allows two parts to come as
+close as they were while one joint turned alone. With solid shapes this rule alone is not safe: parts that overlap at
+one joint could then overlap by this depth at every other place too. In the first run below, the check with only the
+new capsules and this rule missed 75 of 86 contacts of the TM12, and the bars missed 7.
+
+**The rule.** A position is free only when both checks say so:
+
+1. The bars, with the same rule as before. So a solid shape can never make the check less strict.
+2. The solid shapes. In addition to the rule for two parts, each two capsules have a limit of their own: they may
+   overlap by at most 8% of the machine's size, or a little more than they did while one joint turned alone.
+
+**Measurement.** It was made in simulation only. The true contact comes from the meshes of the arms. "Random" are random
+positions in the joint ranges. "Close" are pairs of positions just before and just after a true contact. **Missed**
+means that the check says free, but two parts touch. **Refused** means that the check says no, but nothing touches. Each
+cell gives the count with bars only, then the count with solid shapes. The 8% were chosen with the first three rows. The
+other rows are new runs.
+
+| Arm, webcams, tilt | Random: missed | Random: refused | Close: missed | Close: refused |
+|---|---|---|---|---|
+| SO-101, 1, 1 degrees | 18 → 5 of 42 | 4 → 20 of 358 | 33 → 16 of 42 | 8 → 22 of 42 |
+| TM12, 1, 1 degrees | 7 → 5 of 86 | 111 → 114 of 314 | 13 → 11 of 86 | 68 → 71 of 86 |
+| CR10, 1, 1 degrees | 28 → 23 of 52 | 11 → 26 of 348 | 36 → 35 of 52 | 10 → 11 of 52 |
+| SO-101, 1, 2 degrees | 36 → 0 of 62 | 7 → 83 of 538 | 49 → 1 of 62 | 10 → 55 of 62 |
+| TM12, 1, 2 degrees | 29 → 29 of 157 | 74 → 90 of 443 | 55 → 51 of 157 | 85 → 88 of 157 |
+| CR10, 1, 2 degrees | 26 → 21 of 69 | 136 → 180 of 531 | 25 → 16 of 69 | 44 → 53 of 69 |
+| SO-101, 2, 1 degrees | 34 → 8 of 70 | 7 → 19 of 530 | 56 → 17 of 70 | 11 → 37 of 70 |
+| TM12, 2, 1 degrees | 12 → 12 of 176 | 177 → 179 of 424 | 15 → 15 of 176 | 153 → 154 of 176 |
+| CR10, 2, 1 degrees | 33 → 30 of 100 | 110 → 112 of 500 | 33 → 32 of 100 | 68 → 69 of 100 |
+
+The solid shapes never missed more contacts than the bars. The gain is large for the SO-101 and small for the two large
+arms. **The check still misses many true contacts**, up to 44% at random positions, so the
+[safety process](safety-process.md) must stay on.
+
+A stricter limit finds more contacts but leaves little room to move. In the first three rows, without any overlap, the
+check misses 0 to 2 contacts for each arm at random positions, and refuses 41% to 91% of the free positions.
+
+The base has no shape, so contact with it is not checked and not counted here. The height of the floor is compared with
+the bars only, because the program learned this height with them.
+
+`cargo run --release -p body --example contact_trial -- so101 1 1 1 400` repeats one row.
+
+**Files:** `crates/body/src/attach.rs`, `crates/mechanism/src/body.rs`, `crates/motion/src/shapes.rs`
 
 ## When it fails
 
@@ -180,6 +227,7 @@ Each row is one case and what happens.
 | Case | What happens |
 |---|---|
 | The base of the machine | It never moves, so it gets no shape |
+| A followed point far away, by an error | With a solid shape, it still gets a capsule. The check becomes too strict |
 | A part with fewer than 4 points, or behind a joint that is not learned | It keeps the bars of the model |
 | A webcam lens or place that is a little wrong | Not tested. The margin grows when the points show such an error |
 | A side that no camera sees | The shape stays too large there, and is marked |

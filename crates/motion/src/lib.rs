@@ -8,6 +8,7 @@ mod path;
 mod reach;
 mod reach_many;
 mod ring_gap;
+mod shapes;
 mod sighted;
 mod target;
 mod timing;
