@@ -199,6 +199,7 @@ version = "0.1.0"
 dependencies = [
  "device",
  "mechanism",
+ "motion",
  "nalgebra",
  "rand 0.10.5",
  "sim",
@@ -2933,6 +2934,7 @@ dependencies = [
  "bytes",
  "clap",
  "control",
+ "crc32fast",
  "device",
  "estimator",
  "futures-util",

@@ -176,6 +176,7 @@ pub fn leap_hand() -> ArmDesign {
             name: "base".into(),
             points: vec![],
             shape: base,
+            body: None,
         }],
         millimeters_per_unit: Some(Learned::verified(1000.0, 0.0)),
         ..Default::default()
@@ -197,6 +198,7 @@ pub fn leap_hand() -> ArmDesign {
             name: format!("link {}", index + 1),
             points: vec![],
             shape: vec![capsule(body.shape)],
+            body: None,
         });
         mechanism.joints.push(Joint {
             name: format!("joint {}", index + 1),

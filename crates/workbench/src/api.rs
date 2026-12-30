@@ -1,7 +1,10 @@
 //! The same commands and reports over HTTP, for the command line and for other
 //! programs on this computer.
 
-use crate::server::{Shared, comes_from_our_window};
+use crate::{
+    archive::zip,
+    server::{Shared, comes_from_our_window},
+};
 use axum::{
     Json, Router,
     extract::{Request, State},
@@ -64,11 +67,20 @@ async fn hello(State(shared): State<Shared>) -> Json<Hello> {
     Json(shared.control.hello.borrow().clone())
 }
 
-/// The learned model as a URDF file to download.
+/// The learned model as a URDF file to download. With solid shapes it is a ZIP file, which
+/// also holds the mesh files that the URDF file names.
 async fn urdf(State(shared): State<Shared>) -> Response {
     let model = shared.control.hello.borrow().model.clone();
-    let text = model.as_ref().map(mechanism::to_urdf);
-    model_file("machine.urdf", text)
+    match model.map(|model| mechanism::to_urdf(&model, "machine")) {
+        Some(Ok(files)) if !files.meshes.is_empty() => {
+            let meshes = files.meshes.iter();
+            let meshes = meshes.map(|mesh| (mesh.name.as_str(), &mesh.bytes[..]));
+            let robot = [("machine.urdf", files.text.as_bytes())];
+            let all: Vec<_> = robot.into_iter().chain(meshes).collect();
+            download("machine.zip", "application/zip", zip(&all))
+        }
+        files => model_file("machine.urdf", files.map(|files| files.map(|f| f.text))),
+    }
 }
 
 /// The learned model as a file for the MuJoCo simulator (MJCF), which can hold closed
@@ -82,14 +94,17 @@ async fn mjcf(State(shared): State<Shared>) -> Response {
 /// A model file to save. `None` before the machine is learned.
 fn model_file<E: ToString>(name: &str, text: Option<Result<String, E>>) -> Response {
     match text {
-        Some(Ok(text)) => {
-            let kind = (header::CONTENT_TYPE, "application/xml".to_string());
-            let file = format!("attachment; filename=\"{name}\"");
-            ([kind, (header::CONTENT_DISPOSITION, file)], text).into_response()
-        }
+        Some(Ok(text)) => download(name, "application/xml", text.into_bytes()),
         Some(Err(reason)) => (StatusCode::CONFLICT, reason.to_string()).into_response(),
         None => (StatusCode::CONFLICT, "Learn the machine first.").into_response(),
     }
+}
+
+/// A file that the browser saves under this name.
+fn download(name: &str, kind: &str, bytes: Vec<u8>) -> Response {
+    let kind = (header::CONTENT_TYPE, kind.to_string());
+    let file = format!("attachment; filename=\"{name}\"");
+    ([kind, (header::CONTENT_DISPOSITION, file)], bytes).into_response()
 }
 
 /// The model as the exporter plugin in use writes it.

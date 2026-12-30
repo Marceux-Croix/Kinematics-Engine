@@ -1,9 +1,10 @@
 //! Writes a machine description as a MuJoCo model (MJCF, the file format of the MuJoCo
 //! physics simulator). Lengths are meters. Unlike a URDF robot file it can hold closed
-//! loops and motors that move more than one joint. Contact is off, because the shapes of
-//! a learned machine are rough.
+//! loops and motors that move more than one joint. Only parts with a solid shape have contact.
+//! The simple bars of the other parts are too rough for it.
 
 mod drive;
+mod solid;
 
 use crate::{Joint, JointKind, Learned, Link, LinkId, LoopClosure, Mechanism};
 use nalgebra::{Isometry3, Translation3, Vector3};
@@ -25,15 +26,18 @@ const HINGE: f64 = 0.02;
 pub fn to_mjcf(mechanism: &Mechanism) -> Result<String, MjcfError> {
     let scale = mechanism.millimeters_per_unit.as_ref();
     let scale = scale.ok_or(MjcfError::NoScale)?.value / 1000.0;
-    let mut text = String::from(
+    let mut text = format!(
         "<mujoco model=\"learned_machine\">\n  <compiler angle=\"radian\"/>\n  \
          <option integrator=\"implicitfast\" timestep=\"0.001\"/>\n  \
-         <!-- No contact: give the geoms contype and conaffinity to use them for it. -->\n  \
+         <!-- Only geoms of the class contact take part in contact. -->\n  \
          <default>\n    <geom type=\"capsule\" contype=\"0\" conaffinity=\"0\"/>\n    \
          <joint damping=\"0.05\"/>\n    \
-         <equality solref=\"0.002 1\" solimp=\"0.999 0.9999 0.0001\"/>\n  \
-         </default>\n  <worldbody>\n",
+         <equality solref=\"0.002 1\" solimp=\"0.999 0.9999 0.0001\"/>\n{}  \
+         </default>\n",
+        solid::CLASSES
     );
+    solid::write_meshes(&mut text, mechanism, scale);
+    text.push_str("  <worldbody>\n");
     let writer = Writer { mechanism, scale };
     let has_parent = |link: usize| mechanism.joints.iter().any(|j| j.child.0 == link);
     for link in (0..mechanism.links.len()).filter(|&link| !has_parent(link)) {
@@ -41,6 +45,7 @@ pub fn to_mjcf(mechanism: &Mechanism) -> Result<String, MjcfError> {
     }
     drive::write_rotors(&mut text, mechanism);
     text.push_str("  </worldbody>\n");
+    solid::write_exclusions(&mut text, mechanism);
     writer.equalities(&mut text);
     drive::write(&mut text, mechanism, scale);
     text.push_str("</mujoco>\n");
@@ -120,7 +125,15 @@ impl Writer<'_> {
     /// shape gets a very small mass instead, because MuJoCo needs a mass to move a body.
     fn shapes(&self, text: &mut String, link: LinkId, body: &Link, moves: bool, indent: &str) {
         let mut solid = false;
-        for (start, end, radius) in &body.shape {
+        let (capsules, class) = match solid::body(self.mechanism, link.0) {
+            Some(found) => {
+                let name = link_name(self.mechanism, link);
+                let _ = writeln!(text, "{indent}  <geom class=\"look\" mesh=\"{name}\"/>");
+                (&found.capsules, "class=\"contact\" ")
+            }
+            None => (&body.shape, ""),
+        };
+        for (start, end, radius) in capsules {
             let [start, end] = [start, end].map(|p| p.coords * self.scale);
             let radius = radius * self.scale;
             if radius <= 0.0 {
@@ -130,13 +143,13 @@ impl Writer<'_> {
             if (end - start).norm() < 1e-6 {
                 let _ = writeln!(
                     text,
-                    "{indent}  <geom type=\"sphere\" pos=\"{}\" size=\"{radius:.6}\"/>",
+                    "{indent}  <geom {class}type=\"sphere\" pos=\"{}\" size=\"{radius:.6}\"/>",
                     numbers(start.as_slice())
                 );
             } else {
                 let _ = writeln!(
                     text,
-                    "{indent}  <geom fromto=\"{} {}\" size=\"{radius:.6}\"/>",
+                    "{indent}  <geom {class}fromto=\"{} {}\" size=\"{radius:.6}\"/>",
                     numbers(start.as_slice()),
                     numbers(end.as_slice())
                 );

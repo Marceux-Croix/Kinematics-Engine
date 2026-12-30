@@ -113,10 +113,10 @@ The program knows a link only from the points on it. It draws rounded bars (caps
 each next joint, or toward its points if no joint follows. The radius of a bar is the median distance of the points
 from the line through the bar. The real part can be thicker, or have another shape.
 
-A separate method finds [the solid shape of each part](body-shapes.md) from the pictures. The learning run does not use
-it yet.
+A separate method finds [the solid shape of each part](body-shapes.md) from the pictures: a closed surface of triangles
+and a few capsules around it. The model can hold both for each part. The learning run does not make them yet.
 
-**File:** `crates/estimator/src/result.rs`
+**Files:** `crates/estimator/src/result.rs`, `crates/mechanism/src/body.rs`
 
 ## The files
 
@@ -124,24 +124,37 @@ You can save the model in three formats. Each row is one format.
 
 | File | For | What it can hold |
 |---|---|---|
-| Own format (JSON) | This program | Everything: links, joints, motors, loops, limits, uncertainties, cameras |
+| Own format (JSON) | This program | Everything: links, joints, motors, loops, limits, uncertainties, cameras, solid shapes |
 | URDF, a common file for robots | Other robot programs | A machine with a size and without closed loops |
 | MJCF | The simulator MuJoCo | A machine with a size, also with closed loops and with several motors on one joint |
 
 **Own format.** When the program reads a file, it checks that every link has one carrier and that no joint carries
-itself in a circle.
+itself in a circle. It also checks that each solid shape is whole. A file without solid shapes reads as before.
 
-**URDF.** This format has no capsules, so each one becomes a cylinder with a ball at each end. The program refuses a
-machine in two cases:
+**URDF.** This format has no capsules, so each one becomes a cylinder with a ball at each end. A part with a solid shape
+shows its surface, and its capsules are for contact. The surface is in a mesh file of its own (STL, in meters). The mesh
+files must stay in the same folder as the URDF file:
+
+- The window saves one ZIP file with all of them. Unpack it first.
+- The command `export arm.urdf` writes `arm_link_1.stl` and so on beside `arm.urdf`.
+
+A URDF file cannot say which parts may overlap. The capsules of neighbors do, so turn off the contact of the robot with
+itself in the other program.
+
+The program refuses a machine in two cases:
 
 - "Give one length of the machine first. A robot file needs real sizes."
 - "A robot file cannot describe a closed loop of links."
 
-**MJCF.** A pin that closes a loop becomes a connection between two places. Contact between the parts is off, because
-the shapes are only rough. Joint ranges that are not known have no limit in the file. A value that is not learned has a
+**MJCF.** A pin that closes a loop becomes a connection between two places. A part with a solid shape shows its surface,
+which is inside the file, and its capsules are for contact. Parts without a solid shape have no contact, because their
+bars are only rough. Some pairs of parts have no contact with each other: parts that share a joint or a pin, and parts
+whose capsules overlap at the start pose or while one joint turns alone. MuJoCo would push such parts apart. In a test
+with three arms, these were 14 or 15 of all 15 pairs, so the capsules mostly serve for contact with other things. Joint ranges that are not known have no limit in the file. A value that is not learned has a
 comment that says why. `scripts/check_mjcf.py` loads such a file in MuJoCo and tests it.
 
 **Files:** `crates/mechanism/src/format.rs`, `crates/mechanism/src/graph.rs`, `crates/mechanism/src/urdf.rs`,
-`crates/mechanism/src/mjcf.rs`
+`crates/mechanism/src/stl.rs`, `crates/mechanism/src/mjcf.rs`, `crates/mechanism/src/mjcf/solid.rs`,
+`crates/workbench/src/archive.rs`, `crates/cli/src/export.rs`
 
 Next: [planning a move](planning.md).

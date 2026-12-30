@@ -159,6 +159,7 @@ fn build(seed: u64, closed: bool) -> ArmDesign {
     let links = (0..4).map(|index| Link {
         name: format!("part {index}"),
         points: vec![],
+        body: None,
         shape: vec![{
             let z = layers[index] + LAYER / 2.0;
             let ends = [0.0, lengths[index]].map(|x| Point3::new(x, 0.0, z));

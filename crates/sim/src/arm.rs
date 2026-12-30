@@ -115,6 +115,7 @@ pub(crate) fn chain(base: (f64, f64), segments: Vec<Segment>) -> ArmDesign {
         name,
         points: vec![],
         shape: vec![(Point3::origin(), Point3::new(0.0, 0.0, length), radius)],
+        body: None,
     };
     let mut mechanism = Mechanism {
         links: vec![link("base".into(), base.0, base.1)],

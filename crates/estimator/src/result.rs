@@ -43,6 +43,7 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
             name: "base".into(),
             points: vec![],
             shape: vec![],
+            body: None,
         }],
         ..Default::default()
     };
@@ -69,6 +70,7 @@ pub fn to_mechanism(fit: &Fit, seen: &Observations, motors: &[MotorAddress]) -> 
             name: format!("link {}", joint + 1),
             shape: rough_shape(&points, ends),
             points,
+            body: None,
         });
         if !fit.is_passive(joint) {
             let offset = -fit.ratios[joint] * seen.motors[0][joint];

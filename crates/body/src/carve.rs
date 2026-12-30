@@ -226,6 +226,7 @@ mod tests {
             name: name.into(),
             points: vec![],
             shape: vec![],
+            body: None,
         };
         let bar = Link {
             points: corners.map(|p| Learned::estimated(p, 0.0)).collect(),

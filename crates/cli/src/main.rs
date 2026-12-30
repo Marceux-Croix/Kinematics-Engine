@@ -3,6 +3,7 @@
 
 mod connection;
 mod devices;
+mod export;
 mod joint_words;
 mod template;
 mod words;
@@ -86,7 +87,8 @@ enum Task {
     #[command(subcommand)]
     Sequence(SequenceTask),
     /// Writes the learned arm to a URDF file, or to a MuJoCo file (MJCF) when the
-    /// name ends in ".xml" or ".mjcf" or the format says so.
+    /// name ends in ".xml" or ".mjcf" or the format says so. The solid shapes of a URDF
+    /// file go into mesh files beside it.
     Export {
         file: PathBuf,
         #[arg(long, value_parser = ["urdf", "mjcf"])]
@@ -154,8 +156,9 @@ fn main() -> anyhow::Result<()> {
         Task::Output { id, value } => Command::SetOutput { output: id, value },
         Task::Export { file, format } => {
             let format = format.unwrap_or_else(|| format_of(&file).into());
-            std::fs::write(&file, workbench.model(&format)?)?;
-            println!("Wrote {}.", file.display());
+            for written in export::export(&workbench, &file, &format)? {
+                println!("Wrote {}.", written.display());
+            }
             return Ok(());
         }
         Task::Sequence(SequenceTask::List) => {

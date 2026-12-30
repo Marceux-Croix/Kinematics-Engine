@@ -8,6 +8,7 @@ fn arm() -> Mechanism {
         name: name.into(),
         points: vec![],
         shape: vec![(Point3::origin(), Point3::new(0.0, 0.3, 0.4), 0.05)],
+        body: None,
     };
     let joint = |index: usize, origin: Isometry3<f64>, axis: Vector3<f64>| Joint {
         name: format!("joint {}", index + 1),
@@ -44,7 +45,7 @@ fn numbers(text: &str, attribute: &str) -> Vec<Vec<f64>> {
 #[test]
 fn the_file_describes_the_same_arm_in_meters() {
     let arm = arm();
-    let text = to_urdf(&arm).unwrap();
+    let text = to_urdf(&arm, "arm").unwrap().text;
     let joints = text.split("<joint ").skip(1);
     let mut pose = Isometry3::identity();
     let positions = [0.7, -0.4];
@@ -75,7 +76,7 @@ fn the_file_describes_the_same_arm_in_meters() {
 fn an_arm_without_a_size_is_refused() {
     let mut arm = arm();
     arm.millimeters_per_unit = None;
-    assert_eq!(to_urdf(&arm), Err(UrdfError::NoScale));
+    assert_eq!(to_urdf(&arm, "arm"), Err(UrdfError::NoScale));
 }
 
 /// One motor turn of one radian slides the joint by half a unit, which is 0.1 meters.
@@ -96,7 +97,7 @@ fn a_sliding_joint_has_its_range_speed_and_force_in_meters() {
         joint: JointId(1),
         ratio: -0.5,
     });
-    let text = to_urdf(&arm).unwrap();
+    let text = to_urdf(&arm, "arm").unwrap().text;
     let joint = text.split("<joint ").nth(2).unwrap();
     assert!(joint.contains("type=\"prismatic\""));
     let value = |name| numbers(joint, name)[0][0];
@@ -105,4 +106,46 @@ fn a_sliding_joint_has_its_range_speed_and_force_in_meters() {
     close("upper", 0.3);
     close("velocity", 0.3);
     close("effort", 20.0);
+}
+
+#[test]
+fn a_solid_shape_goes_into_a_mesh_file_and_its_capsules_are_for_contact() {
+    let mut arm = arm();
+    let body = Body {
+        corners: vec![
+            [0.0; 3].into(),
+            [1.0, 0.0, 0.0].into(),
+            [0.0, 2.0, 0.0].into(),
+        ],
+        triangles: vec![[0, 1, 2], [0, 2, 1]],
+        seen: vec![true; 2],
+        capsules: vec![(Point3::origin(), Point3::new(1.0, 0.0, 0.0), 0.5)],
+    };
+    arm.links[1].body = Some(body);
+    let files = to_urdf(&arm, "../my \"arm\"").unwrap();
+    let [mesh] = &files.meshes[..] else {
+        panic!("one part has a shape");
+    };
+    assert_eq!(mesh.name, "___my__arm__link_1.stl");
+    // The first corner number after the header, the count, the normal and the first corner.
+    let x = f32::from_le_bytes(mesh.bytes[108..112].try_into().unwrap());
+    assert_eq!(x, 0.2);
+    let part = files.text.split("<link ").nth(2).unwrap();
+    assert_eq!(part.matches("<visual>").count(), 1);
+    assert!(part.contains(&format!("<mesh filename=\"{}\"/>", mesh.name)));
+    assert_eq!(part.matches("<collision>").count(), 3);
+    assert_eq!(numbers(part, "radius"), [[0.1]; 3]);
+    let other = files.text.split("<link ").nth(3).unwrap();
+    assert_eq!(other.matches("<visual>").count(), 3);
+}
+
+#[test]
+fn a_bar_without_a_length_is_one_ball() {
+    let mut arm = arm();
+    let place = Point3::new(0.0, 0.0, 0.1);
+    arm.links[2].shape = vec![(place, place, 0.05)];
+    let text = to_urdf(&arm, "arm").unwrap().text;
+    let part = text.split("<link ").nth(3).unwrap();
+    assert!(!part.contains("<cylinder"));
+    assert_eq!(part.matches("<sphere").count(), 2);
 }

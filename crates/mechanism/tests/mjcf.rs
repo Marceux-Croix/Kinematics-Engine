@@ -1,9 +1,9 @@
 //! The MuJoCo model of a closed loop, of a branched machine and of motors that do not
 //! move one joint each. `scripts/check_mjcf.py` loads such files in MuJoCo.
 
-use mechanism::{ActuationTerm, JointId, Learned, Mechanism, MjcfError, to_mjcf};
+use mechanism::{ActuationTerm, Body, JointId, Learned, Mechanism, MjcfError, to_mjcf};
 use roxmltree::{Document, Node};
-use sim::{four_bar, leap_hand, sliding_machine};
+use sim::{four_bar, leap_hand, sliding_machine, so101};
 
 fn count<'a>(document: &'a Document, parent: &str, name: &str) -> Vec<Node<'a, 'a>> {
     document
@@ -85,4 +85,66 @@ fn what_is_unknown_is_marked_and_sizes_are_needed() {
     assert!(text.contains("<!-- unknown: range: no look - reached an end -->"));
     machine.millimeters_per_unit = None;
     assert_eq!(to_mjcf(&machine), Err(MjcfError::NoScale));
+}
+
+/// A solid shape around the bar of each moving part.
+fn with_bodies() -> Mechanism {
+    let mut arm = so101().mechanism;
+    for link in &mut arm.links[1..] {
+        let (start, end, radius) = link.shape[0];
+        let wide = |x: f64, y: f64| start + nalgebra::Vector3::new(x, y, 0.0) * radius;
+        link.body = Some(Body {
+            corners: vec![wide(-1.0, -1.0), wide(1.0, -1.0), wide(0.0, 1.0), end],
+            triangles: vec![[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]],
+            seen: vec![true; 4],
+            capsules: vec![(start, end, radius), (start, start, 2.0 * radius)],
+        });
+    }
+    arm
+}
+
+#[test]
+fn a_solid_shape_is_a_mesh_to_look_at_and_capsules_for_contact() {
+    let arm = with_bodies();
+    let text = to_mjcf(&arm).unwrap();
+    let document = Document::parse(&text).unwrap();
+    let meshes = count(&document, "asset", "mesh");
+    assert_eq!(meshes.len(), 6);
+    let numbers = |name| -> Vec<f64> {
+        let words = meshes[1].attribute(name).unwrap().split(' ');
+        words.map(|word| word.parse().unwrap()).collect()
+    };
+    assert_eq!(numbers("face").len(), 12);
+    // The arm has one unit for each meter.
+    let corners = &arm.links[2].body.as_ref().unwrap().corners;
+    let last = &numbers("vertex")[9..];
+    assert!((0..3).all(|axis| (last[axis] - corners[3][axis]).abs() < 1e-8));
+
+    let geoms = count(&document, "body", "geom");
+    let of = |class| {
+        geoms
+            .iter()
+            .filter(move |g| g.attribute("class") == Some(class))
+    };
+    assert_eq!(of("look").count(), 6);
+    assert_eq!(of("contact").count(), 12);
+    // The base has no solid shape, so its bars stay without contact.
+    assert_eq!(geoms.len(), 18 + arm.links[0].shape.len());
+}
+
+#[test]
+fn neighbors_never_push_each_other_apart() {
+    let arm = with_bodies();
+    let text = to_mjcf(&arm).unwrap();
+    let document = Document::parse(&text).unwrap();
+    let pairs = count(&document, "contact", "exclude");
+    let has = |a: usize, b: usize| {
+        let names = [a, b].map(|link| Some(arm.links[link].name.as_str()));
+        let mut pairs = pairs.iter();
+        pairs.any(|pair| [pair.attribute("body1"), pair.attribute("body2")] == names)
+    };
+    assert!((1..6).all(|link| has(link, link + 1)));
+    assert!(!has(1, 6));
+    let plain = to_mjcf(&so101().mechanism).unwrap();
+    assert!(!plain.contains("<exclude") && !plain.contains("<mesh"));
 }

@@ -1,7 +1,8 @@
 //! Writes a machine description as a URDF robot file (an XML format that much robot
-//! software reads). URDF lengths are meters, and it cannot describe loops.
+//! software reads). URDF lengths are meters, and it cannot describe loops. A solid shape goes
+//! into a mesh file of its own beside it.
 
-use crate::{Joint, JointKind, Link, Mechanism};
+use crate::{Joint, JointKind, Link, Mechanism, stl::stl};
 use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
 use std::fmt::Write;
 use thiserror::Error;
@@ -15,29 +16,80 @@ pub enum UrdfError {
     Loop,
 }
 
-/// Returns the machine as the text of a URDF file. Fails when it has a closed loop or
-/// its real size is not set.
-pub fn to_urdf(mechanism: &Mechanism) -> Result<String, UrdfError> {
+/// A shorter bar, in meters, is a ball. The file has six digits after the point.
+const SHORTEST: f64 = 1e-6;
+
+/// A robot file and the mesh files that it names.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UrdfFiles {
+    /// The text of the URDF file.
+    pub text: String,
+    /// Belong in the same folder as the URDF file. Empty when no solid shape is known.
+    pub meshes: Vec<MeshFile>,
+}
+
+/// One binary STL file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MeshFile {
+    /// Has only letters, numbers, dots, dashes and underscores.
+    pub name: String,
+    pub bytes: Vec<u8>,
+}
+
+/// Returns the machine as a URDF file with its mesh files. The names of the mesh files begin
+/// with `name`, so that two machines can lie in one folder. Fails when the machine has a
+/// closed loop or its real size is not set.
+pub fn to_urdf(mechanism: &Mechanism, name: &str) -> Result<UrdfFiles, UrdfError> {
     if !mechanism.loops.is_empty() {
         return Err(UrdfError::Loop);
     }
     let scale = mechanism.millimeters_per_unit.as_ref();
     let scale = scale.ok_or(UrdfError::NoScale)?.value / 1000.0;
     let mut text = String::from("<?xml version=\"1.0\"?>\n<robot name=\"learned_arm\">\n");
-    for link in &mechanism.links {
-        write_link(&mut text, link, scale);
+    let mut meshes = vec![];
+    for (index, link) in mechanism.links.iter().enumerate() {
+        let body = link.body.as_ref().filter(|body| !body.triangles.is_empty());
+        let mesh = body.map(|body| MeshFile {
+            name: format!("{}_link_{index}.stl", plain(name)),
+            bytes: stl(body, scale),
+        });
+        write_link(&mut text, link, mesh.as_ref(), scale);
+        meshes.extend(mesh);
     }
     for (index, joint) in mechanism.joints.iter().enumerate() {
         write_joint(&mut text, mechanism, index, joint, scale);
     }
     text.push_str("</robot>\n");
-    Ok(text)
+    Ok(UrdfFiles { text, meshes })
 }
 
-/// URDF has no capsules, so each one becomes a cylinder with a ball at each end.
-fn write_link(text: &mut String, link: &Link, scale: f64) {
+/// The name with only characters that every system and every reader of URDF accepts.
+fn plain(name: &str) -> String {
+    let safe = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    name.chars()
+        .map(|c| if safe(c) { c } else { '_' })
+        .collect()
+}
+
+/// URDF has no capsules, so each one becomes a cylinder with a ball at each end. With a mesh,
+/// they serve only for contact, and the mesh is what a program shows.
+fn write_link(text: &mut String, link: &Link, mesh: Option<&MeshFile>, scale: f64) {
     let _ = writeln!(text, "  <link name=\"{}\">", escape(&link.name));
-    for (start, end, radius) in &link.shape {
+    if let Some(mesh) = mesh {
+        // Only the file name: some programs, MuJoCo for one, drop the folder.
+        let _ = writeln!(
+            text,
+            "    <visual><geometry><mesh filename=\"{}\"/></geometry></visual>",
+            mesh.name
+        );
+    }
+    let solid = link.body.as_ref().map(|body| &body.capsules);
+    let capsules = solid.filter(|all| !all.is_empty()).unwrap_or(&link.shape);
+    let kinds: &[&str] = match mesh {
+        Some(_) => &["collision"],
+        None => &["visual", "collision"],
+    };
+    for (start, end, radius) in capsules {
         let along = end - start;
         let turn = UnitQuaternion::rotation_between(&Vector3::z(), &along).unwrap_or_else(|| {
             UnitQuaternion::from_scaled_axis(Vector3::x() * std::f64::consts::PI)
@@ -47,9 +99,12 @@ fn write_link(text: &mut String, link: &Link, scale: f64) {
         let length = along.norm() * scale;
         let ball = format!("<sphere radius=\"{radius:.6}\"/>");
         let tube = format!("<cylinder radius=\"{radius:.6}\" length=\"{length:.6}\"/>");
-        for (place, shape) in [(middle, &tube), (*start, &ball), (*end, &ball)] {
+        // Some programs refuse a cylinder without a length.
+        let all = [(*start, &ball), (*end, &ball), (middle, &tube)];
+        let some = if length < SHORTEST { &all[..1] } else { &all };
+        for (place, shape) in some {
             let pose = Isometry3::from_parts(Translation3::from(place.coords * scale), turn);
-            for kind in ["visual", "collision"] {
+            for kind in kinds {
                 let origin = origin(&pose);
                 let _ = writeln!(
                     text,

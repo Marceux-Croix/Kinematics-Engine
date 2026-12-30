@@ -26,4 +26,4 @@ measurement from you. Measure the distance between two joints with a ruler and t
 millimeters.
 
 **Save the model** to use it in other robot software. The program writes two common formats: URDF, and MJCF for the
-MuJoCo simulator.
+MuJoCo simulator. When the model has solid shapes, URDF comes as a ZIP file with the shapes in it. Unpack it first.

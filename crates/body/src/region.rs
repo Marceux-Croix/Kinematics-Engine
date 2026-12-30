@@ -97,6 +97,7 @@ mod tests {
                 name: "part".into(),
                 points: points.collect(),
                 shape: vec![],
+                body: None,
             }],
             ..Default::default()
         }

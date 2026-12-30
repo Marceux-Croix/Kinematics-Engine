@@ -63,6 +63,7 @@ mod tests {
             name: "part".into(),
             points: vec![],
             shape: vec![],
+            body: None,
         };
         Mechanism {
             links: vec![link; links],

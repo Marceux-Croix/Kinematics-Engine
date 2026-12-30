@@ -2,6 +2,7 @@
 //! window that shows, teaches and moves the arm.
 
 mod api;
+mod archive;
 mod arm;
 mod bumps;
 mod control;

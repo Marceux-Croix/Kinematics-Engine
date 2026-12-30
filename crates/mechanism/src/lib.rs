@@ -3,7 +3,9 @@
 //! the cameras that watch them. Every learned value carries its uncertainty.
 
 mod actuation;
+mod body;
 mod camera;
+mod closeness;
 mod format;
 mod graph;
 mod kinematics;
@@ -12,10 +14,13 @@ mod mjcf;
 mod motor_drives;
 mod passive;
 mod scale;
+mod stl;
 mod urdf;
 
 pub use actuation::{ActuationMap, ActuationTerm};
+pub use body::Body;
 pub use camera::{CameraModel, Lens};
+pub use closeness::{segment_distance, usual_positions};
 pub use format::{FORMAT_VERSION, FormatError, from_json, to_json};
 pub use graph::{
     Actuator, Drive, GraphError, Gripper, Joint, JointId, JointKind, Link, LinkId, LoopClosure,
@@ -27,4 +32,4 @@ pub use mjcf::{MjcfError, to_mjcf};
 pub use motor_drives::{MotorDrive, MotorDrives};
 pub use passive::{passive_joints, solve_passive};
 pub use scale::ScaleError;
-pub use urdf::{UrdfError, to_urdf};
+pub use urdf::{MeshFile, UrdfError, UrdfFiles, to_urdf};

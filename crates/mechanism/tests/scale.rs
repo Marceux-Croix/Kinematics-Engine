@@ -9,6 +9,7 @@ fn arm() -> Mechanism {
         name: name.into(),
         points: vec![],
         shape: vec![],
+        body: None,
     };
     let joint = |index: usize, axis: Vector3<f64>, up: f64| Joint {
         name: format!("joint {index}"),
