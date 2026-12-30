@@ -5,29 +5,47 @@ use device::{Camera, CameraInfo, DeviceError, Frame};
 use estimator::{Fit, Observations};
 use learner::Explorer;
 use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
 
-/// Time spent so far. Copies share it.
+/// Time spent so far. Copies share it. Time in which several of them work counts once.
 #[derive(Clone, Default)]
-pub struct Spent(Arc<AtomicU64>);
+pub struct Spent(Arc<Mutex<Work>>);
+
+#[derive(Default)]
+struct Work {
+    done: Duration,
+    /// How many work now, and since when at least one does.
+    at_work: usize,
+    since: Option<Instant>,
+}
 
 impl Spent {
     fn on<T>(&self, work: impl FnOnce() -> T) -> T {
-        let begun = Instant::now();
+        self.change(|now| {
+            now.at_work += 1;
+            now.since.get_or_insert_with(Instant::now);
+        });
         let result = work();
-        let nanos = begun.elapsed().as_nanos() as u64;
-        self.0.fetch_add(nanos, Ordering::Relaxed);
+        self.change(|now| {
+            now.at_work -= 1;
+            if now.at_work == 0
+                && let Some(since) = now.since.take()
+            {
+                now.done += since.elapsed();
+            }
+        });
         result
     }
 
+    fn change(&self, change: impl FnOnce(&mut Work)) {
+        change(&mut self.0.lock().expect("no panic while locked"));
+    }
+
     pub fn time(&self) -> Duration {
-        Duration::from_nanos(self.0.load(Ordering::Relaxed))
+        self.0.lock().expect("no panic while locked").done
     }
 }
 
@@ -96,5 +114,22 @@ impl<E: Explorer> Explorer for TimedExplorer<E> {
     // The learning routine also corrects the followed places with the answer.
     fn answer(&mut self) -> Option<Fit> {
         self.0.answer()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_cameras_that_draw_together_count_once() {
+        let spent = Spent::default();
+        let begun = Instant::now();
+        thread::scope(|scope| {
+            for _ in 0..2 {
+                scope.spawn(|| spent.on(|| thread::sleep(Duration::from_millis(60))));
+            }
+        });
+        assert!(spent.time() >= Duration::from_millis(60) && spent.time() <= begun.elapsed());
     }
 }

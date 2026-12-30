@@ -23,15 +23,12 @@ mod thinning;
 
 use common::{axis_errors, is_known, tip_error, truth_from_below};
 use estimator::{Observations, Structure, find_structure, fit};
-use learner::Plan;
+use learner::{Plan, usual_error_at};
 use mechanism::CameraModel;
 use mixtures::Mixture;
 use sim::{ArmDesign, Clock, Scene, SimWorld, Truth, design_by_name, webcam_around};
 use std::{env, fs, thread};
 use thinning::Thinning;
-
-/// Usual error of the point tracker, in pixels, as in `scene_trial`.
-const NOISE: f64 = 0.4;
 
 fn main() {
     let words: Vec<String> = env::args().skip(1).collect();
@@ -53,6 +50,7 @@ fn main() {
     };
     let world = SimWorld::new(design, Clock::manual());
     let size = seen.picture_sizes[0].map(|side| side as u32);
+    let noise = usual_error_at(size[0]);
     let camera = webcam_around(&world, [direction, height, distance], view, size);
     let start = truth_from_below(&world, Plan::default().take_up);
 
@@ -68,13 +66,13 @@ fn main() {
     let thinned = Thinning::ALL.map(|(name, way)| (name, way.apply(&seen, &sightings)));
     // Every solution starts with the parts that the followed pixels gave, so that only the
     // pixels differ.
-    let structure = find_structure(&seen, NOISE);
+    let structure = find_structure(&seen, noise);
     thread::scope(|scope| {
         for (name, changed) in mixtures.into_iter().chain(thinned) {
             if is_wanted(name) {
                 let (structure, world, camera, start) = (&structure, &world, &camera, &start);
                 scope.spawn(move || {
-                    let line = solve(&changed, structure, world, camera, start);
+                    let line = solve(&changed, structure, world, camera, start, noise);
                     println!("solved {name:<14} {line}");
                 });
             }
@@ -90,8 +88,9 @@ fn solve(
     world: &SimWorld,
     camera: &CameraModel,
     start: &Truth,
+    noise: f64,
 ) -> String {
-    let fit = match fit(seen, structure, NOISE) {
+    let fit = match fit(seen, structure, noise) {
         Ok(fit) => fit,
         Err(error) => return error.to_string(),
     };

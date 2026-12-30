@@ -77,6 +77,18 @@ axis errors with better points.
 
 **Files:** `crates/learner/examples/track_errors/`
 
+## Points beside the machine
+
+This counts how many of the selected points are not on the arm. It takes seconds, because nothing is learned.
+
+**In:** the simulated arm, its background and the camera position. **Out:** the number of points beside the arm, and the
+number on each part.
+
+1. The arm swings each motor, as at the start of learning, and the program [selects its points](following-points.md#select-points).
+2. The test follows the line of sight through each point. If the line misses the true arm, the point is beside it.
+
+**File:** `crates/learner/examples/chosen_points/main.rs`
+
 ## Machines of any shape
 
 Hands and rings of bars need a different comparison.
