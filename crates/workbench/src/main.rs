@@ -86,7 +86,7 @@ struct Options {
     sim_shape: Option<String>,
 
     /// Keeps the pictures of each learning run in the session record. They need
-    /// about 500 MB for each camera and run.
+    /// about 1.3 GB for each camera and run.
     #[arg(long)]
     record_pictures: bool,
 }

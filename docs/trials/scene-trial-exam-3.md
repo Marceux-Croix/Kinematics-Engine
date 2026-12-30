@@ -1,8 +1,7 @@
 # Scene trial, third final test
 
 This page fixes the rules of the third final test. They were written on 2026-12-30, before any run. The same day, also
-before any run, the larger pictures were added. The results follow
-when the test is complete.
+before any run, the larger pictures were added. The results follow when the test is complete.
 
 The [second final test](scene-trial-exam-2.md) passed with exactly the number of complete arms required: 8 of 10. That
 is too few for daily use, and ten runs are too few to measure a small change. This test has twice as many runs at
@@ -31,8 +30,8 @@ up, 2 arm lengths away.
 
 ## Requirements to pass
 
-Each of the three kinds of runs is judged on its own. The first four limits are those of the second final test. The last two are
-the goals for the present version.
+Each of the three kinds of runs is judged on its own. The first four limits are those of the second final test. The
+last two are the goals for the present version.
 
 | Requirement | Limit |
 |---|---|
