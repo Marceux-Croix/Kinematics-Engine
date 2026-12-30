@@ -7,9 +7,11 @@
 //! from the last joint to the base, and gives a result for each part as it goes.
 
 mod error;
+mod estimated;
 mod fit;
 mod gravity;
 mod holding;
+mod middle;
 mod moves;
 mod moving;
 mod plan;
@@ -19,6 +21,7 @@ mod segments;
 mod weights;
 
 pub use error::Error;
+pub use estimated::PartWeight;
 pub use fit::solve;
 pub use gravity::Gravity;
 pub use moves::Limits;

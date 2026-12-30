@@ -15,3 +15,4 @@ device = { workspace = true }
 motion = { workspace = true }
 rand = "0.10.5"
 sim = { workspace = true }
+weights = { workspace = true }

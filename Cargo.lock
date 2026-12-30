@@ -204,6 +204,7 @@ dependencies = [
  "rand 0.10.5",
  "sim",
  "vision",
+ "weights",
 ]
 
 [[package]]
@@ -2931,6 +2932,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "body",
  "bytes",
  "clap",
  "control",
