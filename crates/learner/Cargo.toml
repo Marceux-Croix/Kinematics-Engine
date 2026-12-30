@@ -9,6 +9,10 @@ publish.workspace = true
 name = "recording_trial"
 test = true
 
+[[example]]
+name = "machine_trial"
+test = true
+
 [dependencies]
 device = { workspace = true }
 estimator = { workspace = true }

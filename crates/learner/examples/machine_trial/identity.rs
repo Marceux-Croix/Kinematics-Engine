@@ -48,20 +48,53 @@ const FAIR_SHARE: f64 = 0.25;
 /// For each learned joint, the real links that hold many points of its part, the one with most
 /// points first.
 pub fn matches(fit: &Fit, real: &[Option<usize>]) -> Vec<Vec<usize>> {
-    let holds = |joint: usize, link: usize| {
-        let own = (0..real.len()).filter(|&t| fit.points[t].is_some());
-        own.filter(|&t| fit.structure.link_of_track[t] == Some(joint) && real[t] == Some(link))
-            .count()
-    };
     let last = real.iter().flatten().max().copied().unwrap_or(0);
-    (0..fit.screws.len())
-        .map(|joint| {
-            let counts = (1..=last).map(|link| (holds(joint, link), link));
-            let mut counts: Vec<_> = counts.filter(|(count, _)| *count > 0).collect();
-            counts.sort_unstable_by(|a, b| b.cmp(a));
-            let most = counts.first().map_or(0.0, |(count, _)| *count as f64);
-            counts.retain(|(count, _)| *count as f64 >= FAIR_SHARE * most);
-            counts.into_iter().map(|(_, link)| link).collect()
-        })
+    let mut counts = vec![vec![0; last + 1]; fit.screws.len()];
+    for (track, link) in real.iter().enumerate() {
+        let joint = fit.structure.link_of_track[track].filter(|_| fit.points[track].is_some());
+        if let (Some(joint), Some(link)) = (joint, link) {
+            counts[joint][*link] += 1;
+        }
+    }
+    (0..counts.len())
+        .map(|joint| pair(&counts, joint))
         .collect()
+}
+
+/// The links that can be the part of a joint, the one with most points first. `counts` holds for
+/// each joint the number of its points on each link. A link on which another joint has more points
+/// is left out, unless the joint has no other link: a part with few points can have most of them
+/// at the edge of the next part.
+fn pair(counts: &[Vec<usize>], joint: usize) -> Vec<usize> {
+    let held: Vec<usize> = (0..counts[joint].len())
+        .filter(|&link| counts[joint][link] > 0)
+        .collect();
+    let is_own = |link: &usize| counts.iter().all(|own| own[*link] <= counts[joint][*link]);
+    let own: Vec<usize> = held.iter().copied().filter(is_own).collect();
+    let mut links = if own.is_empty() { held } else { own };
+    links.sort_unstable_by_key(|&link| std::cmp::Reverse((counts[joint][link], link)));
+    let most = links
+        .first()
+        .map_or(0.0, |&link| counts[joint][link] as f64);
+    links.retain(|&link| counts[joint][link] as f64 >= FAIR_SHARE * most);
+    links
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_goes_to_the_joint_with_most_of_its_points() {
+        let counts = [vec![0, 4, 14], vec![0, 3, 70]];
+        assert_eq!(pair(&counts, 0), [1]);
+        assert_eq!(pair(&counts, 1), [2]);
+    }
+
+    #[test]
+    fn a_joint_with_all_points_on_the_part_of_another_keeps_that_part() {
+        let counts = [vec![0, 0, 14], vec![0, 0, 70]];
+        assert_eq!(pair(&counts, 0), [2]);
+        assert_eq!(pair(&[vec![0, 0, 0]], 0), [0; 0]);
+    }
 }
