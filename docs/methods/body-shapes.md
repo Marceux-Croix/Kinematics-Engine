@@ -224,77 +224,74 @@ of the CR10 was wrong by up to 2.3% of its reach, and that of the other arms by 
 The model can hold the surface and the capsules of each part. The [planner](planning.md#check-for-collisions) then
 checks them in addition to the bars of the model.
 
-**Problem.** The shapes are too large, and near a joint they overlap. The rule for bars allows two parts to come as
-close as they were while one joint turned alone. With solid shapes this rule alone is not safe: parts that overlap at
-one joint could then overlap by this depth at every other place too. In the first run below, the check with only the
-new capsules and this rule missed 75 of 86 contacts of the TM12, and the bars missed 7.
+**Problem.** The shapes are too large, by an amount that differs from part to part. So two shapes can overlap at a
+position where the real parts do not touch.
 
 **The rule.** A position is free only when both checks say so:
 
 1. The bars, with the same rule as before. So a solid shape can never make the check less strict.
-2. The solid shapes. In addition to the rule for two parts, each two capsules have a limit of their own: they may
-   overlap by at most 8% of the machine's size, or a little more than they did while one joint turned alone.
+2. The solid shapes. The program looks at the start pose and at each joint turned alone over its range. The machine was
+   there while it learned, so an overlap there is an error of the shapes. Two parts may overlap as deep as they did
+   there, everywhere, and that much again.
+
+The search for the joint limits uses the bars alone. It is slow and stops at the first resistance, and shapes that are
+too large would end it early.
 
 **Measurement.** It was made in simulation only. The true contact comes from the meshes of the arms. "Random" are
 random positions in the joint ranges. "Close" are pairs of positions just before and just after a true contact.
 **Missed** means that the check says free, but two parts touch. **Refused** means that the check says no, but nothing
-touches. Each cell gives the count with bars only, then the count with solid shapes. The 8% were chosen with the first
-three rows. The other rows are new runs.
+touches. Each cell gives the count with bars only, then the count with bars and solid shapes. In this table the place of
+the webcam is known exactly.
 
 | Arm, webcams, tilt | Random: missed | Random: refused | Close: missed | Close: refused |
 |---|---|---|---|---|
-| SO-101, 1, 1 degrees | 18 → 5 of 42 | 4 → 20 of 358 | 33 → 16 of 42 | 8 → 22 of 42 |
-| TM12, 1, 1 degrees | 7 → 5 of 86 | 111 → 114 of 314 | 13 → 11 of 86 | 68 → 71 of 86 |
-| CR10, 1, 1 degrees | 28 → 23 of 52 | 11 → 26 of 348 | 36 → 35 of 52 | 10 → 11 of 52 |
-| SO-101, 1, 2 degrees | 36 → 0 of 62 | 7 → 83 of 538 | 49 → 1 of 62 | 10 → 55 of 62 |
-| TM12, 1, 2 degrees | 29 → 29 of 157 | 74 → 90 of 443 | 55 → 51 of 157 | 85 → 88 of 157 |
-| CR10, 1, 2 degrees | 26 → 21 of 69 | 136 → 180 of 531 | 25 → 16 of 69 | 44 → 53 of 69 |
-| SO-101, 2, 1 degrees | 34 → 8 of 70 | 7 → 19 of 530 | 56 → 17 of 70 | 11 → 37 of 70 |
-| TM12, 2, 1 degrees | 12 → 12 of 176 | 177 → 179 of 424 | 15 → 15 of 176 | 153 → 154 of 176 |
-| CR10, 2, 1 degrees | 33 → 30 of 100 | 110 → 112 of 500 | 33 → 32 of 100 | 68 → 69 of 100 |
+| SO-101, 1, 1 degrees | 18 → 9 of 42 | 4 → 8 of 358 | 33 → 28 of 42 | 8 → 12 of 42 |
+| TM12, 1, 1 degrees | 7 → 6 of 86 | 111 → 112 of 314 | 13 → 12 of 86 | 68 → 71 of 86 |
+| CR10, 1, 1 degrees | 28 → 25 of 52 | 11 → 27 of 348 | 36 → 35 of 52 | 10 → 10 of 52 |
+| SO-101, 1, 2 degrees | 36 → 22 of 62 | 7 → 12 of 538 | 49 → 45 of 62 | 10 → 17 of 62 |
+| TM12, 1, 2 degrees | 29 → 29 of 157 | 74 → 75 of 443 | 55 → 53 of 157 | 85 → 88 of 157 |
+| CR10, 1, 2 degrees | 26 → 25 of 69 | 136 → 137 of 531 | 25 → 24 of 69 | 44 → 44 of 69 |
+| SO-101, 2, 1 degrees | 34 → 30 of 70 | 7 → 10 of 530 | 56 → 52 of 70 | 11 → 14 of 70 |
+| TM12, 2, 1 degrees | 12 → 12 of 176 | 177 → 178 of 424 | 15 → 15 of 176 | 153 → 154 of 176 |
+| CR10, 2, 1 degrees | 33 → 31 of 100 | 110 → 112 of 500 | 33 → 32 of 100 | 68 → 69 of 100 |
 
-The solid shapes never missed more contacts than the bars. The gain is large for the SO-101 and small for the two large
-arms. **The check still misses many true contacts**, up to 44% at random positions, so the [safety
+The solid shapes never missed more contacts than the bars. The gain is clear for the SO-101 and very small for the two
+large arms. **The check still misses many true contacts**, up to 48% at random positions, so the [safety
 process](safety-process.md) must stay on.
-
-A stricter limit finds more contacts but leaves little room to move. In the first three rows, without any overlap, the
-check misses 0 to 2 contacts for each arm at random positions, and refuses 41% to 91% of the free positions.
 
 ### After a complete learning run
 
-**With learned models, this rule refuses too much, and the planner finds almost no way.** The models are the nine of
-the [table above](#measured-after-a-complete-learning-run). The test first turns each joint alone, as the program does
-to find its limits. Then it takes 600 random positions for each of two seeds, and asks the planner for a way between 60
-pairs of random positions that are truly free. The positions lie in the true joint ranges, at most 3 radians from the
-start.
+The models are the nine of the [table above](#measured-after-a-complete-learning-run). The test first turns each joint
+alone, as the program does to find its limits. Then it takes 600 random positions for each of two seeds, and asks the
+planner for a way between 60 pairs of random positions that are truly free. The positions lie in the true joint ranges,
+at most 3 radians from the start.
 
 "Choice" are the three models with one webcam and the carpet. They were used to compare the rules, with other seeds.
-The other six models are "new". All models ran with the same two new seeds. One new model (SO-101, bookshelf, 1 webcam)
-is not fully independent for rule C: the idea came after a look at it with another seed.
+The other six models are "new". One new model (SO-101, bookshelf, 1 webcam) is not fully independent for the rule in
+use: the idea came after a look at it with another seed.
 
 | Rule | Models | Random: missed | Random: refused | Close: missed | Close: refused | Ways found |
 |---|---|---|---|---|---|---|
 | Bars only | Choice | 116 of 507 | 584 of 3093 | 209 of 507 | 274 of 507 | 130 of 360 |
 | Bars only | New | 229 of 1014 | 1542 of 6186 | 405 of 1014 | 596 of 1014 | 186 of 720 |
-| **Bars and shapes, 8% (in use)** | Choice | 55 of 507 | 2043 of 3093 | 88 of 507 | 417 of 507 | 6 of 360 |
-| **Bars and shapes, 8% (in use)** | New | 60 of 1014 | 4268 of 6186 | 106 of 1014 | 909 of 1014 | 3 of 720 |
+| **In use: bars and shapes** | Choice | 96 of 507 | 699 of 3093 | 191 of 507 | 301 of 507 | 128 of 360 |
+| **In use: bars and shapes** | New | 168 of 1014 | 1764 of 6186 | 349 of 1014 | 651 of 1014 | 170 of 720 |
+| D: at most 8% overlap | Choice | 55 of 507 | 2043 of 3093 | 88 of 507 | 417 of 507 | 6 of 360 |
+| D: at most 8% overlap | New | 60 of 1014 | 4268 of 6186 | 106 of 1014 | 909 of 1014 | 3 of 720 |
 | A: limits from visited positions, shapes | Choice | 4 of 507 | 2143 of 3093 | 28 of 507 | 461 of 507 | 5 of 360 |
 | A: limits from visited positions, shapes | New | 23 of 1014 | 4849 of 6186 | 40 of 1014 | 967 of 1014 | 2 of 720 |
 | B: limits from visited positions, bars only | Choice | 55 of 507 | 1377 of 3093 | 115 of 507 | 376 of 507 | 40 of 360 |
 | B: limits from visited positions, bars only | New | 56 of 1014 | 4026 of 6186 | 113 of 1014 | 888 of 1014 | 39 of 720 |
-| C: no limit for each two capsules | Choice | 96 of 507 | 699 of 3093 | 191 of 507 | 301 of 507 | 128 of 360 |
-| C: no limit for each two capsules | New | 168 of 1014 | 1764 of 6186 | 349 of 1014 | 651 of 1014 | 170 of 720 |
 
-Rules A, B and C were tried and are not in use:
+The rule in use misses 27% fewer contacts than the bars at new random positions, and the planner finds nearly as many
+ways. The other rules were tried and are not in use, because they leave almost no room to move:
 
+- **D.** Each two capsules may overlap by at most 8% of the machine's size, or a little more than they did while one
+  joint turned alone. It misses far fewer contacts, but the planner found only 9 of 1080 ways.
 - **A and B.** The machine rested at 200 to 570 positions while it learned, and no parts touched there. So two capsules
-  may overlap as deep as they did at these positions, and 2% of the machine's size more. This misses fewer contacts,
-  but it also refuses more. While the machine learns, most joints turn by only about 26 degrees to each side, so the
-  visited positions say nothing about most others.
-- **C.** Two parts may overlap as deep as they did while one joint turned alone, everywhere. The shapes also do not end
-  the search for the joint limits early, because that search is slow and stops at the first resistance. This misses 27%
-  fewer contacts than the bars at new random positions, and the planner finds nearly as many ways. But it misses nearly
-  three times as many as the rule in use. Visited positions added to rule C changed almost nothing.
+  may overlap as deep as they did at these positions, and 2% of the machine's size more. While the machine learns, most
+  joints turn by only about 26 degrees to each side, so the visited positions say nothing about most others. Visited
+  positions added to the rule in use changed almost nothing.
 
 For the two large arms, the bars alone already refuse many free positions, and the planner found a way for only 3% to
 18% of the pairs. No way that the planner found went through a true contact.

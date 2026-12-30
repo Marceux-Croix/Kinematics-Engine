@@ -86,10 +86,9 @@ zero means contact. In words: the free space is the distance between the middle 
   reach from these to groups of seen points, and the first ones are made thinner. A point that is more than 1.3 times as
   far out as 9 of 10 points is left out as an error.
 - **Solid shapes.** When the model holds [the solid shape](body-shapes.md#the-shapes-in-the-contact-check) of a part, the
-  program checks its capsules too, with a capsule to each group of followed points outside them. Two such capsules may
-  overlap by at most 8% of the machine's size, because solid shapes are a little too large. After a complete learning run
-  in simulation, the shapes were so much too large that the planner found a way for only 9 of 1080 pairs of free positions.
-  With the bars only, it found one for 316 pairs. The [measurement](body-shapes.md#after-a-complete-learning-run) has the details.
+  program checks its capsules too, with a capsule to each group of followed points outside them. These shapes are a little too large. Two parts may
+  overlap as deep as they did while one joint turned alone (see Clearance). The
+  [measurement](body-shapes.md#the-shapes-in-the-contact-check) shows how many contacts this finds and misses.
 - **Blocked places.** The boxes that you marked, for every link except the base. Everything below the
   [floor](joint-ends.md#the-floor), for every link except the base and the link on the first joint.
 - **Clearance.** The gap to a box or to the floor must be at least 1% of the machine's size, which is the sum of the
