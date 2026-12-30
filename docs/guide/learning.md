@@ -21,6 +21,22 @@ You can watch the 3D model grow. You can drive the robot when learning is comple
 the arm. **Right:** the blue lines are the finger parts that the program has found so far. Some are still wrong while the
 learning goes on.
 
+## When a joint stays unknown
+
+The program learns as much as it can by itself. If a joint stays unknown, or is not exact enough, you can help. This is
+optional. The **Model** screen shows one advice, for example to look at one joint again. **More ways to help** has all
+the others:
+
+| Help | What you do |
+|---|---|
+| Look again at a joint | Make sure that the area is clear. The robot moves that joint again, and the webcams watch |
+| Measure a length | Measure the distance between the center lines of two joints with a ruler, and enter it |
+| Say how two axes lie | Choose parallel, right angle or axes meet. Do this only if you know it from how the robot was made |
+| Touch a fixed mark | Put a small mark on the table. Bring the same spot of the robot to it from two or more directions; five is better |
+
+The window lists what you told the program and whether it fits. A fact that does not fit is not used. You can remove
+each one. The [method](../methods/outside-evidence.md) shows how the program uses these facts.
+
 ## Where to put the webcam
 
 One webcam is enough for an arm. A second webcam makes the result a little more exact. Use two for a robot hand, because the
