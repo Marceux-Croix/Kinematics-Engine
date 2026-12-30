@@ -20,7 +20,7 @@ pub(crate) fn is_decided(fit: &Fit, seen: &Observations, track: usize) -> bool {
         return false;
     };
     let pixels = &seen.tracks[track].pixels;
-    let carried = (0..fit.structure.parent.len());
+    let carried = 0..fit.structure.parent.len();
     let mut carried = carried.filter(|&joint| fit.structure.parent[joint] == Some(link));
     carried.all(|joint| {
         // A passive joint follows the others, so its own movement is not in the data.

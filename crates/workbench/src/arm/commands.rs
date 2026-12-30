@@ -18,6 +18,11 @@ impl Arm {
             Command::TouchTable {
                 only_the_table_is_near,
             } => self.touch_table(only_the_table_is_near),
+            Command::WeighParts {
+                area_is_clear,
+                known_grams,
+            } => self.weigh_parts(area_is_clear, known_grams),
+            Command::WeightIsFastened { on } => self.weight_is_fastened(on),
             Command::AddLength {
                 joints,
                 millimeters,
@@ -75,6 +80,9 @@ impl Arm {
                     .all(|v| v.is_finite())
                 {
                     return Err("The corners of a box must be numbers.".into());
+                }
+                if self.weighing.running.is_some() {
+                    return Err("Stop the weighing before you change the boxes.".into());
                 }
                 self.knowledge.boxes = boxes;
                 self.desk.problem = None;
@@ -158,6 +166,7 @@ impl Arm {
             learning.cancel();
         }
         self.helps.looking = None;
+        self.drop_weighing();
         if std::mem::take(&mut self.helps.touching) {
             // A run that is stopped can stand close to the table.
             self.lower_floor(vec![]);

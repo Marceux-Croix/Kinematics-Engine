@@ -125,6 +125,8 @@ impl Arm {
         model
             .set_measured(joints.map(JointId), millimeters)
             .map_err(|error| error.to_string())?;
+        // A new size removed the weights.
+        self.weighing.report = None;
         self.changed = true;
         if self.helps.recording.is_some() {
             self.helps

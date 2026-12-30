@@ -24,7 +24,7 @@ pub use error::Error;
 pub use estimated::PartWeight;
 pub use fit::solve;
 pub use gravity::Gravity;
-pub use moves::Limits;
+pub use moves::{Limits, Route};
 pub use plan::{JointPlan, Plan, PlanSettings, plan};
 pub use runner::{Event, MeasureSettings, Outcome, Way, measure};
 pub use samples::{KnownWeight, Reading, Sample, Setup, Up};

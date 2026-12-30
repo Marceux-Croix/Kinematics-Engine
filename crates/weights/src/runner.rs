@@ -6,7 +6,7 @@
 //! also has what the joints nearer the base tell, is compared with these entries.
 
 use crate::{
-    Difference, Error, Gravity, KnownWeight, Limits, Plan, Reading, Sample, Segment, Setup,
+    Difference, Error, Gravity, KnownWeight, Limits, Plan, Reading, Route, Sample, Segment, Setup,
     Weights, holding, moves::Mover, moving, plan::Kinematics, segments, solve,
 };
 use device::{MotorBus, MotorId};
@@ -64,6 +64,8 @@ pub enum Event<'a> {
     /// Put the known weight on (`true`) or take it off. The runner goes on when the call
     /// returns.
     Fasten(&'a KnownWeight, bool),
+    /// The measurement of this motor's joint begins.
+    Joint(usize),
     /// One position of a joint was read.
     Progress {
         motor: usize,
@@ -88,8 +90,8 @@ pub struct Outcome {
     pub differences: Vec<Difference>,
 }
 
-/// Runs the plan. `wait` lets time pass, `allowed` says whether the machine may stand at
-/// joint positions, and `event` receives the progress.
+/// Runs the plan. `wait` lets time pass, `route` finds the free way between two sets of joint
+/// positions, and `event` receives the progress.
 ///
 /// Fails with `Error::NothingReported` when the motors report nothing that the way needs.
 pub fn measure(
@@ -98,7 +100,7 @@ pub fn measure(
     setup: &Setup,
     plan: &Plan,
     settings: &MeasureSettings,
-    allowed: &dyn Fn(&[f64]) -> bool,
+    route: &Route,
     event: &mut dyn FnMut(Event),
 ) -> Result<Outcome, Error> {
     let gravity = Gravity::new(setup.mechanism)?;
@@ -124,7 +126,7 @@ pub fn measure(
         ids,
         limits: settings.limits,
         kinematics: Kinematics::new(&gravity),
-        allowed,
+        route,
     };
     let home = mover.positions()?;
     let mut samples = vec![];
@@ -155,6 +157,7 @@ pub fn measure(
     for joint in &plan.joints {
         let motor = joint.motor;
         let before = samples.len();
+        event(Event::Joint(motor));
         read_joint(
             &mut mover,
             motor,

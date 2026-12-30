@@ -30,6 +30,8 @@ pub struct Choice<'a> {
     pub sim_shape: Option<&'a str>,
     /// Puts a simulated arm on a hard table, so that it can touch it.
     pub sim_table: bool,
+    /// What the motors of a simulated arm report about their effort. `None` is the load.
+    pub sim_readings: Option<&'a str>,
 }
 
 /// Starts the safety process, which opens the motors, and opens the cameras.
@@ -55,6 +57,9 @@ pub fn open(choice: Choice) -> anyhow::Result<Devices> {
                 safety.args(["--sim-view", &address]);
                 if choice.sim_table {
                     safety.arg("--sim-table");
+                }
+                if let Some(readings) = choice.sim_readings {
+                    safety.args(["--sim-readings", readings]);
                 }
             } else {
                 safety.env(sim::VIEW_VARIABLE, &address);

@@ -138,10 +138,13 @@ export class HelpsView {
     const message = this.hello_;
     if (!message) return;
     const { model, learned, helps } = message;
-    const isLooking = this.look.isRunning;
+    // A weighing has its own block, and the helps wait for it.
+    const isWeighing = this.look.isRunning && this.look.target === "weigh";
+    const isLooking = this.look.isRunning && !isWeighing;
     const isLearned = learned && model !== null && (this.learning === null || isLooking);
     const isUnsure = model?.joints.some(({ axis }) => axis.status === "unknown") ?? false;
-    this.element.hidden = !isLearned || (!helps.available && !(isUnsure && helps.reason));
+    this.element.hidden =
+      !isLearned || isWeighing || (!helps.available && !(isUnsure && helps.reason));
     this.reason.hidden = helps.available;
     this.reason.textContent = helps.reason;
     this.working.hidden = !helps.available || !helps.working || isLooking;
@@ -155,6 +158,7 @@ export class HelpsView {
 
   private showProgress(model: Hello["model"]): void {
     const { joint, phase } = this.look;
+    // `joint` is null at the table.
     const done = phase === "looking" ? (this.learning ?? 0) : 0;
     const share = `${Math.round(done * 100)}%`;
     const name = joint === null ? "the table" : jointName(model, joint);

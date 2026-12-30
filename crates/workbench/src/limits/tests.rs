@@ -19,6 +19,7 @@ fn narrow(name: &str, joint: usize, range: [f64; 2]) -> (Limits, GuardedBus, Mec
         allowed: &[],
         sim_shape: None,
         sim_table: false,
+        sim_readings: None,
     })
     .unwrap();
     let mut bus = devices.motors;

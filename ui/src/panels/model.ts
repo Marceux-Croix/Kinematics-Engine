@@ -15,6 +15,8 @@ import type { ArmState, Command, Hello, Send } from "../protocol";
 import { SizeForm } from "../sizeForm";
 import { scaleOf } from "../units";
 import { SAFETY_CHECK, TABLE_CHECK } from "../words";
+import { fastenQuestion, weighQuestion } from "../weighWords";
+import { WeighView } from "../weighView";
 import type { MainAction, Panel } from "./panel";
 
 /** The Model screen. */
@@ -37,6 +39,7 @@ export class ModelPanel implements Panel {
   );
 
   private readonly helps: HelpsView;
+  private readonly weigh: WeighView;
 
   /** `send` passes a command to the program; `look` follows a second look or the table. */
   constructor(
@@ -45,6 +48,11 @@ export class ModelPanel implements Panel {
     private readonly hooks: HelpsHooks,
   ) {
     this.helps = new HelpsView(send, look, this.facts, hooks);
+    this.weigh = new WeighView(look, () => {
+      look.ask("weigh");
+      this.refresh();
+      hooks.confirm();
+    });
     this.size = new SizeForm(send);
     this.grip = new GripForm(send);
     this.boxes = new BoxForm(send);
@@ -53,6 +61,7 @@ export class ModelPanel implements Panel {
       this.size.element,
       this.helps.first,
       this.helps.element,
+      this.weigh.element,
       make("div", { className: "block" }, this.facts.element, this.motors),
       drawer("Grip", this.grip.element),
       drawer("Boxes to stay away from", this.boxes.element),
@@ -66,10 +75,12 @@ export class ModelPanel implements Panel {
   }
 
   /** Returns the title and text, which asks for a measurement when no size is set. */
-  head(_: ArmState, { model }: Hello) {
+  head({ job }: ArmState, { model }: Hello) {
     if (this.look.isRunning) {
       const title = watchTitle(this.look.target!, model);
-      return { title, lead: "The machine moves. Stay near the Stop button." };
+      const waits = job?.kind === "weigh_parts" && job.ask !== null;
+      const what = waits ? "The program waits for you." : "The machine moves.";
+      return { title, lead: `${what} Stay near the Stop button.` };
     }
     const known = model ? summary(model) : "";
     const lead = scaleOf(model)
@@ -93,6 +104,7 @@ export class ModelPanel implements Panel {
     this.grip.hello(message);
     this.boxes.hello(message);
     this.helps.hello(message);
+    this.weigh.hello(message);
   }
 
   /** Keeps the tip place for new boxes and moves the dials. */
@@ -101,6 +113,7 @@ export class ModelPanel implements Panel {
     this.facts.update(state.joints);
     this.look.see(state, performance.now());
     this.helps.state(state);
+    this.weigh.state(state);
   }
 
   /** The program did not accept the last command. */
@@ -109,6 +122,7 @@ export class ModelPanel implements Panel {
     if (this.look.phase === "looking") return;
     this.look.end();
     this.helps.show();
+    this.weigh.show();
   }
 
   /** The joints that the 3D view marks. */
@@ -118,10 +132,12 @@ export class ModelPanel implements Panel {
 
   /** Offers to set the size, or to save the model once it has one. Null before the machine
    * learned. */
-  action(_: ArmState, { model, learned, helps }: Hello): MainAction | null {
+  action({ job }: ArmState, { model, learned, helps }: Hello): MainAction | null {
+    if (job?.kind === "weigh_parts" && job.ask !== null) return this.askFastened(job.ask);
     if (!learned || this.look.isRunning) return null;
     const { target } = this.look;
     if (target === "table") return this.askTable();
+    if (target === "weigh") return this.askWeigh();
     if (target !== null) return this.askLook(target, jointName(model, target));
     if (scaleOf(model)) {
       // Only the MuJoCo format can hold a closed loop.
@@ -141,6 +157,31 @@ export class ModelPanel implements Panel {
     );
   }
 
+  /** The question before the machine weighs its parts. */
+  private askWeigh(): MainAction {
+    const grams = this.weigh.knownGrams;
+    return this.question("Move and weigh", weighQuestion(grams), {
+      type: "weigh_parts",
+      area_is_clear: true,
+      known_grams: grams,
+    });
+  }
+
+  /** The program waits until a person put the known weight on, or took it off. */
+  private askFastened(on: boolean): MainAction {
+    return {
+      label: on ? "The weight is on" : "The weight is off",
+      ask: fastenQuestion(on, this.weigh.knownGrams),
+      command: { type: "weight_is_fastened", on },
+    };
+  }
+
+  private refresh(): void {
+    this.helps.show();
+    this.weigh.show();
+    this.hooks.redraw();
+  }
+
   /** The question before the machine moves down to the table. */
   private askTable(): MainAction {
     return this.question(
@@ -153,8 +194,7 @@ export class ModelPanel implements Panel {
   private question(label: string, ask: string, command: Command): MainAction {
     const answer = (act: () => void) => () => {
       act();
-      this.helps.show();
-      this.hooks.redraw();
+      this.refresh();
     };
     return {
       label,

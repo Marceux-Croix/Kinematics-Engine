@@ -206,7 +206,11 @@ fn main() -> anyhow::Result<()> {
     };
     let waits = !matches!(
         command,
-        Command::Stop | Command::Pause { .. } | Command::SetOutput { .. }
+        Command::Stop
+            | Command::Pause { .. }
+            | Command::SetOutput { .. }
+            // The job goes on, and the command that started it waits for its end.
+            | Command::WeightIsFastened { .. }
     );
     let answer = workbench.ask(&command)?;
     if !answer.ok {

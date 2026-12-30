@@ -14,9 +14,11 @@ export const RELATIONS: Record<Relation, { choice: string; says: string }> = {
   meeting: { choice: "Axes meet", says: "meet" },
 };
 
-/** What the program does in a second look (a joint number) or at the table. */
-export const watchTitle = (target: number | "table", model: Mechanism | null): string =>
-  target === "table" ? "Touching the table" : `Looking at ${jointName(model, target)}`;
+/** What the program does in a second look (a joint number), at the table or in a weighing. */
+export function watchTitle(target: number | "table" | "weigh", model: Mechanism | null): string {
+  if (target === "weigh") return "Weighing the parts";
+  return target === "table" ? "Touching the table" : `Looking at ${jointName(model, target)}`;
+}
 
 /** One line that says what a fact is. */
 export function factTitle(fact: Fact, model: Mechanism | null): string {

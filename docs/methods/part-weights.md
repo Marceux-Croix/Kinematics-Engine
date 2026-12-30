@@ -96,6 +96,39 @@ were calculated with the old one.
 Both errors come from the published weights and centers of the parts of two real arms (SO-101 and CR10). On other
 machines they can be larger, for example when a motor sits at one end of a long hollow part.
 
+## In the program
+
+The command `weigh_parts` runs the steps above as one job on the motors. The window has it as the row **Weigh the
+parts** on the Model screen.
+
+**It refuses**, with the reason, when:
+
+- the area is not confirmed clear, the machine does not rest, or another job runs;
+- the model has no size, a joint is not learned, or there is a closed loop;
+- which way is up is not known (the model has no camera);
+- it is not known how low the machine can go, or the machine touches something where it is;
+- the motors report neither load nor power.
+
+**Way.** Motors that report load hold still. Motors that report only power lift and lower.
+
+**Safety.** Speed is at most 0.6 radians per second, and torque at most 0.7 of the rated torque. Positions come from
+the same contact check as planned moves, with the floor and the marked boxes, and the way between two positions is
+planned. The safety process watches as always. Stop ends the job at once. The motors get their own limits back.
+The contact check does not know the shape of the known weight, so use a small one and fasten it tightly.
+
+**Unit.** With load readings, the program knows no rated torque, so it asks for a known weight, waits for it, and
+waits again until it is off. Without one, it shows each part as a share of the whole and writes no weights into the
+model.
+
+**Up direction.** It is the z axis of the model. Its usual error is taken as 5 degrees with two cameras or more and 15
+degrees with one. These two numbers are chosen, not measured.
+
+**Results.** Each segment shows when its joint is done. At the end each part has its estimate, marked as an estimate
+or a guess, with the reason. After success the model holds the weights, so the saved files carry them. A new size, a
+new learning run or a new calculation of the machine removes them.
+
+**This was tested in simulation only. How accurate it is on a real arm is not known.**
+
 ## Gravity, size and model errors
 
 - The up direction is only roughly known ([size and model file](size-and-model-file.md#up-and-down)). Two small tilts are
@@ -114,6 +147,8 @@ Each row is one fixed number and why it has that value.
 | Back-off before a reading | 0.08 radians | Far enough to turn the friction around |
 | Arc on each side | 0.2 radians | Small enough that the torque hardly changes in the middle |
 | Speeds | 0.2 and 0.6 radians per second | Slow, and far enough apart to see the growth |
+| Least speed of a motor that moves with others | 0.05 radians per second | The safety process takes a motor under about 0.02 for a blocked one |
+| Step of the check along an arc | 0.05 radians | Short enough that no thin box fits between two checks |
 | Least error of a reading | 1% of the usual torque | Friction and play never drop out fully |
 | A sum counts as told | data 5 times stronger than the wide expected size | Keeps out directions that only noise or model errors feel |
 | Weight of one segment is given | standard deviation under 20% | A wider value is not useful |
@@ -131,13 +166,16 @@ Each row is one simulated arm and one way.
 
 | Arm and way | 2 | 3 | 4 | 5 | 6 |
 |---|---|---|---|---|---|
-| SO-101, hold, weight | 0.1 | 0.1 | 0.2 | 1.9* | 5.5* |
-| TM12, hold, weight | 0.1 | 0.4 | 1.2* | 1.4* | none |
-| CR10, hold, weight | 0.1 | 0.2 | 1.4* | 2.0* | none |
-| SO-101, move, servo | 3.4 | 2.9 | 3.0 | 29* | 85* |
-| SO-101, move, stepper | 3.3 | 3.3 | 2.9 | 29* | 99* |
-| TM12, move, servo | 3.8 | 7.9 | 35* | 161* | none |
-| CR10, move, stepper | 2.2 | 4.0 | 35* | 57* | none |
+| SO-101, hold, weight | 0.0 | 0.1 | 0.3 | 2.1* | 3.1* |
+| TM12, hold, weight | 0.1 | 0.4 | 1.0* | 4.1* | none |
+| CR10, hold, weight | 0.2 | 0.4 | 0.7* | 1.9* | none |
+| SO-101, move, servo | 3.3 | 4.3 | 7.6 | 45* | 71* |
+| SO-101, move, stepper | 3.0 | 3.7 | 7.3 | 49* | 54* |
+| TM12, move, servo | 2.9 | 9.5 | 26* | 56* | none |
+| CR10, move, stepper | 2.4 | 4.2 | 29* | 23* | none |
+
+One run of Way B changes with the sensor noise. In six runs of the SO-101 servo with other noise, joints 2 to 4 stayed
+under 6%.
 
 ### Weight of each part alone
 
@@ -163,9 +201,10 @@ More findings:
   TM12 and CR10 give one or two moments for each segment. SO-101 gives the moments of its last part and combined entries
   for the others.
 - Way B is less accurate because friction that differs up and down does not drop out, and because of the gear losses.
-- Model axes that are off by 0.5 or 2 degrees (SO-101, holding): joints 2 to 4 stay under 1%, joints 5 and 6 under 5%.
-- An up direction that is off by 5 degrees and taken as exact: 3.5% to 36%, and the misfit rises to 2.4. With the
-  5 degrees given as its uncertainty, the readings find it, and joints 2 to 4 stay under 0.3%.
+- Model axes that are off by 0.5 or 2 degrees (SO-101, holding): joints 2 to 4 stay under 1%, joints 5 and 6 under 8%.
+- An up direction that is off by 5 degrees and taken as exact spoils the result. In seven runs with other sensor noise,
+  joints 2 to 4 were between 3% and 64% off, and the misfit was 2.3 to 10. With the 5 degrees given as its
+  uncertainty, the readings find it, and joints 2 to 4 stay under 1%.
 - The simulated load is exact except for static friction, noise and coarse steps. So the results of holding are better
   than a real servo will give.
 
@@ -184,4 +223,5 @@ More findings:
 
 `crates/weights/src`: `gravity.rs` (torque of gravity), `fit.rs` (least squares), `weights.rs` (result), `segments.rs`
 (entry for each segment), `middle.rs` and `estimated.rs` (weight of each part alone), `plan.rs` (positions),
-`moves.rs`, `holding.rs`, `moving.rs`, `runner.rs`. Simulated readings: `crates/sim/src/sensors.rs`.
+`moves.rs`, `holding.rs`, `moving.rs`, `runner.rs`. Simulated readings: `crates/sim/src/sensors.rs`. In the program:
+`crates/workbench/src/weighing` and `crates/workbench/src/arm/weighing.rs`.

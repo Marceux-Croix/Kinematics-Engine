@@ -68,6 +68,8 @@ pub enum News {
     LookedAgain(Box<(Recording, Vec<Steady>)>),
     /// The touches of the table ended.
     Touched(Box<Result<touch::Report, touch::TouchError>>),
+    /// What the weighing of the parts tells.
+    Weighing(Box<crate::weighing::Told>),
     /// Motor positions of every look, for the session record.
     Watched(Vec<Vec<f64>>),
     /// A picture of the camera with this number, for the session record.

@@ -10,7 +10,7 @@ use safety::{
     Guard, Limits,
     messages::{Report, Request},
 };
-use sim::{Clock, Gears, HardTable, SimChannels, SimMotorBus, SimWorld, design_by_name};
+use sim::{Clock, Gears, HardTable, Readings, SimChannels, SimMotorBus, SimWorld, design_by_name};
 use std::{
     io::{self, BufRead, Write},
     net::SocketAddr,
@@ -37,6 +37,11 @@ struct Options {
     /// Puts a simulated arm on a hard table with gears that give way, so that it can touch it.
     #[arg(long)]
     sim_table: bool,
+
+    /// What the simulated motors report about their effort: "load", "cheap-load",
+    /// "servo-power", "stepper-power" or "none".
+    #[arg(long, default_value = "load")]
+    sim_readings: String,
 
     /// Folder with the plugins, for a driver plugin.
     #[arg(long, default_value = "plugins")]
@@ -79,8 +84,10 @@ fn open_devices(options: &Options) -> anyhow::Result<Devices> {
             }
             let design = world.design().channels.clone();
             let channels = SimChannels::of(design, world.clock().clone());
+            let readings = Readings::by_name(&options.sim_readings)
+                .with_context(|| format!("there are no readings {:?}", options.sim_readings))?;
             Ok((
-                Box::new(SimMotorBus::new(world)),
+                Box::new(SimMotorBus::with_readings(world, readings)),
                 Box::new(channels.clone()),
                 Box::new(channels),
             ))

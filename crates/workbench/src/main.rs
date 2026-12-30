@@ -22,6 +22,7 @@ mod learning;
 mod limits;
 mod looking;
 mod overlay;
+mod own_limits;
 mod part_shapes;
 mod pictures;
 mod planning;
@@ -30,6 +31,7 @@ mod record;
 mod recorded_camera;
 mod server;
 mod tip_look;
+mod weighing;
 
 use arm::{Arm, Parts};
 use clap::Parser;
@@ -92,6 +94,11 @@ struct Options {
     #[arg(long)]
     sim_table: bool,
 
+    /// What the motors of a simulated arm report about their effort: "load" (the usual),
+    /// "cheap-load", "servo-power", "stepper-power" or "none".
+    #[arg(long)]
+    sim_readings: Option<String>,
+
     /// Keeps the pictures of each learning run in the session record. They need
     /// about 1.3 GB for each camera and run.
     #[arg(long)]
@@ -113,6 +120,7 @@ async fn main() -> anyhow::Result<()> {
         allowed: &options.allow_program,
         sim_shape: options.sim_shape.as_deref(),
         sim_table: options.sim_table,
+        sim_readings: options.sim_readings.as_deref(),
     })?;
     let pictures = pictures::start(devices.cameras);
     let recorder = record::Recorder::start(&options.sessions, &pictures.cameras, &devices.motors)?;

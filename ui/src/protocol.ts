@@ -2,6 +2,7 @@
  * crate. A "frame" here is a coordinate system; a link is one rigid part of the machine. */
 
 import type { HelpCommand, Helps } from "./helpsProtocol";
+import type { WeighCommand, Weighing } from "./weighProtocol";
 
 /** A point or direction: x, y and z. */
 export type Triple = [number, number, number];
@@ -195,6 +196,8 @@ export interface Hello {
   problem: [number, string] | null;
   /** The optional helps for joints that stay unknown. */
   helps: Helps;
+  /** The weights of the parts, or null before a weighing. */
+  weighing?: Weighing | null;
 }
 
 /** What a motor reports by itself. */
@@ -210,7 +213,10 @@ export type Line = [[number, number], [number, number]];
 /** A job that moves the machine on its own. */
 export type Job =
   | { kind: "learning" | "touch_table" }
-  | { kind: "look_at_joint"; joint: number };
+  | { kind: "look_at_joint"; joint: number }
+  /** `ask` is null, or the program waits for a person to put the known weight on (true) or
+   * to take it off (false). */
+  | { kind: "weigh_parts"; joint: number | null; ask: boolean | null };
 
 /** The present state of the machine, sent again and again. */
 export interface ArmState {
@@ -297,6 +303,7 @@ export interface Refused {
  * frame of the first link. A "jog" command moves only while it is sent again and again. */
 export type Command =
   | HelpCommand
+  | WeighCommand
   | { type: "area_is_clear" | "stop" | "learn" | "look_again" | "end_jog" }
   | { type: "save_sequence" | "check_sequence" | "guide" | "end_guide" }
   | { type: "set_joint"; joint: number; position: number }
