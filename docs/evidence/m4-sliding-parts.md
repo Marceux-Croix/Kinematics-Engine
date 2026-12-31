@@ -12,6 +12,8 @@ none of this. The machine exists only for this test.
 moves nothing that it can see. It does not learn the jaws and the roller from webcam pictures. No
 answer was wrong.**
 
+A slide that moves a whole arm along a rail was learned in [a later test](m4-arm-on-a-rail.md).
+
 Each row is one run. The three machines differ only in the marks on their surface.
 
 | Machine | Number of webcams | Moving parts found | Moving parts learned | What the program says |

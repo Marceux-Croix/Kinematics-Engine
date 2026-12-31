@@ -27,6 +27,7 @@ mod motor;
 mod outline_points;
 mod paint;
 mod pressing;
+mod rail;
 mod random;
 mod raster;
 mod real_arm;

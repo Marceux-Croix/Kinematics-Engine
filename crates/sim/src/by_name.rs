@@ -2,7 +2,7 @@
 
 use crate::{
     ArmDesign, Surface, arm_with_gripper, cr10, desktop_arm, four_bar, gripper::with_gripper,
-    leap_hand, open_four_bar, random_arm, screw_machine, sliding_machine, so101,
+    leap_hand, open_four_bar, rail::on_a_rail, random_arm, screw_machine, sliding_machine, so101,
     stickers::place_stickers, tm12,
 };
 use thiserror::Error;
@@ -10,11 +10,12 @@ use thiserror::Error;
 /// The error for a name that no simulated machine has.
 #[derive(Debug, Error, PartialEq)]
 #[error(
-    "there is no simulated arm named {0:?}; try \"desktop\", \"so101\", \"cr10\", \"tm12\", \"random:7:5\", \"fourbar:7\", \"unit-7\" or \"leap\""
+    "there is no simulated arm named {0:?}; try \"desktop\", \"so101\", \"cr10\", \"tm12\", \"so101+rail\", \"cr10+rail\", \"random:7:5\", \"fourbar:7\", \"unit-7\" or \"leap\""
 )]
 pub struct UnknownArm(String);
 
 /// "desktop", "bare", "stickered", "gripper", "so101", "cr10", "tm12" or "random:<seed>:<joints>" with 1 to 12 joints.
+/// "so101+rail" and "cr10+rail" are those arms on a sliding rail.
 /// The CR10 and the TM12 can have a gripper, "cr10+gripper" and "tm12+gripper". These two and
 /// the SO-101 can have stickers, for example "so101+stickers". "fourbar:<seed>" is a closed linkage,
 /// "fourbar-open:<seed>" the open machine that looks like it, and "unit-<seed>" a
@@ -54,6 +55,8 @@ pub fn design_by_name(name: &str) -> Result<ArmDesign, UnknownArm> {
         "so101" => Ok(so101()),
         "so101+stickers" => Ok(stickered(so101())),
         "cr10" => Ok(cr10()),
+        "so101+rail" => Ok(on_a_rail(so101())),
+        "cr10+rail" => Ok(on_a_rail(cr10())),
         "tm12" => Ok(tm12()),
         "tm12+gripper" => Ok(with_gripper(tm12())),
         "leap" => Ok(leap_hand()),
@@ -84,6 +87,7 @@ mod tests {
             "cr10+gripper",
             "tm12",
             "leap",
+            "so101+rail",
             "fourbar:1",
             "random:1:5",
         ] {

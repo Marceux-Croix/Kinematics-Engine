@@ -5,7 +5,7 @@ use crate::{
     motor::Servo,
     pressing::{Settled, Stand},
 };
-use mechanism::{JointId, LinkId, MotorAddress, link_poses};
+use mechanism::{JointId, JointKind, LinkId, MotorAddress, link_poses};
 use nalgebra::{Isometry3, Point3, Vector3, center};
 use std::{
     io,
@@ -406,21 +406,23 @@ fn holding_torques(
             let joint = &design.mechanism.joints[index];
             let frame = poses[joint.child.0];
             let axis = frame * joint.axis.value;
+            // What a force at `point` does to the joint: a torque for a turning joint, the
+            // force along the axis for a sliding one.
+            let felt = |point: Point3<f64>, force: Vector3<f64>| match joint.kind.value {
+                JointKind::Sliding => axis.dot(&force),
+                _ => axis.dot(&(point.coords - frame.translation.vector).cross(&force)),
+            };
             let torque: f64 = (0..poses.len())
                 .filter(|&link| carries(design, joint.child, link))
                 .map(|link| {
                     let (start, end, _) = design.mechanism.links[link].shape[0];
                     let middle = poses[link] * center(&start, &end);
-                    let arm = middle.coords - frame.translation.vector;
-                    axis.dot(&arm.cross(&(down * design.masses[link])))
+                    felt(middle, down * design.masses[link])
                 })
                 .sum();
             let added: f64 = weight
                 .filter(|&(link, ..)| carries(design, joint.child, link))
-                .map(|(link, point, kilograms)| {
-                    let arm = (poses[link] * point).coords - frame.translation.vector;
-                    axis.dot(&arm.cross(&(down * kilograms)))
-                })
+                .map(|(link, point, kilograms)| felt(poses[link] * point, down * kilograms))
                 .unwrap_or(0.0);
             -(torque + added) / design.rated_torque
         })

@@ -10,7 +10,7 @@ use crate::{
     ArmDesign, HardTable,
     outline_points::{OutlinePoint, outline_points},
 };
-use mechanism::{LinkId, link_poses};
+use mechanism::{JointKind, LinkId, link_poses};
 use nalgebra::Point3;
 
 /// How the gears between a motor and its joint behave.
@@ -101,8 +101,17 @@ impl Stand {
     pub fn settle(&mut self, design: &ArmDesign, driven: &[f64], weights: &[f64]) -> Settled {
         let gears = self.gears;
         let hanging = driven.iter().zip(weights);
+        // How far a joint gives way. The gears of a slide give way at its motor.
+        let sag = |joint: usize, torque: f64| {
+            let turn = match design.mechanism.joints[joint].kind.value {
+                JointKind::Sliding => design.mechanism.actuation.terms[joint].ratio,
+                _ => 1.0,
+            };
+            turn * gears.sag(turn * torque)
+        };
         let free: Vec<f64> = hanging
-            .map(|(at, weight)| at - gears.sag(*weight))
+            .enumerate()
+            .map(|(joint, (at, weight))| at - sag(joint, *weight))
             .collect();
         self.now = None;
         let Some((link, spot, place, depth)) = self.deepest(design, &free) else {
@@ -120,7 +129,9 @@ impl Stand {
         // How far a force moves each joint. The free play makes this a curve, not a line.
         let given = |force: f64| {
             let both = weights.iter().zip(&shares);
-            both.map(move |(weight, share)| gears.sag(*weight) - gears.sag(weight - share * force))
+            both.enumerate().map(move |(joint, (weight, share))| {
+                sag(joint, *weight) - sag(joint, weight - share * force)
+            })
         };
         // How deep the place still is under this force, less what the table gives way. It falls
         // all the time as the force grows.
@@ -182,7 +193,8 @@ impl Stand {
     }
 }
 
-/// Returns how far a place on a link goes along `way` for each radian of each joint.
+/// Returns how far a place on a link goes along `way` for each radian of each turning joint
+/// and each unit of length of each sliding one.
 fn levers(
     design: &ArmDesign,
     joints: &[f64],
@@ -196,9 +208,12 @@ fn levers(
     while let Some(index) = all.iter().position(|joint| joint.child.0 == link) {
         let frame = poses[link];
         let axis = frame * all[index].axis.value;
-        levers[index] = axis
-            .cross(&(place.coords - frame.translation.vector))
-            .dot(&way);
+        levers[index] = match all[index].kind.value {
+            JointKind::Sliding => axis.dot(&way),
+            _ => axis
+                .cross(&(place.coords - frame.translation.vector))
+                .dot(&way),
+        };
         link = all[index].parent.0;
     }
     levers
