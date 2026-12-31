@@ -6,6 +6,7 @@
 //! messages.
 
 mod client;
+mod counts;
 mod guard;
 mod hand;
 mod inputs;

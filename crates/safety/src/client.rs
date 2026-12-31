@@ -2,7 +2,10 @@
 //! motor, output and input traits. A call that changes something is only a request: the safety
 //! process may cut it or ignore it.
 
-use crate::messages::{Mode, Report, Request};
+use crate::{
+    counts::Counts,
+    messages::{Mode, Report, Request},
+};
 use device::{
     DeviceError, InputBus, InputInfo, MotorBus, MotorId, MotorInfo, MotorState, OutputBus,
     OutputInfo, Reading,
@@ -27,6 +30,7 @@ struct Shared {
     /// Standard input of the process. `None` only while this is dropped.
     requests: Mutex<Option<ChildStdin>>,
     news: Arc<News>,
+    counts: Mutex<Counts>,
 }
 
 /// What the process reports. The thread that listens to the process holds only this, so that it
@@ -121,6 +125,7 @@ impl GuardedBus {
                 child: Mutex::new(child),
                 requests: Mutex::new(Some(requests)),
                 news,
+                counts: Mutex::default(),
             }),
         };
         let waiting = |latest: &mut Latest| {
@@ -176,6 +181,23 @@ impl GuardedBus {
         (latest.mode, latest.reason.clone())
     }
 
+    /// Corrects the count of a motor that only counts its steps: its position is larger by `by`
+    /// radians than it said so far. Nothing moves. All clones see the new position. Call it only
+    /// while the motor rests, and when a camera or a person has shown where it stands. Fails for a
+    /// motor that measures its position, because that one is right.
+    pub fn correct_count(&self, id: &MotorId, by: f64) -> Result<(), DeviceError> {
+        let latest = self.shared.news.latest();
+        let mut motors = latest.motors.iter().flatten();
+        if !motors.any(|motor| motor.id == *id && motor.counts_position) {
+            return Err(DeviceError::UnknownMotor(id.0.clone()));
+        }
+        if !by.is_finite() {
+            return Err(DeviceError::InvalidGoal(id.0.clone()));
+        }
+        self.shared.counts().correct(id, by);
+        Ok(())
+    }
+
     /// Returns what the safety process has set each output to, as (id, value).
     pub fn output_values(&self) -> Vec<(String, f64)> {
         self.shared.news.latest().values.clone()
@@ -193,6 +215,13 @@ impl GuardedBus {
             .write_all(&line)
             .and_then(|()| requests.flush())
             .map_err(|_| ended())
+    }
+}
+
+impl Shared {
+    /// Locks and returns the corrections of the counts.
+    fn counts(&self) -> MutexGuard<'_, Counts> {
+        self.counts.lock().expect("no panic while locked")
     }
 }
 
@@ -253,7 +282,10 @@ impl Latest {
 impl MotorBus for GuardedBus {
     fn scan(&mut self) -> Result<Vec<MotorInfo>, DeviceError> {
         let motors = self.shared.news.latest().motors.clone();
-        motors.ok_or_else(|| DeviceError::Lost("no motor list has arrived".into()))
+        let motors = motors.ok_or_else(|| DeviceError::Lost("no motor list has arrived".into()))?;
+        let counts = self.shared.counts();
+        let motors = motors.into_iter().map(|motor| counts.ranged(motor));
+        Ok(motors.collect())
     }
 
     fn read(&mut self, id: &MotorId) -> Result<MotorState, DeviceError> {
@@ -262,9 +294,10 @@ impl MotorBus for GuardedBus {
             return Err(DeviceError::Lost(reason.clone()));
         }
         let state = latest.states.iter().find(|state| state.id == *id);
-        state
+        let state = state
             .cloned()
-            .ok_or_else(|| DeviceError::UnknownMotor(id.0.clone()))
+            .ok_or_else(|| DeviceError::UnknownMotor(id.0.clone()))?;
+        Ok(self.shared.counts().placed(state))
     }
 
     fn set_goal(&mut self, id: &MotorId, position: f64) -> Result<(), DeviceError> {
@@ -272,6 +305,7 @@ impl MotorBus for GuardedBus {
         if !position.is_finite() {
             return Err(DeviceError::InvalidGoal(id.0.clone()));
         }
+        let position = self.shared.counts().count(id, position);
         self.ask(&Request::Goal {
             motor: id.clone(),
             position,
