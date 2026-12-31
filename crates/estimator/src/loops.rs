@@ -206,7 +206,11 @@ fn by_unknown(fit: &Fit, positions: &[f64]) -> DMatrix<f64> {
     visit(fit, positions, |row, joint, before, sign, far| {
         let screw = &fit.screws[joint];
         let start = fit.screw_start(joint);
-        for (index, by_axis) in screw.by_axis(positions[joint], far).iter().enumerate() {
+        for (index, by_axis) in screw
+            .by_axis(&screw.motion(positions[joint]), far)
+            .iter()
+            .enumerate()
+        {
             add(
                 &mut effect,
                 row,

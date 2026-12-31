@@ -44,10 +44,9 @@ impl Screw {
     }
 
     /// Returns how a carried point moves when the axis is corrected, once for each of the four
-    /// numbers of `adjusted`. `far` is the point after the joint has moved by `amount`. The
+    /// numbers of `adjusted`. `motion` is the motion of the joint, and `far` the point after it. The
     /// solver needs these derivatives.
-    pub fn by_axis(&self, amount: f64, far: &Point3<f64>) -> [Vector3<f64>; 4] {
-        let motion = self.motion(amount);
+    pub fn by_axis(&self, motion: &Isometry3<f64>, far: &Point3<f64>) -> [Vector3<f64>; 4] {
         let near = motion.inverse() * far;
         let [a, b] = self.sideways();
         let tilt = |side: Vector3<f64>| {
