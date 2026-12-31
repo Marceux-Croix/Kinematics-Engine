@@ -3,6 +3,7 @@
 
 import type { MainAction, Panel } from "./panels/panel";
 import type { ArmState, Hello } from "./protocol";
+import { startCheck } from "./startCheck";
 import { describeState } from "./words";
 
 /** The head of the side column. */
@@ -21,7 +22,8 @@ export interface Prompt {
 type Screen = Pick<Panel, "name" | "needsModel" | "head" | "action">;
 
 /** Builds the head for the open screen. `go` opens another screen. A refusal comes before the
- * screen's question, and the question before the notice about the machine. */
+ * screen's question, and the question before the notice about the machine. A machine whose start
+ * position is not sure must check it before anything else of the screen. */
 export function prompt(
   state: ArmState,
   hello: Hello,
@@ -35,9 +37,11 @@ export function prompt(
     ? { title: screen.head(state, hello).title, lead: "Learn the machine first." }
     : screen.head(state, hello);
   const toLearn = { label: state.job?.kind === "learning" ? "Show learning" : "Go to Learn", act: () => go("Learn") };
-  const action = words.first ?? (isEmpty ? toLearn : screen.action(state, hello));
+  const check = words.first || isEmpty ? null : startCheck(state);
+  const action = words.first ?? (isEmpty ? toLearn : check ? check.action : screen.action(state, hello));
   const ask = words.first ? undefined : (action as MainAction | null)?.ask;
   if (refusal) return { title, lead, action, notice: { text: refusal, tone: "problem" } };
+  if (check) return { title, lead, action, notice: { text: check.text, tone: check.action ? "ask" : "plain" } };
   if (ask) return { title, lead, action, notice: { text: ask, tone: "ask" } };
   const tone = state.mode === "stopped" ? "problem" : words.first ? "ask" : "plain";
   return { title, lead, action, notice: { text: words.notice, tone } };

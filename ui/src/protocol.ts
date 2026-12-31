@@ -246,6 +246,9 @@ export interface ArmState {
   bumped: number[];
   /** What the user should know, or null. */
   notice: string | null;
+  /** Why the machine cannot be driven until its start position is checked. Absent when the
+   * positions of all motors are sure. */
+  start_check?: StartCheck;
   /** For each camera, the learned links in fractions of the picture. */
   skeletons: Line[][];
   /** The pose of the draft, while there is one. */
@@ -254,6 +257,18 @@ export interface ArmState {
   outputs: { id: string; value: number }[];
   /** What each input reads now. Null when a sensor gives no value. */
   readings: { id: string; value: number | null }[];
+}
+
+/** The positions of motors that only count their steps are not sure. */
+export interface StartCheck {
+  /** The reason and what helps, in words for the user. */
+  why: string;
+  /** Whether the command "check_start" can help. */
+  can_look: boolean;
+  /** Whether that command moves the machine. */
+  moves: boolean;
+  /** Whether the program looks at the pictures now. */
+  looks: boolean;
 }
 
 /** One link of the draft as a line on a picture. */
@@ -305,6 +320,8 @@ export type Command =
   | HelpCommand
   | WeighCommand
   | { type: "area_is_clear" | "stop" | "learn" | "look_again" | "end_jog" }
+  | { type: "check_start" }
+  | { type: "stands_at_start"; it_stands_there: boolean }
   | { type: "save_sequence" | "check_sequence" | "guide" | "end_guide" }
   | { type: "set_joint"; joint: number; position: number }
   | { type: "click"; camera: number; at: [number, number]; tip?: number }

@@ -8,6 +8,7 @@ import { LearningView } from "../learningView";
 import type { LookWatch } from "../lookWatch";
 import { PluginList } from "../pluginList";
 import type { ArmState, Hello, Send } from "../protocol";
+import { STANDS_THERE } from "../startCheck";
 import { LOOK_AGAIN, type MainAction, type Panel } from "./panel";
 
 /** The Learn screen. */
@@ -30,6 +31,8 @@ export class LearnPanel implements Panel {
   /** The way to the other helps, which are on the Model screen. */
   private readonly ways = make("p", { className: "help", hidden: true });
   private readonly again: HTMLElement;
+  /** For when the pictures do not show the start position. */
+  private readonly stands: HTMLButtonElement;
   /** Whether the program learned a model by itself. */
   private hasModel = false;
   private readonly plugins: PluginList[];
@@ -45,6 +48,8 @@ export class LearnPanel implements Panel {
       new PluginList("tracker", "Follows the points", send),
       new PluginList("explorer", "Chooses the poses", send),
     ];
+    this.stands = button("The machine stands in its start position", () => send(STANDS_THERE));
+    this.stands.hidden = true;
     this.again = drawer(
       "Advanced",
       make(
@@ -52,6 +57,7 @@ export class LearnPanel implements Panel {
         { className: "row" },
         button("Learn again", () => send({ type: "learn" })),
         button("Look again, a camera was moved", () => send({ type: "look_again" })),
+        this.stands,
       ),
       ...this.plugins.map(({ element }) => element),
     );
@@ -98,12 +104,13 @@ export class LearnPanel implements Panel {
   }
 
   /** Shows the progress of the learning and the positions of the joints. */
-  state({ job, learning, motors, joints }: ArmState): void {
+  state({ job, learning, motors, joints, start_check }: ArmState): void {
     // The other jobs show their progress on the Model screen, and must not count as learning time.
     if ((job?.kind ?? "learning") === "learning") this.wait.update(learning, joints.length || motors.length);
     this.facts.element.hidden = !this.hasModel || learning !== null;
     this.facts.update(joints);
     this.again.hidden = learning !== null;
+    this.stands.hidden = !start_check?.can_look || start_check.looks;
   }
 
   /** Returns the main button: none while it learns. */
