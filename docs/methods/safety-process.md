@@ -34,8 +34,9 @@ reached.
 
 | Limit | Value | What happens |
 |---|---|---|
-| Speed | 57 degrees (1.0 radians) per second | The motor goes no faster |
-| Torque while moving | 80% of the full torque | The motor pushes no harder |
+| Speed of simulated motors | 57 degrees (1.0 radians) per second | The motor goes no faster |
+| Speed of real motors | 29 degrees (0.5 radians) per second. A motor that only counts its steps: 17 degrees (0.3 radians) per second | The motor goes no faster |
+| Torque while moving | 80% of the full torque. A motor that only counts its steps: 50% | The motor pushes no harder |
 | Goal | at most 34 degrees (0.6 radians) from the present position, and inside the motor's range | The goal is cut to this |
 | Load | 70% of the full torque | Stop: "Motor ... pushes too hard. Something may block it." |
 | Temperature | 60 degrees Celsius | Stop: "Motor ... is too hot. Let it cool." |

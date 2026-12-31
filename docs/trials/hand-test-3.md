@@ -22,7 +22,8 @@ Each row is one run. The hand has 16 joints. "Wrong" joints were reported as lea
 | 1510 | 16 | 0 | 0 | 4 of 4 | 0.54 mm | 1.83 mm | 179 minutes |
 
 When joints and their not learned ones do not add up to 16, the program followed no spot on the missing part, so it could
-not be compared.
+not be compared. The same holds for a fingertip that was not found. In run 1509, the three fingertips that were found are
+inside the limit, and the fourth could not be compared. The rules do not ask for all four, so the run counts as passed.
 
 | Requirement | Limit | Result |
 |---|---|---|

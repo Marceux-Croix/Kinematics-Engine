@@ -47,7 +47,8 @@ Sometimes a wrong answer explains the pictures almost as well as the right one. 
   answers would look different.
 - It tests whether a part that seems to turn could also be a part that slides.
 
-In the [main test](results.md) with 40 runs, no joint that passed these checks was wrong by more than 5 degrees.
+These checks are good, but not perfect. In the [last test](results.md) no joint that passed them was wrong in the 30 runs with two
+webcams. In the 60 runs with one webcam, one was wrong, by 16 degrees. The cause is corrected since.
 
 ## What a camera cannot show
 

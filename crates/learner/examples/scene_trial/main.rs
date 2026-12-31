@@ -186,7 +186,7 @@ fn learn(
         },
     };
     if seen.picture_sizes.len() != true_cameras.len() {
-        return failed("the kept file is from another number of webcams".into());
+        return failed("a webcam was taken for moved, or the kept file has other webcams".into());
     }
     if let Some(file) = kept {
         let text = serde_json::to_string(&seen).expect("plain numbers");

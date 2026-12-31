@@ -99,7 +99,7 @@ The robots stood in front of quiet and busy backgrounds:
 | Find every joint | With two webcams in recommended positions, no run missed a joint. With one webcam, 4 of 20 runs did, and 9 of 20 with a small picture of 1280 x 720 pixels. Smooth parts that turn about their own length are the hardest | The program learns the last joint of smooth arms too |
 | Learn faster | At recommended positions, an arm took 12 minutes in a typical run of the last test with one webcam and 17 with two, but up to 40 and 43 minutes in a difficult one | Every arm takes at most 15 minutes |
 | Four-bar linkages | Every answer in the last test was right, but at recommended positions only 7 of 10 runs gave an answer with one webcam, and 5 of 10 with two | At least 8 of 10 runs give an answer, and no answer is wrong |
-| Robot hands | 7 of 10 runs in the last test. They took 24 to 179 minutes. One run learned nothing, one did not end within 4 hours, and in one a fingertip was off by 8.5 mm | Every run finds at least 12 joints, and each fingertip is right within 5 mm |
+| Robot hands | 7 of 10 runs in the last test. They took 24 to 190 minutes. One run learned nothing, one did not end within 4 hours, and in one a fingertip was off by 8.5 mm | Every run finds at least 12 joints, and each fingertip is right within 5 mm |
 | Small parts that slide | Six runs, and no moving part was learned. A large slide, a rail under an arm, was learned | The program learns small sliding parts from webcam pictures |
 | Windows | It builds there with free tools, all tests pass, and it learns a simulated arm. No real webcam or motor was tried | A real webcam and a real motor work on Windows |
 
@@ -159,7 +159,7 @@ where the robot moves. [More about safety](docs/guide/safety.md)
 
 ## Plan
 
-<img src="docs/images/roadmap.svg" alt="Twelve steps from the first test to a real robot. The first two and the steps for driving are done, four are partly done, and the others have not started" width="100%">
+<img src="docs/images/roadmap.svg" alt="Thirteen steps from the first test to a real robot. The first two and the steps for driving are done, four are partly done, and the others have not started" width="100%">
 
 [The steps and their tests](ROADMAP.md) · [Why this project exists](BIG_IDEA.md)
 

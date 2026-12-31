@@ -3,7 +3,7 @@
 These pages explain how the program learns how a machine is built and then moves it, one method per page. It turns the
 motors, watches with a webcam, and calculates a **model**: a description of the parts and of how they move. The program
 has run only on simulated machines. Arms work, four-bar linkages (a closed ring of four bars) often fail, a hand is not
-reliable, and sliding parts do not work.
+reliable, and small sliding parts do not work.
 
 ## The order of the steps
 
@@ -65,7 +65,8 @@ Each row below is one method: what it does for you, the page that explains it, a
 | Simulator | Replaces the machine and the webcams | [The simulator](simulator.md) | `crates/sim` |
 | Error measures | Compare the learned machine with the real one | [How the tests measure errors](measuring-errors.md) | `crates/learner/tests`, `crates/learner/examples` |
 
-At present, the simulator is the only source of live camera pictures in the program.
+The program can also take pictures from [real webcams](../guide/machines-and-cameras.md#real-webcams), but this was not tested with
+a real one yet.
 
 ## Words
 
@@ -80,7 +81,7 @@ These words appear on several pages. Each row explains one.
 | Learned | The joint passed all checks |
 | Link | A rigid part between joints |
 | Median | The middle value: half of the values are smaller |
-| Noise | The usual error of a followed point. The program uses 0.4 pixels (a pixel is one dot of the picture) |
+| Noise | The usual error of a followed point. The program uses 0.4 pixels (a pixel is one dot of the picture) for pictures up to 1280 pixels wide, and 0.6 at 1920 |
 | Point | A small spot on the machine that the program follows in the pictures |
 | Radian | A unit for angles that the code uses. 1 radian is 57.3 degrees. The command line shows degrees |
 | Standard deviation | The usual size of a random error |

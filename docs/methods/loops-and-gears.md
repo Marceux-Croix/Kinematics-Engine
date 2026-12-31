@@ -24,7 +24,7 @@ flowchart LR
 
 In the text below, a "gain" is how much lower the error of the [calculation](calculation.md) gets, and $\sigma$ is the
 usual error of a followed point (its standard deviation). In simulation, four-bar linkages worked in 22 of 40 runs, and
-sliding parts do not work.
+small sliding parts do not work.
 
 ## Gears
 

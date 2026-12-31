@@ -45,11 +45,13 @@ each one. The [method](../methods/outside-evidence.md) shows how the program use
 
 ## Where to put the webcam
 
-One webcam is enough for an arm. A second webcam makes the result a little more exact. Use two for a robot hand, because the
-fingers hide each other.
+One webcam is the minimum. **Use two if you can.** In the last test, the program learned the whole arm in all 20 runs with two webcams
+and in 16 of 20 with one. A robot hand needs two, because the fingers hide each other. The two webcams can be
+[of different kinds](../trials/two-different-webcams.md).
 
 - Put the webcam **at most two robot lengths away**, a little higher than the robot.
-- Use a webcam with **1920 x 1080 pixels**. With 1280 x 720 pixels, the program misses a joint more often.
+- Use a webcam with **1920 x 1080 pixels**. With one webcam of 1280 x 720 pixels, the program misses a joint more often.
+- Put the second webcam about **60 degrees around the robot** from the first. All tests with two webcams did this.
 - The picture must show the **whole robot**, also when it stretches out.
 - Keep the webcam still. If somebody moves it while the robot learns, the program notices this and repeats the single moves
   from the new position. If somebody moves it after learning, press **Look again**. The robot goes back to its first

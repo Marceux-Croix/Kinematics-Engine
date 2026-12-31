@@ -188,7 +188,7 @@ arm that looks real. The first results on real robot shapes are in
     a worst error of 27.43 mm (limit 5).
 - **M6 (robot hand), 2026-12-31, PARTIAL.**
   - Three tests with ten new camera positions each. In the [third](docs/trials/hand-test-3.md), 7 of 10 runs met every
-    limit: at least 12 joints, and each fingertip right within 5 mm. No joint was wrong in any of the ten runs.
+    limit: at least 12 joints, and each fingertip that was found right within 5 mm (in one of the 7, three of four were found). No joint was wrong in any of the ten runs.
   - Does not work yet: one run learned nothing, one did not end within four hours, and one had a fingertip error of 8.49 mm.
     The [first](docs/trials/hand-test.md) and the [second test](docs/trials/hand-test-2.md) also had wrong joints. The
     causes found for these are corrected.

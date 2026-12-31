@@ -32,7 +32,7 @@ Physics sets two limits:
 
 The accuracy and speed figures on this page are targets. The program has run only on simulated machines, never on a real
 one. Arms work (all 20 runs with two webcams of 1920 x 1080 pixels in recommended positions, 16 of 20 with one), four-bar linkages (a closed ring of four bars) worked
-in 22 of 40 runs, a hand is not reliable, and sliding parts do not work. [Results](guide/results.md) gives the
+in 22 of 40 runs, a hand is not reliable, and small sliding parts do not work. [Results](guide/results.md) gives the
 measurements.
 
 ## Uses
@@ -195,8 +195,8 @@ view (standard width 85.6 mm). A motor cannot help when it is hidden inside the 
    resolution.
 4. **Reject bad points** that slip or land on the background.
 5. **Remove small picture changes.** Each camera gets one lens value for the whole run. The program measures autofocus
-   changes on the still background and removes them. Not built yet: locking focus and exposure, or a separate focal
-   length for each position.
+   changes on the still background and removes them. It locks focus, exposure and white balance of a real webcam where
+   the webcam allows it. Not built yet: a separate focal length for each position.
 
 At 1280 pixels wide with a lens that sees 60°, one pixel covers about 0.7 mm at 0.8 m. That makes the tip limit of 2%
 (8 mm on a 400 mm arm) plausible. It does not prove it. Larger pictures help: with 1920 x 1080 pixels, and with
@@ -345,7 +345,7 @@ nothing is counted as learned ([detail](methods/finding-the-structure.md), [chec
 ### Turning or sliding
 
 The program is designed to decide from the pictures whether a joint turns or slides, so that you never say so. In
-simulation, sliding parts do not work yet. A sliding part's points move on
+simulation, a large slide (a rail under an arm) was learned, and small sliding parts do not work yet. A sliding part's points move on
 straight lines, so a joint with bent paths can only turn. For the others it calculates both and needs a clear winner.
 Otherwise the joint's type and axis are "unknown", and so are those it carries. A machine where every joint slides has no
 learned axes, because many lenses explain the same pictures ([detail](methods/slides.md)). The idea of one motion that
@@ -378,8 +378,9 @@ Each row is one kind of motor.
 | What the motor reports | What still works |
 | --- | --- |
 | Position and electric current | Everything |
-| Position only | Everything except the automatic search for end stops. You set the limits by hand |
-| Nothing (basic hobby motor) | Structure and axes, less accurately. You list the motor channels and limits |
+| Position only | Everything except the automatic search for end stops. The limits are then the farthest positions that were reached |
+| Only a count of its steps (open-loop stepper) | Everything except the search for end stops. The pictures show lost steps ([detail](methods/lost-steps.md)) |
+| Nothing (basic hobby motor) | Not built yet |
 
 ## Control and motion planning
 
@@ -452,7 +453,7 @@ video, which stays on your computer.
 ### Behavior that depends on what has been learned
 
 - A planned move does not make the machine touch itself, go below the lowest place it reached while learning, enter a box
-  you added, or turn a joint past its range. Not built yet: treating all unvisited space as blocked
+  you added, or turn a joint past its range. Unvisited space at the side is not blocked
   ([decision 0004](decisions/0004-unexplored-space-is-blocked.md)).
 - Not built yet: slower motion and wider clearance when less certain.
 - For closed rings, each planned position is adjusted until the ring closes.
@@ -528,15 +529,15 @@ while it learns.
 
 ## Extensibility
 
-A new feature is a **plugin**: a folder with one description file (the manifest) and one program. Putting the folder into
-the plugins folder loads it, and saving a change reloads it. The main program is never edited or restarted.
+A new feature is a **plugin**: a folder with one description file (the manifest) and one program. You put the
+folder into the plugins folder and choose the plugin. After a change, you can swap it while the program runs.
 
 The connection points between the parts of the program exist from the first demo. Loading and replacing plugins while the
 program runs is part of the limits and control milestone (M3).
 
 ### Plugin types
 
-Each row is one type of plugin.
+Each row is one type of plugin. Driver, tracker, explorer and exporter are built. The other types are planned.
 
 | Type | Job | Example |
 | --- | --- | --- |
@@ -608,7 +609,7 @@ Each row is one outside project that the program uses.
 | --- | --- | --- |
 | [LocoTrack](https://github.com/cvlab-kaist/locotrack) | Apache 2.0 | Follows points from one picture to the next |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | MIT | Runs the point tracker |
-| [ort](https://crates.io/crates/ort) | MIT or Apache 2.0 | Runs vision models on most graphics hardware |
+| [ort](https://crates.io/crates/ort) | MIT or Apache 2.0 | Calls ONNX Runtime from Rust, on the processor |
 | [serial2](https://crates.io/crates/serial2) | BSD 2-Clause or Apache 2.0 | Opens the USB serial ports of real motors on macOS, Windows and Linux |
 | [Wasmtime](https://crates.io/crates/wasmtime) | Apache 2.0 with LLVM exception | The closed box that plugins run in (sandbox) |
 
@@ -647,8 +648,9 @@ Each row is one decision and the option that was rejected.
 ### Outside parts
 
 - LocoTrack is published for PyTorch, a Python AI library. We converted it to ONNX ourselves
-  (`models/locotrack/export.py`), and the program runs it on the processor. The fallback is the method without a neural
-  network.
+  (`models/locotrack/export.py`), and the program runs it on the processor. Without ONNX
+  Runtime, the built-in engine rten runs the same network. The method without a network is used only when the model files are
+  missing.
 - The ort library is still a release candidate (not a final version). Only one package of the program (`neural`) uses it,
   so it can be replaced.
 - [WASI 0.3](https://wasi.dev/releases), the newest version of the standard that WebAssembly programs use to reach the
@@ -742,7 +744,7 @@ requirements listed under [Requirements](#requirements).
 | R1. Real arm | Real camera and motor connections behind the same interfaces | The M0 to M9 checks that apply pass again on a real arm, with no changes to the main program |
 
 The feasibility milestone (M0) accepts 1.5° because that is enough for a convincing demo. The full 0.5° target applies at
-accurate learning (M2). Everything after the four-bar milestone (M5) is a direction, not a commitment. Scene scanning
+accurate learning (M2). Everything after the robot hand milestone (M6) is a direction, not a commitment. Scene scanning
 (M8) needs the second arm (M4) but not the hand work (M5 to M7), so it can start before the hands. Learning by watching
 (M9) needs scene scanning but not the hand work.
 

@@ -6,8 +6,9 @@ uses only how spots on the machine (**points**) move in the pictures, before it 
 - A **joint** is a place where two parts move against each other.
 - The joint that **carries** another joint is the one before it on the way from the base. On an arm, the shoulder
   carries the elbow.
-- The **noise** is the usual error of a followed point. The program uses 0.4 pixels everywhere (`TRACKING_NOISE` in
-  `crates/workbench/src/learning.rs`). A pixel is one dot of the picture.
+- The **noise** is the usual error of a followed point. The program uses 0.4 pixels for pictures up to 1280
+  pixels wide and more for wider ones, 0.6 at 1920 (`crates/learner/src/usual_error.rs`). With several webcams, the widest
+  picture counts. A pixel is one dot of the picture.
 - The **start position** is the position of the machine in the first picture.
 
 ```mermaid

@@ -65,6 +65,8 @@ page stay those of the tested version.
 - **One run crashed.** In run 1326 with 1280 x 720 pixels, the program ended with an error: it took the webcam for
   moved, started new points, and went on with an answer that did not know them. The run counts as failed. The fault is
   corrected since.
+- **One run could not be judged.** In run 1321 with 1280 x 720 pixels, the program took the webcam for moved while it
+  learned. The test program cannot compare such a result, so the run counts as failed.
 - **The hard backgrounds.** Both incomplete runs with two webcams are in front of the patterned wallpaper, at random
   positions.
 

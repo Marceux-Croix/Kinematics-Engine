@@ -1,4 +1,4 @@
-"""M0 to M9 and R1 as one path, with the status of each."""
+"""M0 to M10 and R1 as one path, with the status of each."""
 
 from canvas import Canvas
 from tokens import AMBER, AMBER_SOFT, DIM, FIELD, GREEN, GREEN_SOFT, INK, PANEL, VIOLET, VIOLET_SOFT, WHITE
@@ -17,6 +17,7 @@ STATUS = {
     "M7": "",
     "M8": "",
     "M9": "",
+    "M10": "",
     "R1": "",
 }
 
@@ -32,6 +33,7 @@ NAMES = {
     "M7": ["Tendon hand", "fingers pulled by cables"],
     "M8": ["Find objects", "pick up and place them"],
     "M9": ["Learn by watching", "copy a person's task"],
+    "M10": ["Legged robot", "learn the legs, then walk"],
     "R1": ["Real robot", "real motors and webcams"],
 }
 
@@ -83,7 +85,7 @@ def path(c):
 
 def build():
     keys = list(STATUS)
-    c = Canvas(1200, 604, "Roadmap", "Milestones M0 to M9 and R1. " + "; ".join(f"{k}: {STATUS[k] or 'not started'}" for k in keys))
+    c = Canvas(1200, 810, "Roadmap", "Milestones M0 to M10 and R1. " + "; ".join(f"{k}: {STATUS[k] or 'not started'}" for k in keys))
     path(c)
     for i, key in enumerate(keys):
         milestone(c, i, key)

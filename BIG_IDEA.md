@@ -26,7 +26,7 @@ setup, or a powerful graphics card.
 ## What using it is like
 
 This is the finished program. Today the same steps work with simulated arms and simulated
-webcams; real ones cannot be connected yet.
+webcams. Real ones can be connected, but nobody has tried that yet.
 
 You plug in the arm and point one or two webcams at it. You do not measure
 anything, and you do not tell the program where the cameras are. You confirm
@@ -88,7 +88,8 @@ required, and nobody should be within reach while the arm learns.
 
 It is designed for an ordinary laptop, and it needs no internet connection after
 it is installed. The goal is to learn a six-joint arm in 15 minutes or less.
-Simulated arms took 8 to 36 minutes. No real arm has been learned yet.
+In the last test, a simulated arm typically took 12 minutes with one webcam
+and 17 with two, and up to 43 minutes in a difficult place. No real arm has been learned yet.
 
 "Any arm" has one condition. Each family of motors speaks its own language, so
 each family needs a small add-on that translates.

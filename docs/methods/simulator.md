@@ -96,7 +96,8 @@ machine it is.
 
 The simulator draws what each webcam would see.
 
-**In:** the positions of all parts, the place and the lens of a camera. **Out:** a color picture of 1280 × 720 pixels.
+**In:** the positions of all parts, the place and the lens of a camera. **Out:** a color picture, 1920 × 1080 pixels in the program.
+The tests also use other sizes.
 
 - **Bars:** for each pixel, the simulator follows a line from the camera until it meets a part. It does this 4 times for
   each pixel, so that edges are smooth.

@@ -38,7 +38,7 @@ elbow. A link is one rigid part between joints, like the forearm. Each row is on
 | `mechanism` | Holds the description of the machine: its links and joints, the camera model, the size of the arm and the JSON file. It also exports the description as URDF and MJCF (the format of the MuJoCo simulator), two file formats for robot software. `scripts/check_mjcf.py` checks the MuJoCo file in MuJoCo |
 | `device` | Defines how the program talks to motors, cameras, outputs and inputs, and holds the checks that every version of these (real or simulated) passes |
 | `webcam` | Takes pictures from real webcams through the camera interface of macOS, Windows or Linux. It keeps the newest picture, and locks focus, exposure and white balance where the camera allows it. Not yet tested with a real webcam |
-| `sim` | Simulates the hardware: robot arms, a robot hand with sixteen motors, webcams, a person's hand, a heater and a thermometer, a second family of motors with its own units, and machines whose motors do not turn one joint each (`unit-<seed>`). Those machines have gears, one motor on two parts, and closed loops (parts joined in a ring) that are calculated exactly. One of them has a pump and a heater. The program does not learn sliding parts yet |
+| `sim` | Simulates the hardware: robot arms, a robot hand with sixteen motors, webcams, a person's hand, a heater and a thermometer, a second family of motors with its own units, and machines whose motors do not turn one joint each (`unit-<seed>`). Those machines have gears, one motor on two parts, and closed loops (parts joined in a ring) that are calculated exactly. One of them has a pump and a heater. The program learns a large slide, such as a rail under an arm, but no small sliding parts yet |
 | `vision` | Follows points on the machine from picture to picture, and notices a camera that was moved |
 | `neural` | Finds those points with a small neural network, LocoTrack, on the processor (decision 0010). `vision` then places them more exactly |
 | `estimator` | Calculates the cameras and the joints together, says how sure it is, picks the next pose (set of motor positions) that teaches the most, and finds a moved camera again |
@@ -48,6 +48,9 @@ elbow. A link is one rigid part between joints, like the forearm. Each row is on
 | `control` | Turns a drag, a held button or a plan into target joint positions, 50 times a second |
 | `safety` | Holds the rules of the safety process, its messages, and the code that other parts use to talk to it |
 | `usb-motors` | Finds real motors on the only USB port, or on the ports that the user names, and talks to them in four protocols. It sends no goal farther ahead than about 0.2 seconds of motion. Only the safety process opens it. No real motor has been moved with it yet |
+| `body` | Finds the solid shape of each part from its outlines in the pictures |
+| `weights` | Estimates the weight of each part from what the motors report |
+| `touch` | Touches a table gently with the tip, as extra evidence |
 | `session-log` | Writes the record of a session. Entries are only added, never changed |
 | `plugins` | Defines the plugin interfaces (version 1, which does not change: `docs/PLUGINS.md`), runs plugins in both ways, replaces a running plugin, and replays recorded calls |
 | `protocol` | Defines the one set of commands and reports |
@@ -64,6 +67,11 @@ plans and the ghost (the pale copy that previews a move).
 
 `crates/workbench/tests/boundaries.rs` fails when a core crate names an arm, a device or an operating
 system, or when anything but the safety process opens a motor.
+
+Some motors only count the steps that were sent, and do not measure where they are. For these, `learner` (`start_look.rs`)
+keeps what the start position looks like, and `workbench` (`zero`, `arm/step_check.rs`) compares it with new pictures: after
+power-on, and now and then while driving. `safety` (`counts.rs`) keeps the corrected counts on the side of the main program.
+All looks at a resting machine leave out the first pictures (`resting.rs`), because a webcam can give an old one.
 
 ## Devices
 
@@ -150,6 +158,6 @@ These choices shape the whole code. The reasons for them and others are in `docs
 - The program and the point tracker are written in Rust, and plugins use WebAssembly (a portable
   format that runs in a sandbox, cut off from the rest of the computer). The neural
   network that finds points is a file in ONNX format, which ONNX Runtime runs on the processor
-  (decision 0010).
+  (decision 0010). Without that library, the built-in engine rten runs it.
 - The project uses libraries with permissive licenses (MIT, BSD, Apache 2.0) before it writes new
   code.
