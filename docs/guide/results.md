@@ -123,6 +123,9 @@ A robot hand needed 69 to 148 minutes. The longest run shared the server with ot
   degrees off, always on a part that was small or plain in the picture. The program now refuses all three
   ([the check](../methods/checks.md#does-the-picture-show-enough-of-the-part)), but another cause can exist. Compare the drawn robot with the
   webcam picture before you use the result.
+- **Four-bar linkages often stay unknown.** In the last test, 18 of 40 runs gave no answer: the program was not sure. The 22 answers
+  that it gave were all right. This does not meet the requirement of 8 answers in 10 runs, and work on it is paused
+  ([test](../trials/four-bar-test.md)).
 - **Smooth last joint.** In about one of three runs the last joint of a smooth arm is not learned. A sticker helps.
 - **Webcam too far away or too low.** From more than two robot lengths away, or from the height of the table, the program seldom learns all
   joints.

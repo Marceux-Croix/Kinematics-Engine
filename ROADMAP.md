@@ -164,6 +164,8 @@ arm that looks real. The first results on real robot shapes are in
     motor were at most 0.78 degrees wrong (limit 2). None of 10 look-alikes without a ring was taken for a ring.
   - Does not work yet: at recommended camera positions the program gave an answer in 7 of 10 runs with one webcam and in 5
     of 10 with two (limit 8).
+- **M5 (closed ring of four bars), 2026-12-31, PARTIAL, paused.** Known deficiency: the program gives no answer for about half
+  of the rings (18 of 40 runs in the last test). Work on it is paused, and the milestones after it go on without it.
 - **M6 (robot hand), 2026-12-30, PARTIAL.**
   - A fourth run learned 12 joints with no wrong answer. Three fingertips were found, with a median error of 10.68 mm and
     a worst error of 27.43 mm (limit 5).
