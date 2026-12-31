@@ -26,6 +26,7 @@ protocol = { path = "crates/protocol" }
 session-log = { path = "crates/session-log" }
 weights = { path = "crates/weights" }
 touch = { path = "crates/touch" }
+usb-motors = { path = "crates/usb-motors" }
 
 [profile.dev]
 opt-level = 1

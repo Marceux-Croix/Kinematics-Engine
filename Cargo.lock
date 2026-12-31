@@ -1870,6 +1870,7 @@ dependencies = [
  "serde_json",
  "sim",
  "tempfile",
+ "usb-motors",
 ]
 
 [[package]]
@@ -1974,6 +1975,17 @@ dependencies = [
  "itoa",
  "ryu",
  "serde",
+]
+
+[[package]]
+name = "serial2"
+version = "0.2.41"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "900b0c1a23bdcf0d1e202621b1306c6e1dffa723b372b161376ffaeeb49d2db5"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2492,6 +2504,15 @@ dependencies = [
  "idna",
  "percent-encoding",
  "serde",
+]
+
+[[package]]
+name = "usb-motors"
+version = "0.1.0"
+dependencies = [
+ "device",
+ "rustix",
+ "serial2",
 ]
 
 [[package]]
