@@ -71,6 +71,7 @@ impl MotorBus for SimMotorBus {
                 range: range(&self.world, index),
                 max_speed: 3.0,
                 reports_position: actuator.reports_position,
+                counts_position: false,
                 reports_load: actuator.reports_load && load,
             })
             .collect())

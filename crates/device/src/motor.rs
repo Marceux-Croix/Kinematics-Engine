@@ -34,6 +34,10 @@ pub struct MotorInfo {
     /// Whether `MotorState::position` is given. The safety process stops the machine when a motor
     /// that says so gives no position, and it cannot move a motor that gives none.
     pub reports_position: bool,
+    /// Whether `MotorState::position` is counted from the steps that were sent and not measured, as
+    /// for an open-loop stepper. The motor can stand still or slip while the count goes on, so only
+    /// a camera shows whether it moved.
+    pub counts_position: bool,
     /// Whether `MotorState::load` is given.
     pub reports_load: bool,
 }

@@ -48,6 +48,7 @@ impl MotorBus for Bare {
             range: [-10.0, 10.0],
             max_speed: 3.0,
             reports_position: true,
+            counts_position: false,
             reports_load: false,
         }])
     }

@@ -143,6 +143,8 @@ impl MotorBus for DriverBus {
                 range: [motor.low, motor.high],
                 max_speed: motor.max_speed,
                 reports_position: motor.reports_position,
+                // Version 1 of the plugin interface has no word for a counted position.
+                counts_position: false,
                 reports_load: motor.reports_load,
             })
             .collect())

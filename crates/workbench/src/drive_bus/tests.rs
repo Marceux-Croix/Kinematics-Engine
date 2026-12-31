@@ -50,6 +50,7 @@ fn two_motors_of_one_joint_turn_as_one_and_an_idle_motor_is_not_there() {
         range: [-2.0, 2.0],
         max_speed: 4.0,
         reports_position: true,
+        counts_position: false,
         reports_load: true,
     };
     let motors = ["1", "2", "3"].map(motor);
