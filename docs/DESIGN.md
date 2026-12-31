@@ -442,7 +442,7 @@ Stacking needs the camera correction: on a 400 mm arm, 2% of its length is 8 mm,
 
 ### Learning by watching a person
 
-At the last milestone (M9), you do a task in front of the webcams, and the arm does the same task. The arm holds still
+At the learning-by-watching milestone (M9), you do a task in front of the webcams, and the arm does the same task. The arm holds still
 while you work, and you stay out of its reach or the motors are off. The program records what happened to the objects
 ("the red block went on the blue block"), or for wiping or stirring the path of the tool you hold. It plans grips that suit
 its own gripper, names any step it cannot do and why, and shows the result as a sequence you can correct before anything
