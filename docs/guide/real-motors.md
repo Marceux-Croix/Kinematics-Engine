@@ -117,7 +117,8 @@ answer back for up to 16 milliseconds. Set their latency timer to 1 millisecond.
 - A dip of the power that is so short that no answer is missed. The motor may then turn without its speed cap to the last
   goal, which is at most about 0.1 radians away.
 - Real USB delays, damaged cables, and electrical noise.
-- Windows and Linux ports. The code is written for them, but was run only on macOS.
+- Windows ports. The code is written for them, but was not run there. The tests with simulated motors pass on macOS and
+  Linux.
 - MKS steppers with several motors on one line. They also report by themselves when they arrive, and two such reports can
   damage each other. Switch that report off if motors get lost.
 
