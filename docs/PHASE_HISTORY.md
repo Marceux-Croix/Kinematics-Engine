@@ -10,6 +10,28 @@ of the arm when stretched out.
 
 ---
 
+## Two webcams, robot hand, real devices (2026-12-31)
+
+- **Result:** with two webcams, the [sixth final test](trials/scene-trial-exam-6.md) passed: the whole arm in all 20
+  runs at recommended positions, and no wrong joint in 30 runs. With one webcam it did not pass. A robot hand with 16
+  motors is learned well in most runs, but three tests did not pass
+  ([first](trials/hand-test.md), [second](trials/hand-test-2.md), [third](trials/hand-test-3.md)). An
+  [arm on a rail](evidence/m4-arm-on-a-rail.md) was learned with its slide in all eight runs. Work on four-bar linkages
+  is paused. The state of each milestone is in the [roadmap](../ROADMAP.md).
+- **Built:** [real webcams](guide/machines-and-cameras.md#real-webcams) and
+  [real motors over USB](guide/real-motors.md) (Feetech and Dynamixel servos, MKS closed-loop steppers, open-loop
+  steppers on a GRBL controller). They are tested with simulated devices only. For steppers without a position sensor,
+  the program notices [lost steps](methods/lost-steps.md) in the pictures. New checks refuse a joint whose points drift
+  along the part, two joints in an unclear order, and a finger that only one webcam sees
+  ([checks](methods/checks.md)). The calculation needs half of the processor time.
+- **Faults found and fixed:** two joints in the wrong order counted as learned; one webcam alone gave each finger of a
+  hand its own size, and all of it counted as learned; the program crashed when a webcam seemed to move during the
+  search; a safety review of the motor code found eight faults, for example a stepper that let go without a stop. The
+  program that checks the hand tests put the learned hand at an inexact distance from the camera and made fingertips look
+  worse than they were.
+- **Open:** one webcam is not reliable enough; one finger in an unclear order can spoil the exactness of the others; no
+  real webcam or motor was tried; learning often takes longer than 15 minutes.
+
 ## M2 to M6 on the real robots' shapes (2026-12-29)
 
 - **Result:** the first final test was not passed. From recommended camera positions, 3 of 10 runs
