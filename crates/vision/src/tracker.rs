@@ -89,17 +89,8 @@ struct Point {
 
 impl Tracker for ClassicTracker {
     fn start(&mut self, first: Gray, moving: &[Gray]) -> Vec<[f64; 2]> {
-        self.points = pick_points(&first, moving)
-            .into_iter()
-            .map(|start| Point {
-                start,
-                now: Some(Patch::at(start)),
-                seen: Patch::at(start),
-                speed: [0.0, 0.0],
-            })
-            .collect();
-        self.first = first.pyramid(LEVELS);
-        self.last.clone_from(&self.first);
+        let points = pick_points(&first, moving);
+        *self = Self::at(first, points.into_iter());
         self.points
             .iter()
             .map(|point| center(point.start))
@@ -158,6 +149,29 @@ impl Tracker for ClassicTracker {
 }
 
 impl ClassicTracker {
+    /// Follows points that were picked before. `places` are where they are in the first picture, as
+    /// `start` gives them.
+    pub fn with_points(first: Gray, places: &[[f64; 2]]) -> Self {
+        let inner = |place: &[f64; 2]| place.map(|value| (value - 0.5) as f32);
+        Self::at(first, places.iter().map(inner))
+    }
+
+    /// Follows the points at these places, with pixel centers at whole numbers.
+    fn at(first: Gray, places: impl Iterator<Item = [f32; 2]>) -> Self {
+        let points = places.map(|start| Point {
+            start,
+            now: Some(Patch::at(start)),
+            seen: Patch::at(start),
+            speed: [0.0, 0.0],
+        });
+        let first = first.pyramid(LEVELS);
+        Self {
+            points: points.collect(),
+            last: first.clone(),
+            first,
+        }
+    }
+
     /// Lets go of points that no longer move with the points around them.
     fn drop_slipped(&mut self) {
         let followed = |point: &Point| Some((point.start, point.now?.place));
@@ -244,4 +258,44 @@ fn multiply(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
 /// Pixel centers lie half a pixel in from the corner of the picture.
 pub fn center(place: [f32; 2]) -> [f64; 2] {
     place.map(|value| f64::from(value) + 0.5)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Uneven spots, moved to the right.
+    fn spots(moved: f32) -> Gray {
+        let (width, height) = (320, 240);
+        let value = |index: usize| {
+            let (x, y) = ((index % width) as f32 - moved, (index / width) as f32);
+            let dark = (0..30).map(|n| {
+                let n = n as f32;
+                let (u, v) = (40.0 + (n * 73.0) % 220.0, 40.0 + (n * 47.0) % 160.0);
+                let far = (x - u).powi(2) + (y - v).powi(2);
+                (40.0 + (n * 17.0) % 60.0) * (-far / (8.0 + n % 9.0)).exp()
+            });
+            200.0 - dark.sum::<f32>()
+        };
+        Gray {
+            width,
+            height,
+            values: (0..width * height).map(value).collect(),
+        }
+    }
+
+    #[test]
+    fn points_that_were_picked_before_are_followed_as_new_ones() {
+        let mut picked = ClassicTracker::default();
+        let places = picked.start(spots(0.0), &[spots(5.0)]);
+        assert!(places.len() > 5, "{} points", places.len());
+        let mut again = ClassicTracker::with_points(spots(0.0), &places);
+        let (new, old) = (again.next(spots(3.0)), picked.next(spots(3.0)));
+        assert_eq!(new, old);
+        let moved = new.iter().zip(&places);
+        let moved = moved.filter_map(|(seen, start)| Some(seen.as_ref()?.place[0] - start[0]));
+        let moved: Vec<f64> = moved.collect();
+        assert!(moved.len() > 5);
+        assert!(moved.iter().all(|way| (way - 3.0).abs() < 0.2), "{moved:?}");
+    }
 }

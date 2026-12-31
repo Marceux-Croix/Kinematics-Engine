@@ -24,6 +24,16 @@ pub enum Command {
     /// place of each camera that was bumped.
     LookAgain,
 
+    /// Compares the pictures with those of the start position of the learning, for a machine whose
+    /// motors only count their steps. When `StartCheck::moves` is set, the machine goes there
+    /// first, which moves motors.
+    CheckStart,
+    /// A person confirms that such a machine stands exactly where its learning began. The program
+    /// refuses it when the pictures show something else.
+    StandsAtStart {
+        /// The command is refused when this is `false`.
+        it_stands_there: bool,
+    },
     /// Goes back to the start position of the learning, then moves and films what shows
     /// this joint. Moves motors.
     LookAtJoint {
@@ -293,6 +303,13 @@ mod tests {
                 Command::AddStep {
                     name: None,
                     tip: false,
+                },
+            ),
+            (r#"{"type":"check_start"}"#, Command::CheckStart),
+            (
+                r#"{"type":"stands_at_start","it_stands_there":true}"#,
+                Command::StandsAtStart {
+                    it_stands_there: true,
                 },
             ),
             (

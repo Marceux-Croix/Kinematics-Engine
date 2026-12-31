@@ -212,6 +212,7 @@ impl Arm {
                 kept.facts.clone_from(&self.helps.facts);
                 kept.looked.clone_from(&self.helps.looked);
                 kept.touched = self.helps.touched;
+                kept.start_look.clone_from(&self.zero.start);
                 keeper.keep(kept);
             }
             Err(error) => eprintln!("The learned model was not saved: {error}"),

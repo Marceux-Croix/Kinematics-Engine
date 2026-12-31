@@ -19,6 +19,12 @@ impl Arm {
             self.correct(result.ok().map(|(legs, _)| legs));
             return;
         }
+        if purpose == Purpose::Steps
+            && let Err(problem) = &result
+        {
+            self.no_way_for_check(&problem.reason);
+            return;
+        }
         let of_sequence = matches!(purpose, Purpose::Run | Purpose::Check);
         let (legs, preview) = match result {
             Ok(planned) => planned,
@@ -38,7 +44,7 @@ impl Arm {
             self.changed = true;
         }
         let wait = match purpose {
-            Purpose::Move | Purpose::Help => {
+            Purpose::Move | Purpose::Help | Purpose::Steps => {
                 Duration::from_secs_f64(preview.seconds).min(LONGEST_PREVIEW)
             }
             Purpose::Run | Purpose::LookAgain | Purpose::Check | Purpose::Correct => Duration::ZERO,
@@ -88,6 +94,7 @@ impl Arm {
                     let words = [lesson.remark, doubts(&lesson.model)].into_iter();
                     self.notice = words.flatten().reduce(|all, more| format!("{all} {more}"));
                     self.watch.learned(lesson.steady);
+                    self.zero.learned(lesson.start_look);
                     self.knowledge = Knowledge {
                         learned: true,
                         boxes: vec![],
@@ -116,6 +123,8 @@ impl Arm {
                     self.drop_weighing();
                     self.drafts.clear();
                     self.learning = None;
+                    // Such a job makes many moves, and some of them push.
+                    self.zero.interval.hurry();
                 }
                 News::Failed(reason) => {
                     let what = match self.helps.looking.take() {
@@ -160,14 +169,21 @@ impl Arm {
         match self.watch.found() {
             None => {}
             Some(Ok(cameras)) => {
+                let had_look = self.zero.can_look();
                 if let Some(model) = &mut self.knowledge.model {
                     for (index, camera) in cameras {
                         model.cameras[index] = camera;
+                        self.zero.forget_camera(index);
                     }
                 }
                 self.bumped.clear();
                 self.changed = true;
-                self.notice = Some("The camera's new place is known.".into());
+                let mut words = "The camera's new place is known.".to_string();
+                if had_look && !self.zero.can_look() {
+                    words = format!("{words} {}", zero_state::words::NO_CAMERA);
+                    self.zero.has_told = true;
+                }
+                self.notice = Some(words);
             }
             Some(Err(reason)) => self.notice = Some(capital(&reason)),
         }

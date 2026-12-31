@@ -7,11 +7,12 @@ use crate::helps::{
     numbers::motor_of,
     store,
 };
+use crate::zero::Trust;
 use protocol::Relation;
 use std::path::PathBuf;
 
 /// A motor that no joint of the model uses may be this far from its start position.
-const AT_START: f64 = 0.01;
+pub(super) const AT_START: f64 = 0.01;
 
 fn is_positive(number: f64) -> bool {
     number.is_finite() && number > 0.0
@@ -21,7 +22,7 @@ impl Arm {
     /// Goes back to the start position of the learning on a planned way. Then the look at
     /// the joint starts. It moves motors.
     pub(super) fn look_at_joint(&mut self, joint: usize) -> Done {
-        self.may_move()?;
+        self.may_drive()?;
         if !self.mover.is_resting() || self.planner.is_busy() || self.desk.is_recording() {
             return Err("Wait until the machine rests.".into());
         }
@@ -44,18 +45,7 @@ impl Arm {
             })
             .collect();
         let goals = goals.ok_or("These are not the motors of the learning. Learn again.")?;
-        // The planner can bring back only the motors that move a part of the model.
-        let positions = self.motor_positions()?;
-        for (name, start) in &goals {
-            let modeled = model.actuation.terms.iter().any(|t| t.motor.0 == *name);
-            let at = self.motors.iter().position(|m| m.id.0 == *name);
-            let off = at.map_or(0.0, |at| (positions[at] - start).abs());
-            if !modeled && off > AT_START {
-                return Err(format!(
-                    "No free way back is known: motor {name} moves no part of the model and is not at its start position."
-                ));
-            }
-        }
+        self.is_reachable(&goals, AT_START)?;
         let action = Action::Pose {
             motors: goals.into_iter().collect(),
         };
@@ -69,6 +59,24 @@ impl Arm {
         };
         self.plan(Purpose::Help, sequence)?;
         self.helps.returning = Some(motor);
+        Ok(())
+    }
+
+    /// Fails when a motor is away from these positions that the planner cannot bring back. It can
+    /// move only the motors that move a part of the model.
+    pub(super) fn is_reachable(&self, goals: &[(String, f64)], near: f64) -> Done {
+        let model = self.knowledge.model.as_ref().ok_or(NOT_LEARNED)?;
+        let positions = self.motor_positions()?;
+        for (name, start) in goals {
+            let modeled = model.actuation.terms.iter().any(|t| t.motor.0 == *name);
+            let at = self.motors.iter().position(|m| m.id.0 == *name);
+            let off = at.map_or(0.0, |at| (positions[at] - start).abs());
+            if !modeled && off > near {
+                return Err(format!(
+                    "No free way back is known: motor {name} moves no part of the model and is not at its start position."
+                ));
+            }
+        }
         Ok(())
     }
 
@@ -173,6 +181,7 @@ impl Arm {
         if !self.mover.is_resting() {
             return Err("Wait until the machine rests.".into());
         }
+        self.knows_its_place()?;
         let recording = self.helps.recording.clone().expect("checked above");
         let positions = self.motor_positions()?;
         let motors: Option<Vec<f64>> = recording
@@ -233,6 +242,11 @@ impl Arm {
             reference: kept.reference,
         };
         self.set_model(model);
+        // Without the first pictures, a moved camera would not be noticed.
+        if let Some(first) = kept.start_look.as_ref().and_then(|s| s.first_pictures()) {
+            self.watch.learned(first);
+        }
+        self.zero.restored(kept.start_look);
         self.helps = Helps {
             recording: kept.recording,
             placement: kept.placement,
@@ -243,6 +257,11 @@ impl Arm {
         };
         // The verdicts are calculated again.
         self.helps.stale = !self.helps.facts.is_empty();
+        if self.zero.can_look()
+            && let Err(why) = self.look_here(false)
+        {
+            self.zero.trust = Trust::Unknown(why);
+        }
         Ok(())
     }
 }

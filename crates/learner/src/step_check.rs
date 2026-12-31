@@ -7,6 +7,7 @@
 //! machine is needed, so the check also works before anything is learned.
 
 use nalgebra::{DMatrix, DVector};
+use serde::{Deserialize, Serialize};
 
 /// The place of each point of all cameras, with its blur. `None` where a point is not seen.
 pub(crate) type Places = Vec<Option<([f64; 2], f64)>>;
@@ -31,9 +32,20 @@ const TOO_FEW: f64 = 2.5;
 /// A point must go this many times its usual error between two looks to count as moved. The others
 /// would only add their errors, and a motor that moves nothing would seem to move many points.
 const MOVED: f64 = 3.0;
+/// The place at the reference pose lies in the middle of the two looks beside it, up to this share of
+/// the way between them. A point that jumped once is off by half of the way: it does not show the
+/// motor.
+const UNEVEN: f64 = 0.25;
+
+/// This share of the moved points goes no farther than a point can that is far from the axis. In
+/// surveys of simulated arms, at most one point of ten was followed wrongly.
+const USUAL: f64 = 0.8;
+/// A point that goes this many times farther than those was followed wrongly. The points of one
+/// part at the end of an arm all go about equally far.
+const FARTHER: f64 = 2.0;
 
 /// How each motor moves the points near the reference pose.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Response {
     /// For each motor, the pixels that each point moves for one radian. `None` where it was not
     /// seen. A motor that is not checked has none.
@@ -52,6 +64,23 @@ pub(crate) struct Stand {
     pub error: Vec<f64>,
 }
 
+/// Leaves out points that went much farther than the others: they were followed wrongly. Without
+/// this, two or three of them decide about a motor that moves its part only a little.
+fn without_slipped(effects: Vec<Option<[f64; 2]>>) -> Vec<Option<[f64; 2]>> {
+    let size = |effect: &[f64; 2]| effect[0].hypot(effect[1]);
+    let sizes = effects.iter().flatten().map(size);
+    let mut sizes: Vec<f64> = sizes.filter(|size| *size > 0.0).collect();
+    sizes.sort_by(f64::total_cmp);
+    let Some(usual) = sizes.get((USUAL * sizes.len() as f64) as usize) else {
+        return effects;
+    };
+    let most = FARTHER * usual;
+    let effects = effects.into_iter();
+    effects
+        .map(|effect| effect.filter(|effect| size(effect) <= most))
+        .collect()
+}
+
 impl Response {
     /// For so many motors, none of them known yet.
     pub fn new(motors: usize) -> Self {
@@ -61,18 +90,30 @@ impl Response {
         }
     }
 
-    /// Keeps how a motor moves the points, from two looks between which it turned by `turn`.
-    pub fn learn(&mut self, motor: usize, from: &Places, to: &Places, turn: f64) {
+    /// Keeps how a motor moves the points, from a look at the reference pose and two looks with the
+    /// motor turned by `step` below it and above it.
+    pub fn learn(&mut self, motor: usize, at: &Places, sides: [&Places; 2], step: f64) {
         // Both looks have an error.
         let error = NOISE * 2.0_f64.sqrt();
-        let of_point = |(from, to): (&Option<_>, &Option<_>)| {
-            let ((from, _), (to, _)): (([f64; 2], f64), ([f64; 2], f64)) = ((*from)?, (*to)?);
+        let turn = 2.0 * step;
+        let [below, above] = sides;
+        let of_point = |((at, below), above): ((&Option<_>, &Option<_>), &Option<_>)| {
+            type Seen = ([f64; 2], f64);
+            let ((from, _), (to, _)): (Seen, Seen) = ((*below)?, (*above)?);
             let way = [0, 1].map(|axis| to[axis] - from[axis]);
-            let has_moved = way[0].hypot(way[1]) > MOVED * error;
-            Some(way.map(|way| if has_moved { way / turn } else { 0.0 }))
+            let size = way[0].hypot(way[1]);
+            if size <= MOVED * error {
+                return Some([0.0; 2]);
+            }
+            let (at, _): Seen = (*at)?;
+            let middle = [0, 1].map(|axis| (from[axis] + to[axis]) / 2.0 - at[axis]);
+            let is_even = middle[0].hypot(middle[1]) <= UNEVEN * size;
+            is_even.then(|| way.map(|way| way / turn))
         };
-        self.errors[motor] = error / turn.abs();
-        self.by_motor[motor] = Some(from.iter().zip(to).map(of_point).collect());
+        self.errors[motor] = error / turn;
+        let points = at.iter().zip(below).zip(above);
+        let effects = points.map(of_point).collect();
+        self.by_motor[motor] = Some(without_slipped(effects));
     }
 
     /// The same with only one of the motors.
@@ -179,7 +220,26 @@ impl Stand {
     /// are lost that it tells nothing.
     pub fn is_as_clear_as(&self, best: &Self) -> bool {
         let mut motors = 0..self.off.len();
-        motors.all(|motor| self.least(motor) <= TOO_FEW * best.least(motor))
+        motors.all(|motor| self.is_as_clear_for(motor, best))
+    }
+
+    /// The same for one motor.
+    pub fn is_as_clear_for(&self, motor: usize, best: &Self) -> bool {
+        self.least(motor) <= TOO_FEW * best.least(motor)
+    }
+
+    /// The angle by which the count of each motor is corrected after this look, or `None`.
+    ///
+    /// A motor that is far off makes the others look a little off too, and most of all those that
+    /// the pictures show poorly. So of these only the clearest is corrected at a time, and the
+    /// others wait for the next look.
+    pub fn corrections(&self) -> Vec<Option<f64>> {
+        let away = self.away().into_iter();
+        let clearest = away.max_by(|&a, &b| self.clearness(a).total_cmp(&self.clearness(b)));
+        let is_due = |motor: &usize| clearest == Some(*motor) || self.shows_well(*motor);
+        (0..self.off.len())
+            .map(|motor| Some(motor).filter(is_due).map(|motor| self.off[motor]))
+            .collect()
     }
 }
 
@@ -211,8 +271,11 @@ mod tests {
     fn response() -> Response {
         let mut response = Response::new(3);
         // The motor in the middle measures its position, so nothing checks it.
-        response.learn(0, &places([0.0, 0.0]), &places([0.1, 0.0]), 0.1);
-        response.learn(2, &places([0.0, 0.0]), &places([0.0, 0.1]), 0.1);
+        let at = places([0.0, 0.0]);
+        let sides = |turn: [f64; 2]| [places(turn.map(|by| -by)), places(turn)];
+        let ([a, b], [c, d]) = (sides([0.05, 0.0]), sides([0.0, 0.05]));
+        response.learn(0, &at, [&a, &b], 0.05);
+        response.learn(2, &at, [&c, &d], 0.05);
         response
     }
 
@@ -241,13 +304,55 @@ mod tests {
         assert!(stand.away().is_empty(), "{stand:?}");
     }
 
+    /// The last motor moves its points by a few pixels only, and two points were followed wrongly,
+    /// evenly to both sides.
+    #[test]
+    fn points_that_went_too_far_do_not_decide_about_a_motor_that_moves_little() {
+        let (at, mut sides) = (
+            places([0.0, 0.0]),
+            [places([0.0, -0.05]), places([0.0, 0.05])],
+        );
+        for (side, way) in sides.iter_mut().zip([-60.0, 60.0]) {
+            side[3].as_mut().unwrap().0[1] += way;
+            side[POINTS - 1].as_mut().unwrap().0[0] -= way;
+        }
+        let mut response = response();
+        response.learn(2, &at, [&sides[0], &sides[1]], 0.05);
+        let stand = response.stand(&at, &places([0.0, 0.126]));
+        assert_eq!(stand.away(), [2]);
+        assert!((stand.off[2] - 0.126).abs() < 0.01, "{stand:?}");
+    }
+
+    #[test]
+    fn points_that_jumped_once_do_not_show_a_motor() {
+        let at = places([0.0, 0.0]);
+        let mut jumped = at.clone();
+        for place in jumped[POINTS - 10..].iter_mut().flatten() {
+            place.0[0] += 5.0;
+        }
+        let mut response = response();
+        response.learn(2, &at, [&at, &jumped], 0.05);
+        assert!(response.stand(&at, &at).least(2) > 1.0);
+    }
+
     #[test]
     fn a_motor_that_moves_nothing_shows_nothing() {
         let mut response = response();
-        response.learn(2, &places([0.0, 0.0]), &places([0.0, 0.0]), 0.1);
+        let still = places([0.0, 0.0]);
+        response.learn(2, &still, [&still, &still], 0.05);
         let stand = response.stand(&places([0.0, 0.0]), &places([0.0, 0.126]));
         assert!(!stand.away().contains(&2));
         assert!(stand.least(2) > 1.0, "{stand:?}");
+    }
+
+    #[test]
+    fn of_the_motors_that_show_poorly_only_the_clearest_is_corrected() {
+        let stand = Stand {
+            off: vec![0.002, 0.2, 0.3, 0.0],
+            error: vec![0.001, 0.02, 0.05, 0.05],
+        };
+        assert_eq!(stand.away(), [1, 2]);
+        assert_eq!(stand.corrections(), [Some(0.002), Some(0.2), None, None]);
     }
 
     #[test]

@@ -84,8 +84,20 @@ An open-loop stepper does not measure its position. The controller counts the st
   faster than its limit.
 - **A stop cancels the motion.** The controller drops the steps that wait, also when the program ends normally.
 - **You cannot guide the machine by hand.** The count would be wrong afterward.
-- **The zero is where the controller started.** Put the machine in the same position each time before you switch it on.
-  This is also true for the MKS steppers and for servos that turn more than once.
+- **The zero is where the controller started.** Put the machine in the position where the learning began before you switch it
+  on. With a saved model, the program compares the pictures with the first pictures of the learning, and moves nothing until
+  they agree. If the machine stands up to 5.7 degrees beside the position, press **Check the start position**, and it goes
+  there. If it stands farther away, the program names the motor and the angle. Switch the motors off, turn the machine there
+  by hand, and start again.
+- **You can confirm the start position yourself** when the pictures cannot tell, for example after the webcam was moved: open
+  **Learn**, then **Advanced**, and press **The machine stands in its start position**. Do this only when it stands exactly
+  there. The program then believes you, and a wrong answer can make the machine hit something.
+- **The machine checks itself for lost steps.** After 10 moves or a long way, it rests for a moment, says so in the window,
+  goes to its start position, looks, and comes back. Keep the way there free. **Stop** ends this at once. See
+  [motors that count their steps](../methods/lost-steps.md).
+
+The MKS steppers, and servos that turn more than once, also begin their count where they were switched on. The program does
+**not** check this for them. Put the machine in the same position each time before you switch it on.
 
 ## Number of motors on one port
 

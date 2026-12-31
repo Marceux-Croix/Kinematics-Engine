@@ -49,6 +49,14 @@ machine would leave the checked path.
 
 **File:** `crates/control/src/mover.rs`
 
+## Motors that only count their steps
+
+A machine with such motors has two more rules. With a saved model, it is not driven before the pictures or a person have
+confirmed its start position. And after 10 moves or a long way, it goes to its start position by itself, looks for lost
+steps, and comes back. See [motors that count their steps](lost-steps.md). For all other machines, nothing of this runs.
+
+**Files:** `crates/workbench/src/arm/zero.rs`, `crates/workbench/src/arm/step_check.rs`
+
 ## Drag a joint
 
 You move a slider, and the joint follows. The program looks about 7 degrees (0.12 radians) ahead with the

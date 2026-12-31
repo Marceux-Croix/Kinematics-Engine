@@ -6,6 +6,7 @@ use crate::{
     correcting::{Correcting, NO_HELP, Next},
     looking::Network,
     tip_look::TipLook,
+    zero::{Trust, words},
 };
 use motion::Sighted;
 use nalgebra::Point3;
@@ -14,9 +15,6 @@ use std::sync::mpsc;
 
 /// The arm stands this long before a look, so that nothing swings.
 const SETTLE: Duration = Duration::from_millis(400);
-
-/// What the user is told when a tip stays off its place on a machine whose motors only count.
-const LOST_STEPS: &str = "The camera sees the tip far from where the motor counts put it, so the machine stopped. A motor probably lost steps. Learn the machine again before you go on.";
 
 /// The work on the tips of one move after it arrived.
 pub(super) struct Correction {
@@ -147,7 +145,9 @@ impl Arm {
         if may_have_lost_steps(&next, &self.motors) {
             // The next moves would begin from a wrong place too.
             self.halt();
-            self.notice = Some(LOST_STEPS.into());
+            let why = words::tip_is_off(self.zero.can_look());
+            self.zero.trust = Trust::Doubtful(why.clone());
+            self.notice = Some(why);
             return;
         }
         match next {

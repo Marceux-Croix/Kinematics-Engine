@@ -14,7 +14,7 @@ use crate::{
 };
 use device::{Camera, DeviceError, Frame, MotorBus, MotorId, MotorInfo, MotorState};
 use estimator::{Fit, find_structure, fit, to_mechanism};
-use learner::{Explorer, InformedExplorer, Plan, Tools, usual_error, watch_arm};
+use learner::{Explorer, InformedExplorer, Plan, StartLook, Tools, usual_error, watch_arm};
 use mechanism::{Mechanism, MotorAddress};
 use motion::Block;
 use plugins::PluginExplorer;
@@ -52,6 +52,8 @@ pub struct Lesson {
     pub full: Mechanism,
     /// What the user should know about the run itself.
     pub remark: Option<String>,
+    /// What the start position looks like, for a machine with motors that only count.
+    pub start_look: Option<StartLook>,
 }
 
 /// What a learning run tells the control loop.
@@ -315,6 +317,7 @@ fn learn(
         fit,
         full,
         remark,
+        start_look: watched.start_look,
     })));
 
     bus.needs_ready = true;

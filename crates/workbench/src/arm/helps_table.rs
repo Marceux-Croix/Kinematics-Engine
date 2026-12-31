@@ -26,7 +26,7 @@ impl Arm {
         if !only_the_table_is_near {
             return Err("Confirm first that only the table is near the machine.".into());
         }
-        self.may_move()?;
+        self.may_drive()?;
         if !self.mover.is_resting() || self.planner.is_busy() || self.desk.is_recording() {
             return Err("Wait until the machine rests.".into());
         }

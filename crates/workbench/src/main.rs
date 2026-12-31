@@ -33,6 +33,7 @@ mod server;
 mod tip_look;
 mod uncounted;
 mod weighing;
+mod zero;
 
 use arm::{Arm, Parts};
 use clap::Parser;

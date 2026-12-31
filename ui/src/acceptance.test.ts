@@ -101,6 +101,11 @@ const situations: [string, Hello, ArmState][] = [
   ["guided by hand", learned, { ...moving, mode: "guiding" }],
   ["a sequence runs", learned, { ...moving, busy: true, running: { step: 0, paused: false } }],
   ["a camera was moved", learned, { ...moving, bumped: [0] }],
+  [
+    "the start position is not sure",
+    learned,
+    { ...moving, start_check: { why: "Look first.", can_look: true, moves: false, looks: false } },
+  ],
 ];
 
 describe.each(situations)("when %s", (_, hello, state) => {

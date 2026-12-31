@@ -20,14 +20,23 @@ mod helps_table_tests;
 #[cfg(test)]
 mod helps_tests;
 mod job;
+mod measured;
 #[cfg(test)]
 mod moving_tips_tests;
+#[cfg(test)]
+mod start_pictures;
+mod step_check;
+#[cfg(test)]
+mod step_check_tests;
 #[cfg(test)]
 mod test_arm;
 mod tips;
 mod weighing;
 #[cfg(test)]
 mod weighing_tests;
+mod zero;
+#[cfg(test)]
+mod zero_tests;
 
 use crate::{
     bumps::BumpWatch,
@@ -44,13 +53,12 @@ use crate::{
     planning::{Job, Plan, Planner, Purpose},
     plugin_desk::PluginDesk,
     record::Recorder,
-    weighing as weigh_state,
+    weighing as weigh_state, zero as zero_state,
 };
 use control::{Jog, Mover, Scene};
 use device::{Camera, CameraInfo, DeviceError, MotorBus, MotorId, MotorInfo, MotorState};
-use mechanism::{
-    Gripper, JointId, Learned, Mechanism, MotorAddress, MotorDrives, passive_joints, solve_passive,
-};
+use measured::{measured_at, with_passive};
+use mechanism::{Gripper, JointId, Learned, Mechanism, MotorAddress, MotorDrives};
 use motion::{ContactChecker, find_tip};
 use protocol::{ArmState, Command, Hello, Measurable, Preview, Running};
 use safety::{GuardedBus, messages::Mode};
@@ -91,6 +99,12 @@ pub struct Arm {
     running: Option<Purpose>,
     /// The look at the tips and the small correction after a move.
     correction: Option<correction::Correction>,
+    /// Whether the counts of motors without a sensor can be trusted.
+    zero: zero_state::Zero,
+    /// The look for lost steps between the moves.
+    check: Option<step_check::Check>,
+    /// The rest before a check. Only the tests make it shorter.
+    zero_pause: Duration,
     /// Set when a look with the neural network took too long.
     slow_network: std::sync::Arc<std::sync::atomic::AtomicBool>,
     planner: Planner,
@@ -149,8 +163,12 @@ impl Arm {
     pub fn new(parts: Parts) -> anyhow::Result<Self> {
         let mut bus = parts.bus;
         let count = parts.knowledge.joint_count();
+        let motors = bus.scan()?;
         Ok(Self {
-            motors: bus.scan()?,
+            zero: zero_state::Zero::new(motors.iter().any(|motor| motor.counts_position)),
+            check: None,
+            zero_pause: step_check::PAUSE,
+            motors,
             channels: channels::Channels::of(&mut bus)?,
             bus,
             views: parts.cameras.iter().map(|camera| camera.info()).collect(),
@@ -254,6 +272,7 @@ impl Arm {
         self.mover.stop();
         self.running = None;
         self.correction = None;
+        self.end_check(None);
         self.helps.returning = None;
         self.goals.fill(None);
         self.pulls.fill(None);
@@ -302,6 +321,7 @@ impl Arm {
         self.follow_planner();
         self.pursue();
         self.follow_correction();
+        self.follow_step_check();
         self.follow_helps();
         if let Some(hand) = self.hand.as_ref().filter(|_| self.mode == Mode::Guiding) {
             hand(&self.pulls);
@@ -370,6 +390,9 @@ impl Arm {
             if cycle.finished && self.running == Some(Purpose::Help) {
                 self.start_look();
             }
+            if cycle.finished && self.running == Some(Purpose::Steps) {
+                self.at_start();
+            }
             self.running = None;
         }
     }
@@ -434,9 +457,14 @@ impl Arm {
             job: self.job(),
             learning: self.learning.as_ref().map(|(_, done)| *done),
             running,
-            busy: !self.mover.is_resting() || self.planner.is_busy() || self.watch.is_looking(),
+            busy: !self.mover.is_resting()
+                || self.planner.is_busy()
+                || self.watch.is_looking()
+                || self.zero.looking.is_some()
+                || self.is_checking(),
             bumped: self.bumped.clone(),
             notice: self.notice.clone(),
+            start_check: self.zero.report(),
             skeletons,
             outputs: self.channels.values(&self.bus),
             readings: self.channels.readings(&mut self.bus),
@@ -450,31 +478,4 @@ impl Arm {
             self.notice = Some(error.to_string());
         }
     }
-}
-
-/// The measured position of the motor with this address.
-fn measured_at(model: &Mechanism, measured: &[Option<f64>], motor: &MotorAddress) -> Option<f64> {
-    let index = model.actuators.iter().position(|a| a.address == *motor)?;
-    *measured.get(index)?
-}
-
-/// Fills in the passive joints of closed loops, once every other joint is known.
-fn with_passive(model: &Mechanism, mut joints: Vec<Option<f64>>) -> Vec<Option<f64>> {
-    let passive = passive_joints(model);
-    let driven_known = joints
-        .iter()
-        .enumerate()
-        .all(|(index, joint)| joint.is_some() || passive.contains(&index));
-    if passive.is_empty() || !driven_known {
-        return joints;
-    }
-    let driven: Vec<f64> = joints
-        .iter()
-        .map(|joint| joint.unwrap_or_default())
-        .collect();
-    let solved = solve_passive(model, &driven);
-    for index in passive {
-        joints[index] = Some(solved[index]);
-    }
-    joints
 }

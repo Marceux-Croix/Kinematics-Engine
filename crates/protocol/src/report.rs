@@ -165,6 +165,10 @@ pub struct ArmState {
     pub bumped: Vec<usize>,
     /// What the user should know, in plain words.
     pub notice: Option<String>,
+    /// Why the machine cannot be driven until its start position is checked. Absent when the
+    /// positions of all motors are sure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_check: Option<StartCheck>,
     /// For each camera, the learned links as lines, in fractions of the picture.
     pub skeletons: Vec<Vec<[[f64; 2]; 2]>>,
     /// The pose of the draft, while there is one.
@@ -175,6 +179,21 @@ pub struct ArmState {
     pub outputs: Vec<OutputValue>,
     /// The last value of each input. An input that gave no reading is left out.
     pub readings: Vec<Reading>,
+}
+
+/// The positions of motors that only count their steps are not sure, for example after a new start
+/// with a saved model. The machine is not driven until they are.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartCheck {
+    /// The reason and what helps, in words for the user.
+    pub why: String,
+    /// Whether the command `check_start` can help. Otherwise only a person can confirm the start
+    /// position, or the machine learns again.
+    pub can_look: bool,
+    /// Whether `check_start` moves the machine to its start position first.
+    pub moves: bool,
+    /// Whether the program looks at the pictures now.
+    pub looks: bool,
 }
 
 /// The present setting of one output.

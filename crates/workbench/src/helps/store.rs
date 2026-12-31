@@ -1,6 +1,7 @@
 //! Keeps the learned model and what the helps need in one file, so that a restart has them.
 
 use super::{carry::Placement, facts::Facts, recording::Recording};
+use learner::StartLook;
 use mechanism::{Mechanism, from_json, to_json};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -34,6 +35,10 @@ pub struct Kept {
     /// Whether the table was already tried.
     #[serde(default)]
     pub touched: bool,
+    /// What the start position looks like, for a machine whose motors only count their steps. An
+    /// older file has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_look: Option<Arc<StartLook>>,
 }
 
 impl Kept {
@@ -48,6 +53,7 @@ impl Kept {
             facts: Facts::default(),
             looked: BTreeSet::new(),
             touched: false,
+            start_look: None,
         })
     }
 
@@ -167,6 +173,10 @@ mod tests {
         });
         let kept: Kept = serde_json::from_value(text).unwrap();
         assert!(kept.recording.is_none() && kept.facts.is_empty());
+        assert!(kept.start_look.is_none());
+        // The file of a machine without counting motors stays as it was.
+        let text = serde_json::to_string(&kept).unwrap();
+        assert!(!text.contains("start_look"));
         assert!(kept.model().is_ok());
     }
 }
