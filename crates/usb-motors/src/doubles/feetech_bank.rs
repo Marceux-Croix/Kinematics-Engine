@@ -27,6 +27,7 @@ impl FeetechBank {
             let mut registers = [0; 71];
             registers[..9].copy_from_slice(&[3, 7, 0, 9, 3, id, 0, 0, 1]);
             registers[11..13].copy_from_slice(&4095u16.to_le_bytes());
+            registers[18] = 12;
             registers[30] = 1;
             // The torque limit after the power comes on.
             registers[48..50].copy_from_slice(&1000u16.to_le_bytes());

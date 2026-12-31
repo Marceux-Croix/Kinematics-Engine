@@ -35,6 +35,8 @@ const STS: u8 = 9;
 const TOP_SPEED: f64 = 3400.0;
 /// Highest goal in steps of a motor that can turn more than once.
 const FARTHEST: f64 = 30_719.0;
+/// Bit of the setting "phase" that makes the position count the turns.
+const COUNTS_TURNS: u8 = 1 << 4;
 /// Acceleration in units of 100 steps per second squared: about 8 radians per second squared. A
 /// value of 0 would mean no limit.
 const ACCELERATION: u8 = 50;
@@ -185,6 +187,13 @@ fn read_settings(id: u8, settings: &[u8]) -> Result<Facts, String> {
     }
     let limits = [9, 11].map(|at| signed(word(settings, at), 15));
     let range = match limits {
+        [0.0, 0.0] if settings[18] & COUNTS_TURNS == 0 => {
+            return Err(format!(
+                "motor {id} can turn more than once, but its position starts again after each turn; \
+                 set bit 4 of its phase (address 18), or an angle range (addresses 9 and 11), with \
+                 the tool of the maker"
+            ));
+        }
         [0.0, 0.0] => [-FARTHEST, FARTHEST],
         [low, high] if low < high => [low, high],
         _ => return Err(format!("motor {id} has an empty angle range")),

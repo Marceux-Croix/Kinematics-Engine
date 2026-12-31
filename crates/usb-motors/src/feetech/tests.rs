@@ -90,3 +90,18 @@ fn a_cap_of_nothing_is_never_written_as_no_limit() {
     assert!(line.shaft(0, |shaft| shaft.speed) < 0.002);
     assert_eq!(steps(-STEP), [1, 0x80]);
 }
+
+#[test]
+fn a_servo_that_turns_more_than_once_must_report_its_turns() {
+    // Without this bit the position starts at 0 again after each turn.
+    let wraps = refused(|bank| bank.servos[1].registers[9..13].fill(0));
+    assert!(
+        wraps.contains("motor 2") && wraps.contains("address 18"),
+        "{wraps}"
+    );
+    let mut bank = FeetechBank::new(&[1.0]);
+    bank.servos[0].registers[9..13].fill(0);
+    bank.servos[0].registers[18] = 12 | 1 << 4;
+    let (motors, _) = open(bank);
+    assert_eq!(motors.facts()[0].range, [-FARTHEST * STEP, FARTHEST * STEP]);
+}
