@@ -71,6 +71,8 @@ struct Motor {
     /// The last goal that the motor confirmed, in position units.
     sent: Option<i32>,
     on: bool,
+    /// Whether it let its shaft go although its torque was turned on.
+    released: bool,
 }
 
 /// What `find` found.
@@ -191,6 +193,7 @@ fn read_settings(link: &mut dyn Link, address: u8) -> Result<(Motor, Facts), Str
         speed: speed_unit,
         sent: None,
         on: false,
+        released: false,
     };
     let facts = Facts {
         address: address.to_string(),
@@ -256,14 +259,22 @@ impl Protocol for Servo42 {
             }));
         }
         // The driver lets the shaft go when its stall protection acts, and does not say so. One
-        // motor is checked each time, to keep the cycle short.
+        // motor is checked each time, to keep the cycle short. What was seen counts until the next
+        // check, because one bad reading alone does not stop the machine.
         self.next = (self.next + 1) % motors.len();
         let motor = motors[self.next];
-        if self.motors[motor].on && self.torque(motor)? == Some(false) {
-            answers[self.next] = Answer::Fault(
-                "it let its shaft go, because its stall protection acted or its power was off"
-                    .into(),
-            );
+        if self.motors[motor].on
+            && let Some(on) = self.torque(motor)?
+        {
+            self.motors[motor].released = !on;
+        }
+        for (answer, &motor) in answers.iter_mut().zip(motors) {
+            if self.motors[motor].released && matches!(answer, Answer::Good(_)) {
+                *answer = Answer::Fault(
+                    "it let its shaft go, because its stall protection acted or its power was off"
+                        .into(),
+                );
+            }
         }
         Ok(answers)
     }
@@ -303,6 +314,7 @@ impl Protocol for Servo42 {
         let taken = taken.is_some_and(|status| status[0] == 1);
         if taken {
             self.motors[motor].on = on;
+            self.motors[motor].released = false;
             self.motors[motor].sent = None;
         }
         Ok(taken)

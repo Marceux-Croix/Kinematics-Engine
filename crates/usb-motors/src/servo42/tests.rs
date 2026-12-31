@@ -76,3 +76,23 @@ fn a_released_shaft_is_a_fault() {
             .any(|both| matches!(both[0], Answer::Fault(_)))
     );
 }
+
+#[test]
+fn a_released_shaft_stays_a_fault_with_several_motors_on_the_line() {
+    let (found, line) = look(|_| {});
+    let mut motors = found.unwrap().unwrap().open(Box::new(line.clone()));
+    for motor in 0..2 {
+        motors.set_torque(motor, true).unwrap();
+    }
+    line.shaft(0, |shaft| shaft.on = false);
+    // The safety process stops only after two bad readings in a row.
+    let faults: Vec<bool> = (0..6)
+        .map(|_| matches!(motors.read(&[0, 1]).unwrap()[0], Answer::Fault(_)))
+        .collect();
+    assert!(faults[2..].iter().all(|fault| *fault), "{faults:?}");
+    motors.set_torque(0, true).unwrap();
+    for _ in 0..4 {
+        let answers = motors.read(&[0, 1]).unwrap();
+        assert!(answers.iter().all(|a| matches!(a, Answer::Good(_))));
+    }
+}
