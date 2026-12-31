@@ -108,9 +108,10 @@ fn learn(
     let size = picture_size("WIDTH", USUAL_WIDTH);
     let (drawing, choosing) = (Spent::default(), Spent::default());
     let timed = |camera: SimCamera, seed| -> Box<dyn Camera> {
+        let width = camera.info().width;
         let faults = match env::var_os("SOFT") {
             Some(_) => WebcamFaults::poor(seed)
-                .with_smaller_pixels(f64::from(size[0]) / f64::from(USUAL_WIDTH)),
+                .with_smaller_pixels(f64::from(width) / f64::from(USUAL_WIDTH)),
             None => WebcamFaults::poor(seed),
         };
         let camera = camera.with_faults(faults);

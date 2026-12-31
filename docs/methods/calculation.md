@@ -283,25 +283,32 @@ start, the right order wins and this joint is off by 0.6 degrees.
 3. On a branched machine it can give each arm its own size in this step, because one camera shows little about the size
    of one arm compared with the next.
 4. It calculates once more with all cameras together.
-5. If a joint is still in [doubt](checks.md), the program also takes the machine that each camera shows alone. When one of
+5. If a joint is still in [doubt](checks.md), steps 1 to 4 run again with each other camera as the first one. The answer
+   with the lowest error in the pictures counts.
+6. If a joint is still in [doubt](checks.md), the program also takes the machine that each camera shows alone. When one of
    them has more known joints, that machine counts, and the points of the other cameras are left out.
 
-**Why step 5.** A camera that sees the machine badly can learn wrong axes alone. Step 2 then lays the two answers on each other in a
+**Why step 5.** The first camera is the one with the most sightings. When it sees some parts badly, its lens and its axes
+can be so wrong that no small step leads from them to the right answer. In a run of the
+[third hand test](../trials/hand-test-3.md), the program learned nothing this way. The other webcam led to the right order of
+all joints, and its lens was right within 5%.
+
+**Why step 6.** A camera that sees the machine badly can learn wrong axes alone. Step 2 then lays the two answers on each other in a
 wrong way, and the result can be worse than with one camera.
 In two runs of the [fourth final test](../trials/scene-trial-exam-4.md), one camera learned the whole arm, and two cameras learned
-nothing. The program then repeated seven runs with step 5, among them four that had learned nothing, also from the
+nothing. The program then repeated seven runs with step 6, among them four that had learned nothing, also from the
 [third test](../trials/scene-trial-exam-3.md). All four learned all six joints, one other run still missed a joint, and no joint was wrong. A person would
 have waited 18 to 102 minutes.
 
 The places of the webcams that are left out are not calculated. The program then draws no arm over their pictures, takes no
 clicks in them and does not use them to correct the tip.
 
-To save time, step 5 leaves out a camera that would need sliding joints or gears to explain its pictures.
+To save time, step 6 leaves out a camera that would need sliding joints or gears to explain its pictures.
 
 **When it fails.** A camera that sees too little of the machine cannot help, but the others still can. A camera with
 fewer than 8 usable points gets the note "this camera sees too little of the machine".
 
-**Files:** `crates/estimator/src/cameras.rs`, `crates/estimator/src/align.rs`, `crates/estimator/src/join_branches.rs`,
+**Files:** `crates/estimator/src/cameras.rs`, `crates/estimator/src/best_leader.rs`, `crates/estimator/src/align.rs`, `crates/estimator/src/join_branches.rs`,
 `crates/estimator/src/lend_branch.rs`, `crates/estimator/src/one_view.rs`
 
 ## How large is the error of the result?
