@@ -62,7 +62,9 @@ all joints counted as learned.
 2. A branch that two cameras see is firm. When there is one, every branch that is not firm counts as not learned.
 3. When there is none, the branch with the most points is the yardstick, and all others count as not learned.
 
-Branches that form a closed ring count as one, because the ring ties their sizes. An arm always passes this check.
+Branches that form a closed ring count as one, because the ring ties their sizes. Branches on one motor count as one too:
+the gears between them touch, so the parts lie side by side. The pictures of one camera do not prove this place. An arm
+always passes this check.
 
 **File:** `crates/estimator/src/loose_branches.rs`
 

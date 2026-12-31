@@ -35,14 +35,22 @@ pub(crate) fn loose_branches(fit: &Fit, seen: &Observations) -> Vec<bool> {
 }
 
 /// Returns for each joint the first joint of its branch. Branches that a pin holds together are
-/// one, because the pin ties their sizes.
+/// one, because the pin ties their sizes. Branches on one motor are one too: the gears between them
+/// touch, so the parts lie side by side.
 fn branches(fit: &Fit) -> Vec<usize> {
     let joints = 0..fit.solved.len();
     let mut branch_of: Vec<usize> = joints.map(|j| fit.structure.chain(j)[0]).collect();
-    for pin in &fit.pins {
-        let [Some(one), Some(other)] = pin.links else {
-            continue;
-        };
+    let pinned = fit.pins.iter().filter_map(|pin| match pin.links {
+        [Some(one), Some(other)] => Some([one, other]),
+        _ => None,
+    });
+    let drives = &fit.structure.drives;
+    let share_motor = |[one, other]: &[usize; 2]| {
+        let mut own = drives[*one].iter();
+        own.any(|(motor, _)| drives[*other].iter().any(|(m, _)| m == motor))
+    };
+    let pairs = (0..drives.len()).flat_map(|other| (0..other).map(move |one| [one, other]));
+    for [one, other] in pinned.chain(pairs.filter(share_motor)) {
         let [kept, gone] = [branch_of[one], branch_of[other]];
         for branch in branch_of.iter_mut().filter(|branch| **branch == gone) {
             *branch = kept;
@@ -97,6 +105,13 @@ mod tests {
     fn an_arm_has_no_loose_branch() {
         let (fit, seen) = machine(1, &[]);
         assert_eq!(loose_branches(&fit, &seen), [false, false]);
+    }
+
+    #[test]
+    fn parts_on_one_motor_are_one_branch() {
+        let (mut fit, seen) = machine(2, &[]);
+        fit.structure.drives[2] = vec![(0, -2.0)];
+        assert_eq!(loose_branches(&fit, &seen), [false; 4]);
     }
 
     #[test]

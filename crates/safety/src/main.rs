@@ -10,7 +10,10 @@ use safety::{
     Guard, Limits,
     messages::{Report, Request},
 };
-use sim::{Clock, Gears, HardTable, Readings, SimChannels, SimMotorBus, SimWorld, design_by_name};
+use sim::{
+    Clock, Gears, HardTable, Readings, SimChannels, SimMotorBus, SimWorld, Stepping, SteppingBus,
+    design_by_name,
+};
 use std::{
     io::{self, BufRead, Write},
     net::SocketAddr,
@@ -46,7 +49,7 @@ struct Options {
     sim_table: bool,
 
     /// What the simulated motors report about their effort: "load", "cheap-load",
-    /// "servo-power", "stepper-power" or "none".
+    /// "servo-power", "stepper-power" or "none". "steps" makes them steppers that only count.
     #[arg(long, default_value = "load")]
     sim_readings: String,
 
@@ -100,10 +103,17 @@ fn open_devices(options: &Options) -> anyhow::Result<Devices> {
             }
             let design = world.design().channels.clone();
             let channels = SimChannels::of(design, world.clock().clone());
-            let readings = Readings::by_name(&options.sim_readings)
-                .with_context(|| format!("there are no readings {:?}", options.sim_readings))?;
+            let name = &options.sim_readings;
+            let motors: Box<dyn MotorBus> = match Stepping::by_name(name) {
+                Some(stepping) => Box::new(SteppingBus::new(world, stepping)),
+                None => {
+                    let readings = Readings::by_name(name)
+                        .with_context(|| format!("there are no readings {name:?}"))?;
+                    Box::new(SimMotorBus::with_readings(world, readings))
+                }
+            };
             Ok(Devices {
-                motors: Box::new(SimMotorBus::with_readings(world, readings)),
+                motors,
                 channels: Some((Box::new(channels.clone()), Box::new(channels))),
                 limits: Limits::default(),
             })

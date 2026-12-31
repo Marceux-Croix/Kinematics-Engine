@@ -65,6 +65,9 @@ The weighing was tested in simulation only, and its accuracy on a real arm is no
 arm, `--sim-readings` sets what the simulated motors report: `load` (the usual), `cheap-load`, `servo-power`,
 `stepper-power` or `none`. A simulated arm cannot carry the known weight, so use a power setting to get grams.
 
+`--sim-readings steps` turns the simulated motors into steppers without a position sensor, which only count their steps.
+`steps:<motor>:<goal>:<cycles>` makes one of them lose that many cycles of 4 steps at the goal with that number ([lost steps](../methods/lost-steps.md)).
+
 The touches of the table were tested in simulation only, and the measured
 [gain is small](../methods/touches.md#test). To try them with a simulated arm, start the workbench with
 `--sim-table`, which puts the arm on a table.
