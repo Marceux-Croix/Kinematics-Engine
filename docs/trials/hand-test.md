@@ -2,7 +2,8 @@
 
 **The test failed** (2026-12-31). In two of ten runs, joints that the program reported as learned were wrong, because it
 took the joints of some fingers in the wrong order. Two other runs did not end within four hours. In the other six runs,
-the program learned 14 to 16 of the 16 joints, nothing was wrong, and each fingertip was right within 5 mm.
+the program learned 14 to 16 of the 16 joints, nothing was wrong, and each fingertip that it found was right within 5
+mm.
 
 The fault is corrected since. A [second](hand-test-2.md) and a [third test](hand-test-3.md) with new camera positions follow.
 
