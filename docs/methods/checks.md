@@ -145,9 +145,9 @@ gave the same wrong axis: they differed by only 1.3 degrees. The part was large 
 test gives 3.07 degrees and refuses the joint.
 
 **How far to trust the second test.** This is the only wrong joint of its kind so far, and it is just above the limit. In
-168 recordings, 907 joints passed the check of agreement and the first test. The second test refuses three of them: the
-wrong joint, and two that were right within 0.8 degrees. A first version also counted places with less blur. It refused 11
-right joints of the same recordings, 7 of them in the [fifth final test](../trials/scene-trial-exam-5.md), so it was
+168 recordings, 907 joints passed the check of agreement and the first test. The second test refuses at most three of
+them: the wrong joint, and two that were right within 0.8 degrees. A first version also counted places with less blur. In
+the [fifth final test](../trials/scene-trial-exam-5.md) it refused 6 joints that were right within 1.9 degrees, so it was
 replaced after that test.
 
 **Files:** `crates/estimator/src/picture_size.rs`, `crates/estimator/src/common_slip.rs`
