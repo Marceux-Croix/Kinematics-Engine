@@ -85,7 +85,8 @@ impl Arm {
                 News::Learned(lesson) => {
                     self.drafts.clear();
                     self.recorder.model("estimator", &lesson.model);
-                    self.notice = doubts(&lesson.model);
+                    let words = [lesson.remark, doubts(&lesson.model)].into_iter();
+                    self.notice = words.flatten().reduce(|all, more| format!("{all} {more}"));
                     self.watch.learned(lesson.steady);
                     self.knowledge = Knowledge {
                         learned: true,

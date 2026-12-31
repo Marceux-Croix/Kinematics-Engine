@@ -7,6 +7,7 @@ use super::{
     numbers::{evidence, in_order, millimeters_per_unit, number_in},
     recording::Recording,
 };
+use crate::uncounted;
 use estimator::{Fit, Verdict, find_structure, fit, refine_with, to_mechanism};
 use mechanism::{Learned, Mechanism, MotorAddress};
 use std::sync::Arc;
@@ -65,6 +66,7 @@ pub fn solve(job: Job) -> Result<Solved, String> {
         (assisted.fit, assisted.scale, verdicts)
     };
     let mut model = to_mechanism(&answer, seen, &names);
+    uncounted::mark(&mut model, &recording.unsure);
     model.millimeters_per_unit =
         scale.map(|scale| Learned::estimated(scale.millimeters_per_unit, scale.deviation));
     if recording.albums.are_whole() {
@@ -96,6 +98,7 @@ mod tests {
             motors: (0..design.start.len()).map(|m| m.to_string()).collect(),
             noise: 0.4,
             views: vec![0],
+            unsure: vec![],
             albums: Default::default(),
         });
         let job = |base, facts, before| {

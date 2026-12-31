@@ -7,6 +7,7 @@
 use crate::{
     draft::Draft,
     explore::Explorer,
+    homing::{Counted, Homing},
     lane::{Lane, SendTracker},
     look::{Eyes, LearnError},
     rest::Rest,
@@ -72,6 +73,8 @@ pub struct Watched {
     pub views: Vec<usize>,
     /// The first picture of each present view, at the reference pose.
     pub steady: Vec<Steady>,
+    /// What the pictures tell about motors that only count their steps.
+    pub counted: Counted,
 }
 
 /// Mixed poses that the progress display expects.
@@ -84,16 +87,19 @@ pub fn watch_arm(tools: Tools, plan: &Plan) -> Result<Watched, LearnError> {
         return Err(LearnError::NoMotors);
     }
     let count = motors.len();
+    let homing = Homing::new(counting(tools.bus, &motors)?);
     let mut eyes = Eyes {
         bus: tools.bus,
         cameras: tools.cameras,
         wait: tools.wait,
+        shift: vec![0.0; count],
         motors,
         pictures: plan.pictures,
     };
     let start = eyes.positions()?;
     let seen = Observations::default();
     let mut watcher = Watcher::new(seen, eyes, tools.tracker, plan, start, tools.rest);
+    watcher.homing = homing;
     watcher.begin()?;
     let guide = Guide {
         explorer: tools.explorer,
@@ -109,6 +115,16 @@ pub(crate) fn motors_with_positions(bus: &mut dyn MotorBus) -> Result<Vec<MotorI
     let motors = bus.scan()?.into_iter();
     let motors = motors.filter(|motor| motor.reports_position);
     Ok(motors.map(|motor| motor.id).collect())
+}
+
+/// Whether each motor only counts its steps.
+pub(crate) fn counting(
+    bus: &mut dyn MotorBus,
+    motors: &[MotorId],
+) -> Result<Vec<bool>, LearnError> {
+    let all = bus.scan()?;
+    let counts = |id: &MotorId| all.iter().any(|m| m.id == *id && m.counts_position);
+    Ok(motors.iter().map(counts).collect())
 }
 
 /// Each motor with its turns alone, one to each side.
@@ -181,6 +197,15 @@ pub(crate) fn watch(
         }
     }
     watcher.firm.correct(&mut watcher.seen);
+    let counted = watcher.counted();
+    // The model must agree with what the motors say now, so all looks get the present counts.
+    let shift = &watcher.eyes.shift;
+    if shift.iter().any(|shift| *shift != 0.0) {
+        for pose in &mut watcher.seen.motors {
+            pose.iter_mut().zip(shift).for_each(|(at, by)| *at += by);
+        }
+        (watcher.rest)(Rest::Counted { shift });
+    }
     let lanes = watcher.lanes.iter();
     let (views, steady) = lanes
         .map(|lane| (lane.view, Steady::clone(&lane.steady)))
@@ -189,5 +214,6 @@ pub(crate) fn watch(
         seen: watcher.seen,
         views,
         steady,
+        counted,
     })
 }

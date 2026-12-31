@@ -142,6 +142,7 @@ mod tests {
             motors: vec!["1".into(), "2".into()],
             noise: 0.4,
             views: vec![0],
+            unsure: vec![],
             albums: Default::default(),
         }));
         let keeper = Keeper::start(path.clone());

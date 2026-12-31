@@ -23,6 +23,7 @@ fn on_table() -> Arm {
         motors: arm.motors.iter().map(|m| m.id.0.clone()).collect(),
         noise: 0.4,
         views: vec![0],
+        unsure: vec![],
         albums: Default::default(),
     }));
     // Enough for a fact, and short.

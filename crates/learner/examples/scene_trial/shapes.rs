@@ -40,7 +40,11 @@ impl Shapes {
                 motors,
                 picture,
             } => self.album(view).add(picture, motors),
-            Rest::Moved { view, pictures } => self.album(view).drop_newest(pictures),
+            Rest::Moved { view, pictures } | Rest::Dropped { view, pictures } => {
+                self.album(view).drop_newest(pictures);
+            }
+            // The motors of this trial measure their positions.
+            Rest::Counted { .. } => {}
         }
     }
 

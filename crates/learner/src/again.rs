@@ -7,7 +7,7 @@
 
 use crate::{
     look::{Eyes, LearnError},
-    routine::{Guide, Plan, Tools, Watched, motors_with_positions, moves_alone, watch},
+    routine::{Guide, Plan, Tools, Watched, counting, motors_with_positions, moves_alone, watch},
     watcher::Watcher,
     within::Within,
 };
@@ -55,11 +55,17 @@ pub fn watch_again(tools: Tools, plan: &Plan, earlier: Earlier) -> Result<Watche
     {
         return Err(LearnError::OtherMotors);
     }
+    // Steps that were lost since the earlier run would put the old and the new pictures at different
+    // reference poses, and the old points cannot be looked for from here.
+    if counting(tools.bus, &motors)?.contains(&true) {
+        return Err(LearnError::OnlyCounted);
+    }
     let count = motors.len();
     let mut eyes = Eyes {
         bus: tools.bus,
         cameras: tools.cameras,
         wait: tools.wait,
+        shift: vec![0.0; count],
         motors,
         pictures: plan.pictures,
     };
@@ -163,6 +169,7 @@ mod tests {
             cameras: &mut [],
             wait: &mut |_| {},
             motors: vec![MotorId("1".into())],
+            shift: vec![0.0],
             pictures: 1,
         };
         return_to(&mut eyes, &[0.5], 0.0)

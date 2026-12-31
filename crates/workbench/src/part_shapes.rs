@@ -19,7 +19,18 @@ impl Albums {
                 motors,
                 picture,
             } => self.album(view).add(picture, motors),
-            Rest::Moved { view, pictures } => self.album(view).drop_newest(pictures),
+            Rest::Moved { view, pictures } | Rest::Dropped { view, pictures } => {
+                self.album(view).drop_newest(pictures);
+            }
+            Rest::Counted { shift } => {
+                for album in self.0.values_mut() {
+                    let shifted = |motors: &[f64]| {
+                        let pairs = motors.iter().zip(shift);
+                        pairs.map(|(at, by)| at + by).collect()
+                    };
+                    *album = Arc::new(album.with_positions(shifted));
+                }
+            }
         }
     }
 

@@ -75,6 +75,7 @@ fn watch(
         views: watched.views,
         motors: earlier.motors.clone(),
         noise: earlier.noise,
+        unsure: earlier.unsure.clone(),
         albums,
     };
     Ok(News::LookedAgain(Box::new((recording, watched.steady))))

@@ -1,7 +1,8 @@
 //! A model that is a little off, seen by two poor webcams, moved through the safety
 //! process.
 
-use super::{test_arm::*, *};
+use super::{correction::may_have_lost_steps, test_arm::*, *};
+use crate::correcting::{NO_HELP, Next};
 use crate::learned_like::{Aim, Trial};
 use motion::find_tips;
 use std::thread;
@@ -99,4 +100,23 @@ fn stop_ends_the_correction_and_a_sequence_goes_on_after_it() {
     assert!(arm.correction.is_some(), "it never looked");
     arm.obey(Command::Stop).unwrap();
     assert!(settle(&mut arm).running.is_none() && arm.correction.is_none());
+}
+
+#[test]
+fn a_tip_that_stays_off_its_place_means_lost_steps_only_where_a_motor_counts() {
+    let motor = |counts_position| MotorInfo {
+        id: MotorId("1".into()),
+        model: "test".into(),
+        range: [-1.0, 1.0],
+        max_speed: 1.0,
+        reports_position: true,
+        counts_position,
+        reports_load: false,
+    };
+    let off = Next::Keep(Some(NO_HELP));
+    assert!(may_have_lost_steps(&off, &[motor(false), motor(true)]));
+    assert!(!may_have_lost_steps(&off, &[motor(false)]));
+    for good in [Next::Keep(None), Next::Move(vec![0.1])] {
+        assert!(!may_have_lost_steps(&good, &[motor(true)]));
+    }
 }

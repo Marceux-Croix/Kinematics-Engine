@@ -1,0 +1,263 @@
+//! Tells from the followed points whether a motor that counts its steps still stands where it
+//! says.
+//!
+//! What goes in: the places of the points at the reference pose, their places now that every
+//! count is back at the reference pose, and how each motor moves them. What comes out: how far
+//! each motor stands from the reference pose, and how far off that number can be. No model of the
+//! machine is needed, so the check also works before anything is learned.
+
+use nalgebra::{DMatrix, DVector};
+
+/// The place of each point of all cameras, with its blur. `None` where a point is not seen.
+pub(crate) type Places = Vec<Option<([f64; 2], f64)>>;
+
+/// The usual error of a followed point, in pixels. The errors of neighbors are alike, so this is
+/// more than the noise of one point.
+const NOISE: f64 = 0.6;
+/// Nothing turns farther than this (radians) without a sign. It keeps the numbers of a motor that
+/// moves no point finite.
+const FARTHEST: f64 = 1.0;
+/// Rounds of the calculation. Each one gives the points that do not fit less weight.
+const ROUNDS: usize = 40;
+/// A motor that is nearer to its place than this (radians) counts as there. One cycle of 4 full
+/// steps is more, even behind a gearbox of 10 to 1.
+const SAME: f64 = 0.01;
+/// So many usual errors are the most that chance explains.
+const SURE: f64 = 4.0;
+/// When the error of a motor is this many times larger than with all points, too few of its points
+/// are found again.
+const TOO_FEW: f64 = 2.5;
+
+/// A point must go this many times its usual error between two looks to count as moved. The others
+/// would only add their errors, and a motor that moves nothing would seem to move many points.
+const MOVED: f64 = 3.0;
+
+/// How each motor moves the points near the reference pose.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Response {
+    /// For each motor, the pixels that each point moves for one radian. `None` where it was not
+    /// seen. A motor that is not checked has none.
+    by_motor: Vec<Option<Vec<Option<[f64; 2]>>>>,
+    /// The usual error of these numbers for each motor, in pixels for one radian.
+    errors: Vec<f64>,
+}
+
+/// Where the motors stand, seen from the reference pose.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Stand {
+    /// How far each motor is from its place in the reference pose, in radians. Zero for a motor
+    /// that is not checked.
+    pub off: Vec<f64>,
+    /// The usual error of each of these numbers.
+    pub error: Vec<f64>,
+}
+
+impl Response {
+    /// For so many motors, none of them known yet.
+    pub fn new(motors: usize) -> Self {
+        Self {
+            by_motor: vec![None; motors],
+            errors: vec![0.0; motors],
+        }
+    }
+
+    /// Keeps how a motor moves the points, from two looks between which it turned by `turn`.
+    pub fn learn(&mut self, motor: usize, from: &Places, to: &Places, turn: f64) {
+        // Both looks have an error.
+        let error = NOISE * 2.0_f64.sqrt();
+        let of_point = |(from, to): (&Option<_>, &Option<_>)| {
+            let ((from, _), (to, _)): (([f64; 2], f64), ([f64; 2], f64)) = ((*from)?, (*to)?);
+            let way = [0, 1].map(|axis| to[axis] - from[axis]);
+            let has_moved = way[0].hypot(way[1]) > MOVED * error;
+            Some(way.map(|way| if has_moved { way / turn } else { 0.0 }))
+        };
+        self.errors[motor] = error / turn.abs();
+        self.by_motor[motor] = Some(from.iter().zip(to).map(of_point).collect());
+    }
+
+    /// The same with only one of the motors.
+    pub fn only(&self, motor: usize) -> Self {
+        let mut only = Self::new(self.by_motor.len());
+        only.by_motor[motor].clone_from(&self.by_motor[motor]);
+        only.errors[motor] = self.errors[motor];
+        only
+    }
+
+    /// Finds how far each motor stands from the reference pose. It makes the sum of the distances
+    /// between the expected and the seen places small, and not the sum of their squares. So points
+    /// that slipped do not decide, and the few points of the last part still show its motor.
+    pub fn stand(&self, reference: &Places, now: &Places) -> Stand {
+        let checked: Vec<usize> = (0..self.by_motor.len())
+            .filter(|&motor| self.by_motor[motor].is_some())
+            .collect();
+        let columns: Vec<&Vec<_>> = self.by_motor.iter().flatten().collect();
+        let mut effects = vec![];
+        let mut shifts = vec![];
+        for (point, (from, to)) in reference.iter().zip(now).enumerate() {
+            let (Some((from, _)), Some((to, blur))) = (from, to) else {
+                continue;
+            };
+            let own: Option<Vec<[f64; 2]>> = columns.iter().map(|column| column[point]).collect();
+            let Some(own) = own else { continue };
+            for axis in [0, 1] {
+                effects.extend(own.iter().map(|effect| effect[axis] / blur));
+                shifts.push((to[axis] - from[axis]) / blur);
+            }
+        }
+        let effects = DMatrix::from_row_iterator(shifts.len(), checked.len(), effects);
+        let shifts = DVector::from_vec(shifts);
+        let hold = DMatrix::identity(checked.len(), checked.len()) * (NOISE / FARTHEST).powi(2);
+        let mut off = DVector::zeros(checked.len());
+        let mut missed = shifts.clone();
+        for _ in 0..ROUNDS {
+            let mut weighed = effects.clone();
+            for row in (0..missed.len()).step_by(2) {
+                let miss = missed[row].hypot(missed[row + 1]);
+                weighed.rows_mut(row, 2).scale_mut(NOISE / miss.max(NOISE));
+            }
+            let pull = weighed.transpose() * &shifts;
+            let system = weighed.transpose() * &effects + &hold;
+            let Some(solved) = system.cholesky() else {
+                break;
+            };
+            off = solved.solve(&pull);
+            missed = &shifts - &effects * &off;
+        }
+        let mut sizes: Vec<f64> = missed.iter().map(|miss| miss.abs()).collect();
+        sizes.sort_by(f64::total_cmp);
+        // The middle size of a random error is 0.67 of its standard deviation.
+        let noise = sizes.get(sizes.len() / 2).map_or(NOISE, |m| m / 0.67);
+        let spread = (effects.transpose() * &effects + &hold).try_inverse();
+        let mut stand = Stand {
+            off: vec![0.0; self.by_motor.len()],
+            error: vec![0.0; self.by_motor.len()],
+        };
+        for (index, &motor) in checked.iter().enumerate() {
+            stand.off[motor] = off[index];
+            let own = spread
+                .as_ref()
+                .map_or(FARTHEST, |s| s[(index, index)].sqrt());
+            // The errors of the response make a motor look clearer than it is.
+            let column = effects.column(index);
+            let moved = column.iter().filter(|effect| **effect != 0.0).count() as f64;
+            let whole = column.norm_squared();
+            let sure = whole - moved * self.errors[motor].powi(2);
+            let blown_up = if sure > 0.0 {
+                whole / sure
+            } else {
+                f64::INFINITY
+            };
+            stand.error[motor] = (own * noise.max(NOISE) * blown_up).min(FARTHEST);
+        }
+        stand
+    }
+}
+
+impl Stand {
+    /// The motors that stand elsewhere, more surely than chance explains.
+    pub fn away(&self) -> Vec<usize> {
+        let is_away = |&motor: &usize| self.off[motor].abs() > self.least(motor);
+        (0..self.off.len()).filter(is_away).collect()
+    }
+
+    /// The smallest distance from the reference pose that this look would show, in radians.
+    pub fn least(&self, motor: usize) -> f64 {
+        SAME.max(SURE * self.error[motor])
+    }
+
+    /// How many usual errors a motor stands off.
+    pub fn clearness(&self, motor: usize) -> f64 {
+        self.off[motor].abs() / self.error[motor].max(f64::MIN_POSITIVE)
+    }
+
+    /// Whether the place of a motor is known better than it has to be.
+    pub fn shows_well(&self, motor: usize) -> bool {
+        self.error[motor] < SAME
+    }
+
+    /// Whether this look shows each motor about as well as `best` does. Otherwise so many points
+    /// are lost that it tells nothing.
+    pub fn is_as_clear_as(&self, best: &Self) -> bool {
+        let mut motors = 0..self.off.len();
+        motors.all(|motor| self.least(motor) <= TOO_FEW * best.least(motor))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Points on two parts. The first motor moves all of them, and the second one only the last
+    /// ten, sideways to the first.
+    const POINTS: usize = 60;
+
+    fn places(turns: [f64; 2]) -> Places {
+        let place = |point: usize| {
+            let along = 100.0 + 10.0 * point as f64;
+            let own = if point >= POINTS - 10 { turns[1] } else { 0.0 };
+            // A little error that is not alike for any two points.
+            let error = 0.3 * (point as f64 * 2.4 + 50.0 * turns[0]).sin();
+            Some((
+                [
+                    200.0 + 150.0 * own + error,
+                    along + 300.0 * turns[0] - error,
+                ],
+                1.0,
+            ))
+        };
+        (0..POINTS).map(place).collect()
+    }
+
+    fn response() -> Response {
+        let mut response = Response::new(3);
+        // The motor in the middle measures its position, so nothing checks it.
+        response.learn(0, &places([0.0, 0.0]), &places([0.1, 0.0]), 0.1);
+        response.learn(2, &places([0.0, 0.0]), &places([0.0, 0.1]), 0.1);
+        response
+    }
+
+    #[test]
+    fn a_machine_in_its_place_is_not_away() {
+        let stand = response().stand(&places([0.0, 0.0]), &places([0.001, -0.001]));
+        assert!(stand.away().is_empty(), "{stand:?}");
+    }
+
+    #[test]
+    fn it_finds_how_far_each_motor_is_away() {
+        let stand = response().stand(&places([0.0, 0.0]), &places([-0.05, 0.126]));
+        assert_eq!(stand.away(), [0, 2]);
+        assert!((stand.off[0] + 0.05).abs() < 0.003, "{stand:?}");
+        assert!((stand.off[2] - 0.126).abs() < 0.005, "{stand:?}");
+        assert_eq!((stand.off[1], stand.error[1]), (0.0, 0.0));
+    }
+
+    #[test]
+    fn points_that_slipped_do_not_look_like_lost_steps() {
+        let mut now = places([0.0, 0.0]);
+        for (index, place) in now.iter_mut().flatten().step_by(5).enumerate() {
+            place.0[index % 2] += 30.0 + 9.0 * index as f64;
+        }
+        let stand = response().stand(&places([0.0, 0.0]), &now);
+        assert!(stand.away().is_empty(), "{stand:?}");
+    }
+
+    #[test]
+    fn a_motor_that_moves_nothing_shows_nothing() {
+        let mut response = response();
+        response.learn(2, &places([0.0, 0.0]), &places([0.0, 0.0]), 0.1);
+        let stand = response.stand(&places([0.0, 0.0]), &places([0.0, 0.126]));
+        assert!(!stand.away().contains(&2));
+        assert!(stand.least(2) > 1.0, "{stand:?}");
+    }
+
+    #[test]
+    fn a_look_that_lost_the_points_of_a_motor_is_not_clear() {
+        let reference = places([0.0, 0.0]);
+        let best = response().stand(&reference, &reference);
+        let mut now = reference.clone();
+        now[POINTS - 10..].fill(None);
+        let stand = response().stand(&reference, &now);
+        assert!(!stand.is_as_clear_as(&best));
+        assert!(best.is_as_clear_as(&best));
+    }
+}
