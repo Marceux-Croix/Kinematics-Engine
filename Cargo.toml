@@ -25,6 +25,7 @@ plugins = { path = "crates/plugins" }
 protocol = { path = "crates/protocol" }
 session-log = { path = "crates/session-log" }
 weights = { path = "crates/weights" }
+webcam = { path = "crates/webcam" }
 touch = { path = "crates/touch" }
 
 [profile.dev]
@@ -45,6 +46,10 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.weights]
+opt-level = 3
+
+# Turns the pixels of real webcams into the pictures of the program.
+[profile.dev.package.webcam]
 opt-level = 3
 
 [profile.dev.package.vision]

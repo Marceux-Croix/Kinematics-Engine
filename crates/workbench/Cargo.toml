@@ -33,6 +33,7 @@ thiserror = "2.0.27"
 safety = { workspace = true }
 session-log = { workspace = true }
 vision = { workspace = true }
+webcam = { workspace = true }
 tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "net", "sync", "signal"] }
 tower-http = { version = "0.7.1", features = ["fs"] }
 

@@ -1,6 +1,7 @@
 //! The command line for a running workbench. It sends the same commands as the
 //! window.
 
+mod cameras;
 mod connection;
 mod devices;
 mod export;
@@ -47,6 +48,8 @@ enum Task {
         #[arg(allow_negative_numbers = true)]
         value: f64,
     },
+    /// Lists the webcams of this computer, and takes no picture. No workbench is needed.
+    Cameras,
     /// Learns the arm and its limits.
     Learn,
     /// Finds a camera again that was moved.
@@ -137,6 +140,10 @@ fn main() -> anyhow::Result<()> {
     if let Task::NewPlugin(wanted) = &options.task {
         return template::make(wanted);
     }
+    if let Task::Cameras = options.task {
+        print!("{}", cameras::describe(&webcam::list()?));
+        return Ok(());
+    }
     let workbench = Connection::to(options.port);
     let index = |joint: usize| match joint.checked_sub(1) {
         Some(index) => Ok(index),
@@ -167,7 +174,7 @@ fn main() -> anyhow::Result<()> {
             }
             return Ok(());
         }
-        Task::NewPlugin(_) => unreachable!("answered before"),
+        Task::NewPlugin(_) | Task::Cameras => unreachable!("answered before"),
         Task::AreaIsClear => Command::AreaIsClear,
         Task::Stop => Command::Stop,
         Task::Learn => Command::Learn,
