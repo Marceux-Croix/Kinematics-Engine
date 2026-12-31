@@ -1,39 +1,49 @@
 # Test results
 
-In the simulation, the program learned the whole robot arm in 18 of 20 runs of the last test, with one webcam of 1920 x 1080
-pixels in a recommended position. With two webcams it was also 18 of 20. With a small picture of 1280 x 720 pixels it was only 13 of
-20. For other machines it is not reliable yet.
+In the simulation, the program learned the whole robot arm in all 20 runs of the last test with two webcams of 1920 x 1080
+pixels in recommended positions, and nothing was wrong. **Two webcams are what we recommend.** With one webcam it was 16 of 20, and
+in one of 30 runs a joint was wrong. With one small picture of 1280 x 720 pixels it was only 11 of 20. For other machines it is not
+reliable yet.
 
 All tests used simulated machines and simulated webcams. The robots have the shape of real products, and the pictures have the
 faults of a cheap webcam: noise, blur, unstable focus and compression. No test with a real robot has been done yet.
 
 ## Robot arms
 
-### The fourth test
+### The sixth test
 
-The fourth test is the last one. Its 30 camera positions and three backgrounds were new again: bookshelves, a kitchen, and plants with
-leaves that move. With pictures of 1920 x 1080 pixels it passed, with one webcam and with two. With one small picture it did **not**
-pass.
+The sixth test is the last one. It had 30 new camera positions, in front of 15 busy backgrounds from the earlier tests. With two
+webcams it passed. With one webcam it did **not** pass: with the large picture because of one wrong joint, and with the small one
+because it learned too few whole arms.
 
-![Runs that learned the whole arm. Recommended webcam position: 18 of 20 with one webcam of 1920 x 1080, 18 of 20 with two, 13 of 20 with one of 1280 x 720. Random positions: 8 of 10, 9 of 10 and 5 of 10](../images/chart-exam.svg)
+![Runs that learned the whole arm. Recommended webcam position: 16 of 20 with one webcam of 1920 x 1080, 20 of 20 with two, 11 of 20 with one of 1280 x 720. Random positions: 4 of 10, 8 of 10 and 3 of 10](../images/chart-exam.svg)
 
 | | Requirement | One webcam, 1920 x 1080 | Two webcams, 1920 x 1080 | One webcam, 1280 x 720 |
 |---|---|---|---|---|
-| Wrong joints, in all 30 runs: the program was sure, but the direction was wrong by more than 5 degrees | 0 | **0** | **0** | **1, not met** |
-| Typical (median) error of the joint directions, recommended positions | at most 0.5 degrees | 0.24 degrees | 0.20 degrees | 0.25 degrees |
-| Typical (median) error of the tip position, recommended positions | at most 2% of the arm's length | 0.17% | 0.15% | 0.29% |
-| Runs that learned all six joints, recommended positions | at least 16 of 20 | **18 of 20** | **18 of 20** | **13 of 20, not met** |
-| Runs that learned all six joints, random positions | goal: 8 of 10 | 8 of 10 | 9 of 10 | 5 of 10 |
+| Wrong joints, in all 30 runs: the program was sure, but the direction was wrong by more than 5 degrees | 0 | **1, not met** | **0** | **0** |
+| Typical (median) error of the joint directions, recommended positions | at most 0.5 degrees | 0.19 degrees | 0.15 degrees | 0.27 degrees |
+| Typical (median) error of the tip position, recommended positions | at most 2% of the arm's length | 0.16% | 0.12% | 0.20% |
+| Runs that learned all six joints, recommended positions | at least 16 of 20 | **16 of 20** | **20 of 20** | **11 of 20, not met** |
+| Runs that learned all six joints, random positions | goal: 8 of 10 | 4 of 10 | 8 of 10 | 3 of 10 |
 
-- **The wrong joint** was off by 5.9 degrees. The webcam stood 2.9 arm lengths away, so the part was very small in the picture. Since
-  then the program does not accept joints of such small parts.
-- **Two webcams can be worse than one.** In 2 of 20 runs, one webcam learned the whole arm, and two webcams learned nothing after more
-  than an hour. In one of them, the second webcam had learned a wrong machine and spoiled the right answer. This is corrected: the
-  program now also solves each webcam alone when a joint stays uncertain. Seven runs were repeated with the correction. Four of them had
-  learned nothing before, and now all four learned the whole arm. No joint was wrong. These runs were chosen because of the fault, so they
-  do not change the counts in the table. Some still took very long: 57, 67 and 102 minutes.
+- **The wrong joint** was off by 16 degrees. The webcam stood at a random position, exactly at the side of the arm and almost as low
+  as the table. Two webcams learned the same arm rightly from there.
+- **One run crashed** and counts as failed. The fault is corrected since.
 
-The [report of the fourth test](../trials/scene-trial-exam-4.md) has all runs.
+The [report of the sixth test](../trials/scene-trial-exam-6.md) has all runs.
+
+### The fifth and the fourth test
+
+Each had 30 new camera positions and three new backgrounds. These are the runs at recommended positions that learned the whole arm:
+
+| | One webcam, 1920 x 1080 | Two webcams, 1920 x 1080 | One webcam, 1280 x 720 |
+|---|---|---|---|
+| Fourth test | 18 of 20 | 18 of 20 | **13 of 20, not met** |
+| Fifth test | 17 of 20 | 19 of 20 | **12 of 20, not met** |
+
+No joint was wrong in the 90 runs of the fifth test. In the fourth test one joint was wrong, by 5.9 degrees: with the small picture,
+and with the webcam 2.9 arm lengths away. Since then the program does not accept joints of such small parts. The reports of the
+[fourth](../trials/scene-trial-exam-4.md) and the [fifth test](../trials/scene-trial-exam-5.md) have all runs.
 
 ### The third test
 
@@ -72,7 +82,7 @@ two. The [test report](../trials/scene-trial-exam-2.md) has all runs.
 
 ### Error of each joint
 
-These are the errors of the fourth test with one webcam of 1920 x 1080 pixels. The joints near the
+These are the errors of the sixth test with one webcam of 1920 x 1080 pixels. The joints near the
 base are the most exact. The last joint is small and turns about its own axis, so its error is the largest.
 
 ![Error of each joint's direction](../images/chart-accuracy.svg)
@@ -80,7 +90,7 @@ base are the most exact. The last joint is small and turns about its own axis, s
 ### Effect of the background
 
 In the first test, screens with changing pictures stopped the learning in all 6 runs. In the second test, a moving curtain stopped it in 3
-runs. Both faults were corrected after the tests. The chart shows all four tests, with one and two webcams together.
+runs. Both faults were corrected after the tests. The chart shows the first four tests, with one and two webcams together.
 
 ![Runs that learned the whole arm, for each background](../images/chart-scenes.svg)
 
@@ -114,6 +124,8 @@ Measured with one webcam on 4 processor cores of a server. The goal is 15 minute
 | Third test, one webcam of 1920 x 1080 pixels, recommended camera positions | server of the third test | about 8 minutes | 8 to 46 minutes |
 | Fourth test, one webcam of 1920 x 1080 pixels, recommended camera positions | server of the fourth test | about 10 minutes | 8 to 34 minutes |
 | Fourth test, two webcams of 1920 x 1080 pixels, recommended camera positions | server of the fourth test | about 13 minutes | 10 to 96 minutes |
+| Sixth test, one webcam of 1920 x 1080 pixels, recommended camera positions | server of the sixth test | about 12 minutes | up to 40 minutes |
+| Sixth test, two webcams of 1920 x 1080 pixels, recommended camera positions | server of the sixth test | about 17 minutes | up to 43 minutes |
 
 A robot hand needed 69 to 148 minutes. The longest run shared the server with other tests.
 
@@ -121,7 +133,8 @@ A robot hand needed 69 to 148 minutes. The longest run shared the server with ot
 
 - **A learned joint can still be wrong.** This happened three times in the fourth test and the runs after it: 5.9, 6.9 and 8.4
   degrees off, always on a part that was small or plain in the picture. The program now refuses all three
-  ([the check](../methods/checks.md#does-the-picture-show-enough-of-the-part)), but another cause can exist. Compare the drawn robot with the
+  ([the check](../methods/checks.md#does-the-picture-show-enough-of-the-part)). In the sixth test it happened again with one webcam (16
+  degrees), and in one run with an arm on a rail (8.5 degrees). Compare the drawn robot with the
   webcam picture before you use the result.
 - **Four-bar linkages often stay unknown.** In the last test, 18 of 40 runs gave no answer: the program was not sure. The 22 answers
   that it gave were all right. This does not meet the requirement of 8 answers in 10 runs, and work on it is paused
@@ -129,7 +142,8 @@ A robot hand needed 69 to 148 minutes. The longest run shared the server with ot
 - **Smooth last joint.** In about one of three runs the last joint of a smooth arm is not learned. A sticker helps.
 - **Webcam too far away or too low.** From more than two robot lengths away, or from the height of the table, the program seldom learns all
   joints.
-- **Small pictures.** With 1280 x 720 pixels, about one of three runs at recommended positions misses a joint.
+- **One webcam.** In the last test, one webcam of 1920 x 1080 pixels missed a joint in 4 of 20 runs at recommended positions, and one of
+  1280 x 720 pixels in 9 of 20. Two webcams missed none.
 - **Small sliding parts.** They move only a few pixels in the picture, which is not enough.
 - **Weights are rough estimates.** The program can estimate the weight of each part from the motors. This was tested in simulation
   only: how accurate it is on a real arm is not known. There, most parts were within about 40% of the true weight, but very light parts

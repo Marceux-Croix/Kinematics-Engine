@@ -31,7 +31,7 @@ Physics sets two limits:
 - **"Any arm" means any arm with a driver.** A driver is a small piece of software that talks to one family of motors.
 
 The accuracy and speed figures on this page are targets. The program has run only on simulated machines, never on a real
-one. Arms work (18 of 20 runs with one webcam of 1920 x 1080 pixels in a recommended position), four-bar linkages (a closed ring of four bars) worked
+one. Arms work (all 20 runs with two webcams of 1920 x 1080 pixels in recommended positions, 16 of 20 with one), four-bar linkages (a closed ring of four bars) worked
 in 22 of 40 runs, a hand is not reliable, and sliding parts do not work. [Results](guide/results.md) gives the
 measurements.
 

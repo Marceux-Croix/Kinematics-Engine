@@ -1,8 +1,9 @@
 # Kinematics Engine Development Roadmap
 
-The program learns simulated robot arms from webcam pictures and can move them: at a recommended camera position, with
-one webcam of 1920 x 1080 pixels, it learned all six joints in 18 of 20 runs of the fourth final test. It is not finished: closed rings of bars and a robot hand are only partly
-learned, small sliding parts do not work, and no real machine has been driven.
+The program learns simulated robot arms from webcam pictures and can move them: with two webcams of 1920 x 1080 pixels
+at recommended positions, it learned all six joints in all 20 runs of the sixth final test, and in 16 of 20 with one. It
+is not finished: closed rings of bars are only partly learned, small sliding parts do not work, and no real machine has
+been driven.
 
 **Complete** means that every pass condition is met. **PARTIAL** means that much of the work is done,
 but not every condition is met. **IN PROGRESS** means that work is going on now. A dash means that
@@ -167,6 +168,17 @@ arm that looks real. The first results on real robot shapes are in
     motor were at most 0.78 degrees wrong (limit 2). None of 10 look-alikes without a ring was taken for a ring.
   - Does not work yet: at recommended camera positions the program gave an answer in 7 of 10 runs with one webcam and in 5
     of 10 with two (limit 8).
+- **M2 (accurate learning), 2026-12-31, PARTIAL.**
+  - The [sixth final test](docs/trials/scene-trial-exam-6.md) had 30 new camera positions in front of 15 busy
+    backgrounds. Two webcams passed: all six joints in 20 of 20 runs at recommended positions, no wrong joint in 30 runs,
+    and a median tip error of 0.12% of reach.
+  - One webcam did not pass. With 1920 x 1080 pixels it learned all six joints in 16 of 20 runs, but one joint was wrong
+    by 16 degrees, at a random position. With 1280 x 720 pixels it was 11 of 20 (limit 16).
+  - Learning took 17 minutes in a typical run with two webcams, and up to 43 (limit 15).
+- **M4 (a different machine), 2026-12-31, PARTIAL.**
+  - Works: an arm on a rail. The program learned the slide in all [eight runs](docs/evidence/m4-arm-on-a-rail.md). In one
+    of them another joint was wrong by 8.5 degrees.
+  - Does not work: small sliding parts, as before.
 - **M5 (closed ring of four bars), 2026-12-31, PARTIAL, paused.** Known deficiency: the program gives no answer for about half
   of the rings (18 of 40 runs in the last test). Work on it is paused, and the milestones after it go on without it.
 - **M6 (robot hand), 2026-12-30, PARTIAL.**

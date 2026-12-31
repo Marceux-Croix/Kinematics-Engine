@@ -150,7 +150,7 @@ This shows whether the model predicts new pictures. It does not show the error o
 
 ## Results
 
-The measured results are on separate pages. [Test results](../guide/results.md) gives the numbers. The [report of the last test](../trials/scene-trial-exam-4.md)
+The measured results are on separate pages. [Test results](../guide/results.md) gives the numbers. The [report of the last test](../trials/scene-trial-exam-6.md)
 gives the plan and every run.
 
 Back to the [overview](README.md).

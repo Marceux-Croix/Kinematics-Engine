@@ -136,9 +136,9 @@ def scene_chart(second, third, fourth):
 
 
 def main():
-    second, third, fourth = (results(f"scene-trial-exam-{n}-results.csv") for n in (2, 3, 4))
-    exam_chart(fourth)
-    accuracy_chart([r for r in fourth if setup(r) == ("1", "1920")])
+    second, third, fourth, sixth = (results(f"scene-trial-exam-{n}-results.csv") for n in (2, 3, 4, 6))
+    exam_chart(sixth)
+    accuracy_chart([r for r in sixth if setup(r) == ("1", "1920")])
     scene_chart(second, third, fourth)
 
 

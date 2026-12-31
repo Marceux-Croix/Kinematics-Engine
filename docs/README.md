@@ -32,6 +32,6 @@
 | [Roadmap](../ROADMAP.md) | Milestones, their acceptance tests and their status |
 | [Decisions](decisions/README.md) | Important technical decisions and the reasons |
 | [Test reports](evidence/README.md) | The measurements for each milestone |
-| [Trials](trials/scene-trial-exam-4.md) | The plans and the results of the final tests: the [second](trials/scene-trial-exam-2.md), the [third](trials/scene-trial-exam-3.md) and the [fourth](trials/scene-trial-exam-4.md) |
+| [Trials](trials/scene-trial-exam-6.md) | The plans and the results of the final tests: the [second](trials/scene-trial-exam-2.md), the [third](trials/scene-trial-exam-3.md), the [fourth](trials/scene-trial-exam-4.md), the [fifth](trials/scene-trial-exam-5.md) and the [sixth](trials/scene-trial-exam-6.md) |
 | [History](PHASE_HISTORY.md) | What was built in each phase |
 | [Project rules](STANDING_RULES.md) | The rules that the program follows |
