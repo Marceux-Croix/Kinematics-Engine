@@ -219,21 +219,25 @@ fn changes(parent: &[Option<usize>]) -> Vec<Vec<Option<usize>>> {
                 found.push(moved);
             }
         }
-        if let Some(carrier) = parent[motor] {
-            let mut swapped = parent.to_vec();
-            for above in &mut swapped {
-                *above = match *above {
-                    Some(m) if m == motor => Some(carrier),
-                    Some(m) if m == carrier => Some(motor),
-                    other => other,
-                };
-            }
-            swapped[motor] = parent[carrier];
-            swapped[carrier] = Some(motor);
-            found.push(swapped);
-        }
+        found.extend(swapped(parent, motor));
     }
     found
+}
+
+/// Returns the order in which a joint and its carrier have changed places. What they carried
+/// stays at its place: all joints beyond both are still beyond both. `None` for a joint on the
+/// base.
+pub(crate) fn swapped(parent: &[Option<usize>], motor: usize) -> Option<Vec<Option<usize>>> {
+    let carrier = parent[motor]?;
+    let change = |above: &Option<usize>| match *above {
+        Some(m) if m == motor => Some(carrier),
+        Some(m) if m == carrier => Some(motor),
+        other => other,
+    };
+    let mut swapped: Vec<_> = parent.iter().map(change).collect();
+    swapped[motor] = parent[carrier];
+    swapped[carrier] = Some(motor);
+    Some(swapped)
 }
 
 #[cfg(test)]
@@ -315,5 +319,14 @@ mod tests {
         let chain = vec![None, Some(0), Some(1), Some(2)];
         assert!(changes(&[None, Some(0), Some(1), Some(1)]).contains(&chain));
         assert!(changes(&[None, Some(0), Some(3), Some(1)]).contains(&chain));
+    }
+
+    #[test]
+    fn a_joint_and_its_carrier_change_places() {
+        let parent = [None, Some(0), Some(1), Some(2), Some(1)];
+        let turned = vec![None, Some(2), Some(0), Some(1), Some(2)];
+        assert_eq!(swapped(&parent, 2), Some(turned.clone()));
+        assert_eq!(swapped(&parent, 0), None);
+        assert!(changes(&parent).contains(&turned));
     }
 }

@@ -97,6 +97,7 @@ mod second_part;
 mod second_view;
 mod separate;
 mod settle_linkage;
+mod settle_order;
 mod solver;
 mod split_view;
 mod straight;

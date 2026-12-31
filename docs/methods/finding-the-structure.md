@@ -161,7 +161,8 @@ a wrong order. When several joints move together, only the right order explains 
 4. It takes the best change if this lowers the total by more than 1%, and starts again. Otherwise it stops.
 
 **When it fails.** A joint that moves fewer than 4 points is marked as not calculated. The [checks](checks.md) then say
-that the camera cannot see the part well enough.
+that the camera cannot see the part well enough. With a poor first calculation, a wrong order can win here. The program
+therefore [compares the orders again](calculation.md#two-joints-in-the-wrong-order) at the end.
 
 **Files:** `crates/estimator/src/order.rs`, `crates/estimator/src/evidence.rs`
 

@@ -83,7 +83,7 @@ pub struct Fit {
     /// data put the tilt that all axes share. `disagreement` then holds only the rest.
     pub shared_tilt: Option<f64>,
     /// Other machines that explain the pictures nearly as well: a closed ring in place of gears
-    /// or the other way around, or a mirror image.
+    /// or the other way around, a mirror image, or two neighboring joints in the other order.
     pub others: Vec<Fit>,
     /// The usual (middle) distance between seen and predicted pixels.
     pub pixel_error: f64,
@@ -124,6 +124,10 @@ const TURNS_OR_SLIDES: &str =
 pub(crate) const LOOP_OR_GEARS: &str =
     "a closed loop and gears explain this part equally well; let the motor move farther";
 
+/// The reason for a joint when it is not known which of two joints carries the other.
+const UNCLEAR_ORDER: &str =
+    "it is not clear which of two joints carries the other; let both motors move farther";
+
 /// The reason for a joint whose points lie too near its axis in the picture, or are so inexact
 /// that a common slip would turn the axis too far.
 const TOO_SMALL: &str = "this part is too small or too plain in the picture; move the camera closer, use larger pictures or add a sticker";
@@ -157,6 +161,8 @@ impl Fit {
             Some(TURNS_OR_SLIDES)
         } else if self.has_short_turn {
             Some(SHORT_TURN)
+        } else if self.has_unclear_order(motor) {
+            Some(UNCLEAR_ORDER)
         } else if chain.iter().any(|&m| self.may_be_driven_otherwise(m)) {
             Some(LOOP_OR_GEARS)
         } else if self.only_slides() {
@@ -242,6 +248,15 @@ impl Fit {
     /// Returns whether an answer with this usual pixel error explains the pictures.
     pub fn explains(&self, pixel_error: f64) -> bool {
         pixel_error <= UNEXPLAINED * self.noise
+    }
+
+    /// Returns whether one of the other possible machines has the same joints on the same motors,
+    /// but reaches this joint from the base in another order.
+    fn has_unclear_order(&self, joint: usize) -> bool {
+        self.others.iter().any(|other| {
+            other.structure.drives == self.structure.drives
+                && other.structure.chain(joint) != self.structure.chain(joint)
+        })
     }
 
     /// Returns whether one of the other possible machines moves this joint in another way
@@ -697,5 +712,26 @@ mod tests {
         assert!((0..3).all(|joint| near.doubt(joint).is_none()));
         assert!(near.asks_for_wider_moves());
         assert_eq!(near.motors_in_doubt(), [2, 1]);
+    }
+
+    #[test]
+    fn two_joints_in_an_unclear_order_and_all_beyond_them_are_in_doubt() {
+        let mut arm = Fit {
+            structure: Structure {
+                parent: vec![None, Some(0), Some(1)],
+                drives: (0..3).map(|motor| vec![(motor, 1.0)]).collect(),
+                ..fit([0.0; 3]).structure
+            },
+            ..fit([0.0; 3])
+        };
+        assert!((0..3).all(|joint| arm.doubt(joint).is_none()));
+        let mut other = arm.clone();
+        other.structure.parent = vec![None, Some(2), Some(0)];
+        arm.others.push(other);
+        assert_eq!(
+            [0, 1, 2].map(|joint| arm.doubt(joint)),
+            [None, Some(UNCLEAR_ORDER), Some(UNCLEAR_ORDER)]
+        );
+        assert!(arm.asks_for_wider_moves());
     }
 }

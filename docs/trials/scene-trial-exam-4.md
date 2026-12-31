@@ -39,7 +39,7 @@ axis turns by 3.3 degrees. The program checks its answer with halves of its data
 within 1.75 degrees, so the check did not see the error. The same position with 1920 x 1080 pixels gave six right joints.
 
 Since this test, the program does not accept a joint whose part is so small in the picture
-([check 11](../methods/checks.md)). This test cannot judge that rule, because the rule comes from its pictures.
+([check 12](../methods/checks.md)). This test cannot judge that rule, because the rule comes from its pictures.
 
 ## Why arms stayed incomplete
 

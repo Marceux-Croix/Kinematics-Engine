@@ -218,7 +218,8 @@ not lead to an answer".
 
 ## Look for a better answer
 
-**Problem.** The calculation can end at a mirrored machine, or with a wrong view angle.
+**Problem.** The calculation can end at a mirrored machine, with a wrong view angle, or with two joints in the wrong
+order.
 
 The program starts again from changed answers and keeps the one with the lowest error. Each row is one new start and the
 mistake it guards against.
@@ -227,14 +228,41 @@ mistake it guards against.
 |---|---|
 | With one camera: a usual lens (0.95 picture widths) at the distance that fits, as it is and mirrored | A wrong mix of view angle and distance |
 | For each joint: this joint and all that it carries, with near and far changed | A mirrored part |
+| For each joint: this joint and the one that carries it, in the other order | [Two joints in the wrong order](#two-joints-in-the-wrong-order) |
 | In these new starts: points behind the camera are put back in front | Points that went through the camera |
 | Each joint with straight paths, as a slide and as a turn | A wrong kind of joint ([slides](slides.md)) |
 
-If a mirrored machine explains the pictures almost as well, the program keeps it as a rival. The [checks](checks.md)
-then mark the joint as not learned.
+If a mirrored machine, or one with another order, explains the pictures almost as well, the program keeps it as a
+rival. The [checks](checks.md#is-there-a-second-answer) then mark the joint as not learned.
 
 **Files:** `crates/estimator/src/far_view.rs`, `crates/estimator/src/mirror.rs`, `crates/estimator/src/front.rs`,
-`crates/estimator/src/kinds.rs`
+`crates/estimator/src/kinds.rs`, `crates/estimator/src/settle_order.rs`
+
+### Two joints in the wrong order
+
+**Problem.** The quick [correction of the order](finding-the-structure.md#correct-the-order) compares orders without
+calculating the axes again. When two cameras were joined badly, all axes are still wrong at that moment, and a wrong
+order can win. The calculation then fits the axes to the wrong order. After that, every other order looks worse, so the
+quick correction does not come back.
+
+**In:** a finished machine. **Out:** the machine with the best order, and the other orders that explain the pictures
+almost as well.
+
+1. For each joint that another joint carries, the two change places. All parts beyond both stay beyond both.
+2. The program calculates the changed machine again, and points may move to neighboring parts. On a branched machine it
+   uses only the arm with these two joints, which is faster.
+3. A quick look uses every third position. An order that is worse there by more than 5 clear wins is left out. A clear
+   win is the larger one of 1% of the error and 12 squared standard deviations of the point error.
+4. For the other orders the program uses all positions. It takes the best clear winner of each arm, calculates the whole
+   machine again and starts again at step 1, until no order wins.
+
+Two joints that a closed loop or gears tie together keep their order.
+
+**Why this step exists.** In a run with a hand of 16 joints and two webcams, three of four fingers got their second and
+third joints in the wrong order, and most of these joints counted as learned. The error of that answer was 2.3 times as
+large as the error with the right order, but the quick correction could not find it.
+
+**File:** `crates/estimator/src/settle_order.rs`
 
 ## Several cameras
 
