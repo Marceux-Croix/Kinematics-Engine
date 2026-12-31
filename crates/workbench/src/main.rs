@@ -46,9 +46,15 @@ use std::{net::SocketAddr, path::PathBuf};
 struct Options {
     /// Where the motors are: "sim:desktop", "sim:bare", "sim:stickered",
     /// "sim:gripper", "sim:so101", "sim:cr10+gripper", "sim:tm12+gripper" or "sim:random:<seed>:<joints>", or
-    /// "plugin:<name>" for a driver plugin, which also needs --allow-program <name>.
+    /// "plugin:<name>" for a driver plugin, which also needs --allow-program <name>. "usb" or
+    /// "usb:<port>" finds real motors.
     #[arg(long, default_value = "sim:desktop")]
     motors: String,
+
+    /// For open-loop steppers on USB: the full steps of the motor for one turn (usually 200) times
+    /// the microsteps that are set on its driver, for example 3200.
+    #[arg(long)]
+    steps_per_turn: Option<u32>,
 
     /// Where a picture comes from: "sim:front", "sim:side" or "sim:110:50:1.5" (direction,
     /// height and distance about the arm), with "-poor" at the
@@ -115,6 +121,7 @@ async fn main() -> anyhow::Result<()> {
     let options = Options::parse();
     let devices = devices::open(devices::Choice {
         motors: &options.motors,
+        steps_per_turn: options.steps_per_turn,
         cameras: &options.camera,
         plugins: &options.plugins,
         allowed: &options.allow_program,

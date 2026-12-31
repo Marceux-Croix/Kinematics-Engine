@@ -57,6 +57,7 @@ pub fn simulated(
     let cameras: Vec<String> = cameras.iter().map(|c| c.to_string()).collect();
     let devices = devices::open(devices::Choice {
         motors: &motors,
+        steps_per_turn: None,
         cameras: &cameras,
         plugins: &folder,
         allowed: &[],

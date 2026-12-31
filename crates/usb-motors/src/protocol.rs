@@ -83,6 +83,12 @@ pub trait Protocol: Send {
     /// Turns the torque of one motor on or off. Returns whether the motor confirmed it.
     fn set_torque(&mut self, motor: usize, on: bool) -> Result<bool, LinkError>;
 
+    /// Stops every motion at once and holds, where the device has a command for that. Returns whether
+    /// it has one. The motors then stand where the next reading says, and not at the last goal.
+    fn halt(&mut self) -> Result<bool, LinkError> {
+        Ok(false)
+    }
+
     /// Returns whether the torque of one motor is on, or `None` when it does not answer.
     fn torque(&mut self, motor: usize) -> Result<Option<bool>, LinkError>;
 }

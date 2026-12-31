@@ -55,6 +55,13 @@ impl DynamixelBank {
         let half = |at: usize| usize::from(u16::from_le_bytes([data[at], data[at + 1]]));
         let mut answers = vec![];
         for servo in &mut self.servos {
+            if let Some(on) = servo.shaft.dip.take() {
+                servo.registers[100..102].copy_from_slice(&885u16.to_le_bytes());
+                servo.registers[102..104].copy_from_slice(&1750u16.to_le_bytes());
+                servo.registers[108..116].fill(0);
+                (servo.shaft.on, servo.shaft.speed) = (on, 445.0 * SPEED);
+                servo.registers[64] = on.into();
+            }
             let own = servo.registers[7];
             if servo.shaft.gone || (id != 0xFE && id != own) {
                 continue;

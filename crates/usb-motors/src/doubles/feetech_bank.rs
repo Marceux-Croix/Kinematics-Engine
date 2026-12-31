@@ -50,6 +50,12 @@ impl FeetechBank {
     fn obey(&mut self, id: u8, kind: u8, data: &[u8]) -> Vec<u8> {
         let mut answers = vec![];
         for servo in &mut self.servos {
+            if let Some(on) = servo.shaft.dip.take() {
+                servo.registers[41..48].fill(0);
+                servo.registers[48..50].copy_from_slice(&1000u16.to_le_bytes());
+                (servo.shaft.on, servo.shaft.speed) = (on, 3400.0 * STEP);
+                servo.registers[40] = on.into();
+            }
             let own = servo.registers[5];
             if servo.shaft.gone || (id != 0xFE && id != own) {
                 continue;

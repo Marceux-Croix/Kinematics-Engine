@@ -135,6 +135,12 @@ impl Device for GrblBoard {
         for &byte in bytes {
             match byte {
                 b'?' => answers += &self.report(),
+                0x85 => {
+                    self.jogs.clear();
+                    for shaft in &mut self.shafts {
+                        shaft.goal = shaft.position;
+                    }
+                }
                 b'\n' => {
                     let line = std::mem::take(&mut self.text);
                     if line == "$$" {

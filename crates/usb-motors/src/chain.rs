@@ -37,9 +37,20 @@ const JUMP: f64 = 0.05;
 /// and a machine that sinks a little into its gears does not.
 const WATCH: Duration = Duration::from_secs(1);
 const RUNS_OFF: f64 = 0.12;
-/// How far the goal of a motor that is moved in small steps may run ahead of it, in radians. A
-/// blocked motor must not catch up a long way at full speed when it comes free.
+/// A motor is never told to go farther than it gets in this time at its speed cap, and the goal goes
+/// on with it in each cycle. When the program is killed or the cable is pulled, the motor comes to
+/// rest after that way. It must be longer than some cycles and than the way to brake.
+const RUN_ON: Duration = Duration::from_millis(200);
+/// A motor that lags behind may get a goal this far (radians) ahead, when `RUN_ON` gives less. A
+/// load pulls a motor away from its goal, and at a low speed cap it would never get there. Farther
+/// would let a blocked motor rush when it comes free.
 const LEAD: f64 = 0.1;
+/// While a motor missed an answer, a goal this near (radians) to its place is still sent, because it
+/// stops the motor.
+const HERE: f64 = 0.02;
+/// Time in one refresh for motors that must be checked after a missed answer. The others wait for
+/// the next one.
+const CHECKS: Duration = Duration::from_millis(8);
 /// A motor with torque that was lost and stands farther than this (radians) from its last place has
 /// counted its turns anew. The guard allows no goal farther away.
 const SAME_COUNT: f64 = 0.7;
@@ -72,8 +83,13 @@ struct Motor {
     state: State,
     /// Where it shall go, in radians.
     goal: f64,
-    /// The last goal that was sent. It differs from `goal` for a motor that is moved in steps.
+    /// The last goal that was sent. It is on the way to `goal`, not far ahead of the motor.
     sent: f64,
+    /// It missed an answer, so its power may have been off for a moment. It then stands without
+    /// torque or without caps, and gets no goal before both are looked at.
+    doubted: bool,
+    /// Its motion was canceled, so `sent` no longer says where it goes.
+    halted: bool,
     /// Until when it must stay at `goal`, because its torque has just come on and nobody has given
     /// it another goal.
     watched: Option<Duration>,
@@ -94,6 +110,8 @@ impl Chain {
             state: State::Off,
             goal: 0.0,
             sent: 0.0,
+            doubted: false,
+            halted: false,
             watched: None,
             speed: FIRST_CAPS.0,
             torque: FIRST_CAPS.1,
@@ -152,7 +170,7 @@ impl Chain {
         ))
     }
 
-    /// Asks all motors for their state and moves the goals of those that are moved in steps.
+    /// Asks all motors for their state and moves their goals on.
     pub fn refresh(&mut self) {
         if self.gone.is_some() {
             return;
@@ -182,6 +200,7 @@ impl Chain {
             self.retried = now;
             self.retry_one()?;
         }
+        self.check_doubted()?;
         self.step(passed.min(LONGEST_STEP))
     }
 
@@ -191,22 +210,22 @@ impl Chain {
         motor.fault = None;
         match answer {
             Answer::Good(reading) if motor.can_be(&reading) => {
-                let missed = motor.misses > 0;
                 motor.last = Some(reading);
                 motor.misses = 0;
+                if motor.halted {
+                    motor.halted = false;
+                    motor.goal = reading.position;
+                    motor.sent = reading.position;
+                }
                 let ran_off = motor.watched.is_some_and(|end| reading.time < end)
                     && (reading.position - motor.goal).abs() > RUNS_OFF;
                 if ran_off && motor.state == State::Holding {
                     return self.let_go(index);
                 }
-                // A motor that was silent may have lost its power for a moment. It then stands
-                // without torque and without caps.
-                if missed && motor.state == State::Holding {
-                    self.recheck(index)?;
-                }
             }
             Answer::Good(_) | Answer::Missing => {
                 motor.misses += 1;
+                motor.doubted = true;
                 if motor.misses >= MISSES {
                     motor.state = State::Lost;
                 }
@@ -256,19 +275,55 @@ impl Chain {
         Ok(())
     }
 
+    /// Checks motors that missed an answer and answer again, as long as there is time in this cycle.
+    fn check_doubted(&mut self) -> Result<(), LinkError> {
+        let end = self.protocol.now() + CHECKS;
+        for index in 0..self.motors.len() {
+            let motor = &self.motors[index];
+            if motor.doubted && motor.misses == 0 && motor.state == State::Holding {
+                self.recheck(index)?;
+                if self.protocol.now() >= end {
+                    break;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Looks whether a motor that was silent for a moment has lost its power, and engages it again
-    /// then.
+    /// then. A motor that still has its torque gets its caps again, and must confirm them.
     fn recheck(&mut self, index: usize) -> Result<(), LinkError> {
         match self.protocol.torque(index)? {
-            Some(true) => {}
+            Some(true) => {
+                let caps = self.motors[index].caps();
+                if self.protocol.set_caps(index, caps)? {
+                    self.motors[index].doubted = false;
+                }
+            }
             Some(false) => {
                 self.motors[index].state = State::Lost;
                 self.regain(index);
             }
-            // It is asked again after the next good answer.
-            None => self.motors[index].misses = 1,
+            // It is asked again in the next refresh.
+            None => {}
         }
         Ok(())
+    }
+
+    /// Stops every motion at once, for devices that have a command for it.
+    pub fn halt(&mut self) {
+        if self.gone.is_some() {
+            return;
+        }
+        match self.protocol.halt() {
+            Ok(true) => {
+                self.motors.iter_mut().for_each(|motor| motor.halted = true);
+                // The next reading must be a new one.
+                self.stale = Duration::ZERO;
+            }
+            Ok(false) => {}
+            Err(error) => self.gone = Some(error.0),
+        }
     }
 
     /// Engages a lost motor without power again. One that also forgot its position stays lost: the
@@ -283,21 +338,17 @@ impl Chain {
         }
     }
 
-    /// Moves the goals of the motors that cannot keep their speed cap by themselves.
+    /// Moves the goals that were sent on toward those that are wanted.
     fn step(&mut self, passed: Duration) -> Result<(), LinkError> {
         let mut goals = vec![];
         for (index, motor) in self.motors.iter_mut().enumerate() {
             let facts = &self.protocol.facts()[index];
-            let Some(last) = motor.last.filter(|_| motor.state == State::Holding) else {
+            let may_go = motor.state == State::Holding && !motor.doubted && motor.fault.is_none();
+            let Some(last) = motor.last.filter(|_| may_go) else {
                 continue;
             };
-            if !motor.is_stepped(facts) || motor.sent == motor.goal {
-                continue;
-            }
-            let most = motor.speed * passed.as_secs_f64();
-            let next = motor.sent + (motor.goal - motor.sent).clamp(-most, most);
-            let ahead = |goal: f64| (goal - last.position).abs();
-            if next != motor.sent && (ahead(next) <= LEAD || ahead(next) < ahead(motor.sent)) {
+            let next = motor.next_goal(facts, last.position, passed);
+            if next != motor.sent {
                 motor.sent = next;
                 goals.push((index, next));
             }
@@ -325,11 +376,16 @@ impl Chain {
         let motor = &mut self.motors[index];
         motor.goal = position.clamp(facts.range[0], facts.range[1]);
         motor.watched = None;
-        if motor.state != State::Holding || motor.is_stepped(facts) {
+        let Some(last) = motor.last.filter(|_| motor.state == State::Holding) else {
+            return Ok(());
+        };
+        let stops = (motor.goal - last.position).abs() <= HERE;
+        if motor.is_stepped(facts) || (motor.doubted && !stops) {
             return Ok(());
         }
-        motor.sent = motor.goal;
-        let goal = motor.goal;
+        // Sent also when it is the same as before, in case the last one was damaged on its way.
+        motor.sent = motor.next_goal(facts, last.position, Duration::ZERO);
+        let goal = motor.sent;
         let sent = self.protocol.send_goals(&[(index, goal)]);
         self.keep_link(sent)
     }
@@ -344,13 +400,21 @@ impl Chain {
         if motor.state != State::Holding {
             return Ok(());
         }
-        if !motor.is_stepped(facts) {
-            motor.sent = motor.goal;
-        } else if let Some(last) = motor.last
-            && (motor.sent - last.position).abs() > LEAD
+        // It may be on its way to a goal that is too far for the new cap.
+        if let Some(last) = motor.last
+            && (motor.sent - last.position).abs() > LEAD.max(motor.speed * RUN_ON.as_secs_f64())
         {
-            // It was on its way to a far goal at its old cap.
             motor.sent = last.position.clamp(facts.range[0], facts.range[1]);
+            motor.sent = motor.next_goal(facts, last.position, Duration::ZERO);
+        }
+        if motor.doubted {
+            // Caps come with a goal, and a motor without torque must not get one.
+            let checked = self.recheck(index);
+            self.keep_link(checked)?;
+            return match self.motors[index].doubted {
+                false => self.check(index),
+                true => Err(self.lost(index, "it does not take its speed and torque caps")),
+            };
         }
         let caps = motor.caps();
         let taken = self.write_caps(index, caps);
@@ -406,6 +470,7 @@ impl Chain {
             ));
         }
         self.motors[index].state = State::Holding;
+        self.motors[index].doubted = false;
         self.motors[index].watched = Some(self.protocol.now() + WATCH);
         Ok(())
     }
@@ -473,9 +538,39 @@ impl Chain {
 }
 
 impl Motor {
-    /// Whether its goal is moved in small steps, because the motor cannot keep a cap this low.
+    /// Whether its goal goes on only as fast as the speed cap, because the motor cannot keep a cap
+    /// this low.
     fn is_stepped(&self, facts: &Facts) -> bool {
         self.speed < facts.slowest_cap
+    }
+
+    /// Returns the goal to send now, for a motor that stands at `place`. `passed` is the time since
+    /// the last step.
+    fn next_goal(&self, facts: &Facts, place: f64, passed: Duration) -> f64 {
+        let way = self.speed * passed.as_secs_f64();
+        let reach = self.speed * RUN_ON.as_secs_f64();
+        if self.is_stepped(facts) {
+            let next = self.sent + (self.goal - self.sent).clamp(-way, way);
+            // A counted position has no load to lag behind.
+            let most = if facts.counts_position {
+                reach
+            } else {
+                LEAD.max(reach)
+            };
+            let ahead = |goal: f64| (goal - place).abs();
+            let is_near = ahead(next) <= most || ahead(next) < ahead(self.sent);
+            return if is_near { next } else { self.sent };
+        }
+        let toward = (self.goal - place).signum();
+        // How far the last goal still lies ahead. It is not taken back when a load pushes the motor
+        // away from it, or the motor would sink more and more.
+        let ahead = ((self.sent - place) * toward).max(0.0);
+        let next = (ahead + way).min(LEAD.max(ahead)).max(reach);
+        if next >= (self.goal - place).abs() {
+            self.goal
+        } else {
+            place + toward * next
+        }
     }
 
     fn caps(&self) -> Caps {

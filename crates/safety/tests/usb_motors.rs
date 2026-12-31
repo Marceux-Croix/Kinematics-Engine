@@ -8,8 +8,7 @@ use safety::{
 use std::time::Duration;
 use usb_motors::{
     UsbMotorBus,
-    doubles::{FeetechBank, GrblBoard, SimLink},
-    identify,
+    doubles::{FeetechBank, GrblBoard, SimLink, search},
     link::Link,
 };
 
@@ -24,7 +23,7 @@ struct Bench {
 impl Bench {
     /// A guard that is ready, with the motors on this line.
     fn ready(line: SimLink) -> Self {
-        let chain = identify(Box::new(line.clone())).unwrap().unwrap();
+        let chain = search(&line).unwrap().unwrap();
         let mut bus = UsbMotorBus::new(vec![("port".into(), chain)]);
         let motor = bus.scan().unwrap()[0].id.clone();
         let guard = Guard::new(Box::new(bus), Limits::real_motors()).unwrap();
@@ -147,7 +146,7 @@ fn the_safety_process_finds_and_moves_the_motors_of_a_port() {
 fn a_stop_reaches_the_last_motor_as_soon_as_the_first() {
     let places: Vec<f64> = (0..16).map(|n| 0.5 + 0.2 * f64::from(n)).collect();
     let line = SimLink::new(FeetechBank::new(&places));
-    let chain = identify(Box::new(line.clone())).unwrap().unwrap();
+    let chain = search(&line).unwrap().unwrap();
     let mut bus = UsbMotorBus::new(vec![("port".into(), chain)]);
     let motors = bus.scan().unwrap();
     let mut guard = Guard::new(Box::new(bus), Limits::real_motors()).unwrap();
@@ -170,4 +169,48 @@ fn a_stop_reaches_the_last_motor_as_soon_as_the_first() {
         let moved = line.shaft(motor, |shaft| shaft.position) - before;
         assert!(moved < 0.03, "motor {motor} went on for {moved} radians");
     }
+}
+
+#[test]
+fn a_stop_cancels_the_steps_that_a_motion_controller_still_has() {
+    let mut bench = Bench::ready(SimLink::new(GrblBoard::new()));
+    assert_eq!(bench.stream(30, |_| 1.0), None);
+    let before = bench.place();
+    bench.ask(Request::Stop);
+    for _ in 0..50 {
+        bench.line.wait(CYCLE);
+        bench.guard.cycle(bench.line.now());
+    }
+    let moved = (bench.place() - before).abs();
+    assert!(moved < 0.002, "{moved}");
+    // It can go on after a new confirmation.
+    bench.ask(Request::AreaIsClear);
+    let place = bench.place();
+    assert_eq!(bench.stream(30, |_| place + 0.1), None);
+    assert!((bench.place() - place - 0.1).abs() < 0.01);
+}
+
+#[test]
+fn a_far_goal_is_not_taken_for_a_block() {
+    for speed in [0.5, 0.03] {
+        let mut bench = Bench::ready(SimLink::new(FeetechBank::new(&[1.0])));
+        bench.ask(Request::Caps {
+            motor: bench.motor.clone(),
+            speed,
+            torque: 0.5,
+        });
+        assert_eq!(bench.stream(200, |_| 3.0), None, "at {speed}");
+        assert_eq!(bench.stream(200, |_| 0.2), None, "back at {speed}");
+    }
+}
+
+#[test]
+fn an_impossible_number_of_steps_is_refused() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_safety-process"))
+        .args(["--motors", "sim:desktop", "--steps-per-turn", "16"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(error.contains("usually 200"), "{error}");
 }

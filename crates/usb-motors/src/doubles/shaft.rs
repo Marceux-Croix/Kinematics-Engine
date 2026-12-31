@@ -15,6 +15,11 @@ pub struct Shaft {
     pub held: bool,
     /// Its cable is pulled.
     pub gone: bool,
+    /// A load holds it this far (radians) below its goal.
+    pub sag: f64,
+    /// Its power is off for a moment before the next message, so that it forgets its caps. The value
+    /// says whether the torque is on after that.
+    pub dip: Option<bool>,
     /// The farthest that it has moved from where it was first.
     pub traveled: f64,
     /// Share of the rated torque that it was limited to when its torque came on.
@@ -32,6 +37,8 @@ impl Shaft {
             on: false,
             held: false,
             gone: false,
+            sag: 0.0,
+            dip: None,
             traveled: 0.0,
             torque_at_start: None,
             began: position,
@@ -41,7 +48,7 @@ impl Shaft {
     pub fn step(&mut self, time: Duration) {
         if self.on && !self.held {
             let most = self.speed * time.as_secs_f64();
-            self.position += (self.goal - self.position).clamp(-most, most);
+            self.position += (self.goal - self.sag - self.position).clamp(-most, most);
         }
         self.traveled = self.traveled.max((self.position - self.began).abs());
     }

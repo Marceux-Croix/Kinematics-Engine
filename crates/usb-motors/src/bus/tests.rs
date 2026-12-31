@@ -1,14 +1,13 @@
 use super::*;
 use crate::{
-    doubles::{DynamixelBank, FeetechBank, GrblBoard, SimLink, StepperBank},
-    identify,
+    doubles::{DynamixelBank, FeetechBank, GrblBoard, SimLink, StepperBank, search},
     link::Link,
 };
 use device::conformance::check_motor_bus;
 use std::time::Duration;
 
 fn join(lines: &[(&str, &SimLink)]) -> UsbMotorBus {
-    let open = |line: &SimLink| identify(Box::new(line.clone())).unwrap().unwrap();
+    let open = |line: &SimLink| search(line).unwrap().unwrap();
     let ports = lines
         .iter()
         .map(|(name, line)| (name.to_string(), open(line)));
@@ -74,7 +73,7 @@ fn cycle_time(line: &SimLink, latency_ms: u64) -> f64 {
         let start = line.now();
         for motor in &motors {
             let here = bus.read(&motor.id).unwrap().position.unwrap();
-            bus.set_goal(&motor.id, here + 0.01 * f64::from(cycle % 2))
+            bus.set_goal(&motor.id, here + if cycle % 2 == 0 { 0.3 } else { -0.3 })
                 .unwrap();
         }
         for motor in &motors {
@@ -127,7 +126,7 @@ fn a_port_of_the_system_works_like_the_simulated_line() {
     let mut bank = FeetechBank::new(&[1.0, 2.0]);
     bank.baud = None;
     let terminal = crate::doubles::Terminal::new(bank).unwrap();
-    let mut bus = crate::open(terminal.path().to_str().unwrap()).unwrap();
+    let mut bus = crate::open(terminal.path().to_str().unwrap(), None).unwrap();
     let motors = bus.scan().unwrap();
     assert_eq!(motors.len(), 2);
     bus.set_caps(&motors[1].id, 0.5, 0.5).unwrap();
@@ -149,7 +148,7 @@ fn a_port_in_use_is_not_opened_a_second_time() {
     bank.baud = None;
     let terminal = crate::doubles::Terminal::new(bank).unwrap();
     let port = terminal.path().to_str().unwrap();
-    let bus = crate::open(port).unwrap();
-    assert!(crate::open(port).is_err());
+    let bus = crate::open(port, None).unwrap();
+    assert!(crate::open(port, None).is_err());
     drop(bus);
 }

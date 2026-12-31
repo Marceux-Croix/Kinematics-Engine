@@ -7,6 +7,10 @@
 //! one is refused. The bytes of the version number are taken to be its three parts; the manual does
 //! not say so.
 //!
+//! The heartbeat protection (98H) is not used. It came with firmware 1.0.9, the manual does not say
+//! whether the shaft still holds after it has acted, and it lists the command with the settings that
+//! are saved.
+//!
 //! The protocol has no request to several motors, so the time for a cycle grows with their number.
 
 mod frame;

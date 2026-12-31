@@ -38,6 +38,8 @@ fn servos_that_cannot_go_to_positions_at_a_speed_are_refused() {
     );
     let time = refused(|bank| bank.servos[0].registers[10] = 4);
     assert!(time.contains("drive mode"), "{time}");
+    let by_goal = refused(|bank| bank.servos[0].registers[10] = 8);
+    assert!(by_goal.contains("torque on by itself"), "{by_goal}");
     let model = refused(|bank| bank.servos[0].registers[0] = 1);
     assert!(model.contains("unknown model number"), "{model}");
 }

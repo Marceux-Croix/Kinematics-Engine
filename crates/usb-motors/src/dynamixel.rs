@@ -4,6 +4,9 @@
 //! <https://emanual.robotis.com/docs/en/dxl/x/>, for example `xl330-m288` and `xm430-w350`. The
 //! addresses and units used here are the same on all of these pages. Other models are refused.
 //!
+//! The bus watchdog (address 98) is not used. The manual says that it stops the motor, but not that
+//! the motor goes on holding, and after it has acted the profile velocity is 0, which means no limit.
+//!
 //! The torque cap is the goal PWM (the share of the full voltage), and in the current-based
 //! position mode the goal current. Both lie in memory that a restart clears.
 
@@ -102,6 +105,8 @@ const TOO_LATE: Duration = Duration::from_millis(100);
 
 /// Bit of the drive mode that turns the profile velocity into a time.
 const TIME_PROFILE: u8 = 1 << 2;
+/// Bit of the drive mode that lets each new goal turn the torque on.
+const TORQUE_BY_GOAL: u8 = 1 << 3;
 
 /// The motors on one line.
 pub struct Dynamixel {
@@ -225,6 +230,13 @@ fn read_settings(link: &mut dyn Link, id: u8) -> Result<(Servo, Facts), String> 
         return Err(format!(
             "motor {id} takes times and not speeds; clear bit 2 of its drive mode (address 10) \
              with the tool of the maker"
+        ));
+    }
+    if modes[0] & TORQUE_BY_GOAL != 0 {
+        // After a dip of its power, the next goal would start it without any cap.
+        return Err(format!(
+            "motor {id} turns its torque on by itself when it gets a goal; clear bit 3 of its drive \
+             mode (address 10) with the tool of the maker"
         ));
     }
     if modes[2] <= LAST_ID {

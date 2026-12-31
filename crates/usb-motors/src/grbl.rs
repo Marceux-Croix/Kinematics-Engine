@@ -9,18 +9,19 @@
 //! "moving" in its reports.
 //!
 //! **Scale.** The controller knows its steps for each millimeter, but nothing in it tells how many
-//! steps make one turn of the motor. This module takes `STEPS_PER_TURN` for that. When the real
-//! number is another one, every angle of the axis is wrong by the same factor. The program learns
-//! such a factor like a gear between the motor and its joint. The real speed is wrong by it too.
+//! steps make one turn of the motor. The user must give that number (`StepsPerTurn`). A guess would
+//! be a danger: with a driver that makes full steps, a motor that is taken for one with 16 microsteps
+//! turns 16 times faster than its cap.
 //!
 //! **Speed.** GRBL has no speed cap that holds for goals which change all the time. `Chain` moves
 //! the goal in small steps and each step becomes one short jog. When the steps no longer come, the
-//! motor stops at the end of the last one.
+//! motor stops at the end of the last one. A stop, and the end of the program, cancel the jogs.
 //!
 //! **Torque.** The current is set on the driver board by hand. A torque cap changes nothing.
 
 mod report;
 
+use crate::steps_per_turn::StepsPerTurn;
 use crate::{
     link::{Link, LinkError, answer_time, receive_until},
     protocol::{Answer, Caps, FREE_TURNS, Facts, Protocol, Reading},
@@ -29,11 +30,11 @@ use report::{Line, Place, Status, parse};
 use std::{collections::HashMap, f64::consts::TAU, time::Duration};
 
 const BAUD: u32 = 115_200;
-/// 200 full steps, the usual motor in `settings.md`, times 16 microsteps, the finest that it lists.
-/// With another number of microsteps the angles are wrong by one factor.
-const STEPS_PER_TURN: f64 = 3200.0;
 /// Asks for a status report. It is no line and works at any time.
 const ASK_STATUS: &[u8] = b"?";
+/// Cancels the jog that runs and those that wait (`commands.md`). It works at any time, and does
+/// nothing when no jog runs.
+const CANCEL_JOG: &[u8] = &[0x85];
 /// Time between two status reports. The manual names 10 for each second as the most.
 const POLL: Duration = Duration::from_millis(100);
 /// A board that restarts when its port opens needs up to this time.
@@ -60,6 +61,8 @@ pub struct Grbl {
     waiting: Option<Duration>,
     /// Why the last jog was refused.
     refused: Option<String>,
+    /// The jogs were canceled, and the motors have not come to rest yet.
+    halting: bool,
 }
 
 struct Axis {
@@ -91,6 +94,7 @@ impl Found {
             answered: false,
             waiting: None,
             refused: None,
+            halting: false,
         };
         // Where work positions are reported, the first reports do not have the offset.
         for _ in 0..40 {
@@ -109,7 +113,10 @@ impl Found {
 
 /// Looks for a GRBL controller with requests that only read. Returns `None` when there is none, and
 /// a reason for the user when it cannot be used.
-pub fn find(link: &mut Box<dyn Link>) -> Result<Option<Found>, String> {
+pub fn find(
+    link: &mut Box<dyn Link>,
+    steps: Option<StepsPerTurn>,
+) -> Result<Option<Found>, String> {
     let gone = |error: LinkError| error.0;
     if link.set_baud(BAUD).is_err() {
         return Ok(None);
@@ -136,12 +143,18 @@ pub fn find(link: &mut Box<dyn Link>) -> Result<Option<Found>, String> {
             status.state
         ));
     }
+    let steps = steps.ok_or(
+        "a motion controller with steppers was found, and it cannot tell how many steps make one \
+         turn of its motors; give the number with --steps-per-turn: the full steps of the motor for \
+         one turn (usually 200) times the microsteps that are set on its driver (1, 2, 4, 8 or 16), \
+         for example 3200 for 200 x 16",
+    )?;
     let settings = settings(link).map_err(gone)?;
     let count = match &status.place {
         Some(Place::Machine(list) | Place::Work(list)) => list.len(),
         None => return Err("the motion controller reports no positions ($10)".into()),
     };
-    let (axes, facts) = read_settings(count, &settings)?;
+    let (axes, facts) = read_settings(count, &settings, steps)?;
     Ok(Some(Found { axes, facts }))
 }
 
@@ -175,6 +188,7 @@ fn settings(link: &mut dyn Link) -> Result<HashMap<u16, f64>, LinkError> {
 fn read_settings(
     count: usize,
     settings: &HashMap<u16, f64>,
+    steps: StepsPerTurn,
 ) -> Result<(Vec<Axis>, Vec<Facts>), String> {
     let get = |number: u16| {
         let value = settings.get(&number).copied();
@@ -199,7 +213,7 @@ fn read_settings(
     let mut axes = vec![];
     let mut facts = vec![];
     for (number, name) in (0..count as u16).zip(AXES) {
-        let scale = get(100 + number)? * TAU / STEPS_PER_TURN;
+        let scale = get(100 + number)? * TAU / steps.get();
         let max_speed = get(110 + number)? / 60.0 * scale;
         let travel = get(130 + number)? * scale;
         if !(scale > 0.0 && max_speed > 0.0 && travel > 0.0) {
@@ -274,6 +288,10 @@ impl Grbl {
                 Line::Ok => {
                     self.waiting = None;
                     self.refused = None;
+                    // The jog was on its way when the others were canceled, and starts only now.
+                    if self.halting {
+                        self.link.send(CANCEL_JOG)?;
+                    }
                 }
                 Line::Error(number) => {
                     self.waiting = None;
@@ -305,6 +323,29 @@ impl Grbl {
         Ok(())
     }
 
+    /// Takes the place where the motors stand as their goal once a canceled jog has come to rest.
+    fn settle(&mut self) {
+        let is_still = |(status, _): &(Status, Duration)| status.state == "Idle";
+        let is_coming = self
+            .waiting
+            .is_some_and(|sent| self.link.now() < sent + PATIENCE);
+        if !self.halting
+            || is_coming
+            || !self.answered
+            || !self.status.as_ref().is_some_and(is_still)
+        {
+            return;
+        }
+        if let Some(place) = self.place() {
+            for (axis, millimeters) in self.axes.iter_mut().zip(place) {
+                axis.queued = millimeters * axis.scale;
+                axis.wanted = axis.queued;
+            }
+            self.waiting = None;
+            self.halting = false;
+        }
+    }
+
     /// Returns the last reported machine positions in millimeters.
     fn place(&self) -> Option<Vec<f64>> {
         let place = match self.status.as_ref()?.0.place.as_ref()? {
@@ -324,6 +365,9 @@ impl Grbl {
     /// one then covers both.
     fn push(&mut self) -> Result<(), LinkError> {
         let now = self.link.now();
+        if self.halting {
+            return Ok(());
+        }
         if self.waiting.is_some_and(|sent| now < sent + PATIENCE) {
             return Ok(());
         }
@@ -364,8 +408,9 @@ impl Protocol for Grbl {
 
     fn read(&mut self, motors: &[usize]) -> Result<Vec<Answer>, LinkError> {
         let now = self.link.now();
-        if self.asked.is_none_or(|asked| now >= asked + POLL) || !self.answered {
+        if self.asked.is_none_or(|asked| now >= asked + POLL) || !self.answered || self.halting {
             self.poll()?;
+            self.settle();
         } else {
             // The answers to the jogs.
             self.listen(Duration::ZERO)?;
@@ -375,7 +420,9 @@ impl Protocol for Grbl {
         let (Some((status, time)), Some(place), true) = (&self.status, place, self.answered) else {
             return Ok(vec![Answer::Missing; motors.len()]);
         };
-        let fault = if !is_working(&status.state) {
+        // A canceled jog comes to rest through a hold.
+        let is_held = self.halting && status.state == "Hold";
+        let fault = if !is_working(&status.state) && !is_held {
             Some(format!(
                 "the motion controller is in the state {:?}",
                 status.state
@@ -407,6 +454,12 @@ impl Protocol for Grbl {
         Ok(true)
     }
 
+    fn halt(&mut self) -> Result<bool, LinkError> {
+        self.link.send(CANCEL_JOG)?;
+        self.halting = true;
+        Ok(true)
+    }
+
     /// The motors have torque as long as the controller runs.
     fn set_torque(&mut self, _: usize, on: bool) -> Result<bool, LinkError> {
         Ok(on)
@@ -414,6 +467,20 @@ impl Protocol for Grbl {
 
     fn torque(&mut self, _: usize) -> Result<Option<bool>, LinkError> {
         Ok(Some(true))
+    }
+}
+
+impl Drop for Grbl {
+    /// The jogs that wait must not go on without the program.
+    fn drop(&mut self) {
+        let _ = self.halt();
+        // A jog that was on its way starts after that. `listen` cancels it when it is answered.
+        let end = self.link.now() + answer_time(self.link.as_ref(), 100);
+        while self.waiting.is_some() && self.link.now() < end {
+            if self.listen(end - self.link.now()).is_err() {
+                return;
+            }
+        }
     }
 }
 

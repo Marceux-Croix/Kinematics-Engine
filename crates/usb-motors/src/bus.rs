@@ -104,6 +104,10 @@ impl MotorBus for UsbMotorBus {
         chain.set_caps(index, speed, torque)
     }
 
+    fn halt(&mut self) {
+        self.chains.iter_mut().for_each(Chain::halt);
+    }
+
     fn set_torque(&mut self, id: &MotorId, on: bool) -> Result<(), DeviceError> {
         let (chain, index) = self.find(id)?;
         chain.set_torque(index, on)

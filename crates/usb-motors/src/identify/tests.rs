@@ -1,8 +1,10 @@
 use super::*;
-use crate::doubles::{DynamixelBank, FeetechBank, GrblBoard, SimLink, StepperBank, Trouble};
+use crate::doubles::{
+    DynamixelBank, FeetechBank, GrblBoard, SimLink, StepperBank, Trouble, search,
+};
 
 fn models(line: &SimLink) -> Vec<String> {
-    let chain = identify(Box::new(line.clone())).unwrap().expect("motors");
+    let chain = search(line).unwrap().expect("motors");
     let models = chain.facts().iter().map(|facts| facts.model.clone());
     models.collect()
 }
@@ -50,7 +52,7 @@ fn an_adapter_that_returns_what_was_sent_is_no_motor() {
         ..Trouble::default()
     };
     line.trouble(echo.clone());
-    assert!(identify(Box::new(line)).unwrap().is_none());
+    assert!(search(&line).unwrap().is_none());
 
     let line = SimLink::new(FeetechBank::new(&[1.0, 2.0]));
     line.trouble(echo);
@@ -62,8 +64,20 @@ fn an_empty_port_is_given_up_in_time() {
     let mut bank = FeetechBank::new(&[1.0]);
     bank.servos[0].shaft.gone = true;
     let line = SimLink::new(bank);
-    assert!(identify(Box::new(line.clone())).unwrap().is_none());
+    assert!(search(&line).unwrap().is_none());
     let time = line.now().as_secs_f64();
     println!("an empty port takes {time:.1} s");
     assert!(time < 15.0, "{time}");
+}
+
+#[test]
+fn a_motion_controller_is_refused_without_its_steps_for_one_turn() {
+    let line = SimLink::new(GrblBoard::new());
+    let refusal = identify(Box::new(line.clone()), None).err().unwrap();
+    for word in ["--steps-per-turn", "usually 200", "microsteps"] {
+        assert!(refusal.contains(word), "{refusal}");
+    }
+    // The other protocols do not need the number.
+    let servos = SimLink::new(FeetechBank::new(&[1.0]));
+    assert!(identify(Box::new(servos), None).unwrap().is_some());
 }

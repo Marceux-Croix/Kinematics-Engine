@@ -103,6 +103,11 @@ pub trait MotorBus: Send {
     /// Fails with `DeviceError::UnknownMotor` or `DeviceError::Lost`.
     fn set_caps(&mut self, id: &MotorId, speed: f64, torque: f64) -> Result<(), DeviceError>;
 
+    /// Stops every motion at once, where the device has a command for that. The motors go on holding.
+    /// The safety process calls it first in a stop, and then sets each goal to the place where the
+    /// motor is. It returns nothing, because the stop goes on whatever happens.
+    fn halt(&mut self) {}
+
     /// Turns the torque of one motor on or off. A motor with its torque off does not hold its place
     /// and can be moved by hand.
     ///

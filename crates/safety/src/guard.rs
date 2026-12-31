@@ -239,6 +239,7 @@ impl Guard {
     ///
     /// A device that fails does not keep the others from being told.
     pub fn stop(&mut self, reason: &str) {
+        self.bus.halt();
         if let Some(outputs) = &mut self.outputs {
             outputs.rest();
         }

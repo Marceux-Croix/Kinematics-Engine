@@ -19,6 +19,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use usb_motors::StepsPerTurn;
 
 /// Time of one control cycle.
 const CYCLE: Duration = Duration::from_millis(20);
@@ -26,10 +27,15 @@ const CYCLE: Duration = Duration::from_millis(20);
 /// Owns the motors and outputs. The main program starts it; do not start it by hand.
 #[derive(Parser)]
 struct Options {
-    /// Where the motors are, for example "sim:desktop", "plugin:<name>", "usb" for every USB port, or
-    /// "usb:<port>".
+    /// Where the motors are, for example "sim:desktop", "plugin:<name>", "usb" for the only USB port, or
+    /// "usb:<port>", also with several ports and commas between them.
     #[arg(long)]
     motors: String,
+
+    /// Steps for one turn of open-loop steppers on USB: the full steps of the motor for one turn
+    /// (usually 200) times the microsteps of its driver.
+    #[arg(long)]
+    steps_per_turn: Option<StepsPerTurn>,
 
     /// Where simulated cameras listen for the true pose of a simulated arm.
     #[arg(long)]
@@ -117,7 +123,7 @@ fn open_devices(options: &Options) -> anyhow::Result<Devices> {
             })
         }
         "usb" => Ok(Devices {
-            motors: Box::new(usb_motors::open(detail)?),
+            motors: Box::new(usb_motors::open(detail, options.steps_per_turn)?),
             channels: None,
             limits: Limits::real_motors(),
         }),

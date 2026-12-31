@@ -22,6 +22,7 @@ pub use stepper_bank::StepperBank;
 #[cfg(unix)]
 pub use terminal::Terminal;
 
+use crate::{StepsPerTurn, chain::Chain};
 use std::time::Duration;
 
 /// A simulated device on a line. It may be several motors.
@@ -37,4 +38,11 @@ pub trait Device: Send {
 
     /// How often permanent memory was written. It must stay 0.
     fn permanent_writes(&self) -> usize;
+}
+
+/// Looks for motors on a simulated line, as `identify` does. The steppers of `GrblBoard` have 3200
+/// steps for each turn.
+pub fn search(line: &SimLink) -> Result<Option<Chain>, String> {
+    let steps = StepsPerTurn::new(3200).ok();
+    crate::identify(Box::new(line.clone()), steps)
 }
