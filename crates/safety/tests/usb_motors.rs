@@ -142,3 +142,32 @@ fn the_safety_process_finds_and_moves_the_motors_of_a_port() {
     assert!(terminal.shaft(0, |shaft| shaft.on), "it lets go at the end");
     assert_eq!(terminal.permanent_writes(), 0);
 }
+
+#[test]
+fn a_stop_reaches_the_last_motor_as_soon_as_the_first() {
+    let places: Vec<f64> = (0..16).map(|n| 0.5 + 0.2 * f64::from(n)).collect();
+    let line = SimLink::new(FeetechBank::new(&places));
+    let chain = identify(Box::new(line.clone())).unwrap().unwrap();
+    let mut bus = UsbMotorBus::new(vec![("port".into(), chain)]);
+    let motors = bus.scan().unwrap();
+    let mut guard = Guard::new(Box::new(bus), Limits::real_motors()).unwrap();
+    guard.obey(Request::AreaIsClear, line.now());
+    // An adapter that holds each answer back, as those with an FTDI chip do.
+    line.set_latency(Duration::from_millis(16));
+    for (motor, place) in motors.iter().zip(&places) {
+        let (motor, position) = (motor.id.clone(), place + 0.5);
+        guard.obey(Request::Goal { motor, position }, line.now());
+    }
+    for _ in 0..10 {
+        guard.obey(Request::Alive, line.now());
+        line.wait(CYCLE);
+        guard.cycle(line.now());
+    }
+    assert_eq!(guard.mode(), Mode::Ready);
+    let before: Vec<f64> = (0..16).map(|n| line.shaft(n, |s| s.position)).collect();
+    guard.obey(Request::Stop, line.now());
+    for (motor, before) in before.iter().enumerate() {
+        let moved = line.shaft(motor, |shaft| shaft.position) - before;
+        assert!(moved < 0.03, "motor {motor} went on for {moved} radians");
+    }
+}

@@ -252,8 +252,12 @@ impl Guard {
             if let Some(position) = here.or(last) {
                 let _ = self.bus.set_goal(id, position);
             }
+        }
+        // Caps only after every motor has its goal: a real motor confirms them, and the others would
+        // go on for that time.
+        for motor in &self.motors {
             let torque = self.limits.holding_torque;
-            let _ = self.bus.set_caps(id, motor.speed, torque);
+            let _ = self.bus.set_caps(&motor.info.id, motor.speed, torque);
         }
     }
 
