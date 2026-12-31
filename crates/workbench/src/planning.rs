@@ -22,6 +22,8 @@ pub enum Purpose {
     Correct,
     /// The way to the start position, before a second look at a joint.
     Help,
+    /// The way to the start position and back, to look for lost steps.
+    Steps,
 }
 
 /// What the planner needs for one plan.

@@ -122,7 +122,10 @@ pub(crate) const SMALLER_PIXELS: f64 = 1.5;
 
 /// Opens what one start option names: a simulated camera ("sim:front-poor"), one webcam
 /// ("usb:2" or a part of its name) or every webcam ("usb").
-fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Vec<Box<dyn Camera>>> {
+pub(crate) fn open_camera(
+    name: &str,
+    world: Option<&SimWorld>,
+) -> anyhow::Result<Vec<Box<dyn Camera>>> {
     let (backend, detail) = name.split_once(':').unwrap_or((name, ""));
     match backend {
         "usb" => Ok(webcam::open(detail)?),

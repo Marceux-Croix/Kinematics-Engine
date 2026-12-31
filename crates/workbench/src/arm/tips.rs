@@ -2,6 +2,7 @@
 //! the moves that bring them there.
 
 use super::*;
+use mechanism::passive_joints;
 use motion::{find_tips, point_under_pixel};
 use protocol::TipMark;
 use sequence::TipTarget;

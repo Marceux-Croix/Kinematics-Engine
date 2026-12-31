@@ -14,6 +14,8 @@ impl Arm {
             Command::Stop => self.stop(),
             Command::Learn => self.learn(),
             Command::LookAgain => self.look_again(),
+            Command::CheckStart => self.check_start(),
+            Command::StandsAtStart { it_stands_there } => self.stands_at_start(it_stands_there),
             Command::LookAtJoint { joint } => self.look_at_joint(joint),
             Command::TouchTable {
                 only_the_table_is_near,
@@ -36,7 +38,7 @@ impl Arm {
             Command::AddTouch { joint, mark, error } => self.add_touch(joint, mark, error),
             Command::RemoveFact { id } => self.remove_fact(id),
             Command::SetJoint { joint, position } => {
-                self.may_move()?;
+                self.may_drive()?;
                 self.with_scene(|mover, scene| mover.drag(scene, joint, position))
             }
             Command::Click { camera, at, tip } => {
@@ -115,7 +117,7 @@ impl Arm {
                 if !area_is_clear {
                     return Err(LOCKED.into());
                 }
-                self.may_move()?;
+                self.may_drive()?;
                 self.plan(Purpose::Run, self.desk.sequence.clone())
             }
             Command::Pause { paused } => {
@@ -161,6 +163,8 @@ impl Arm {
     /// Ends every motion and the learning, and tells the safety process to stop.
     pub(super) fn stop(&mut self) -> Done {
         self.halt();
+        // The machine must not begin a check by itself right after a stop.
+        self.zero.interval.restart();
         self.desk.drop_recording();
         if let Some((learning, _)) = self.learning.take() {
             learning.cancel();
@@ -177,7 +181,7 @@ impl Arm {
 
     /// Plans one step on its own and then does it.
     pub(super) fn go(&mut self, action: Action) -> Done {
-        self.may_move()?;
+        self.may_drive()?;
         let model = self.knowledge.model.as_ref().ok_or(NOT_LEARNED)?;
         let sequence = Sequence {
             name: String::new(),
@@ -210,7 +214,7 @@ impl Arm {
 
     /// Starts or renews the motion of a held button.
     pub(super) fn jog(&mut self, wanted: Jog) -> Done {
-        self.may_move()?;
+        self.may_drive()?;
         if self.running.is_some() {
             return Err("The machine is still busy with the last command.".into());
         }
@@ -258,6 +262,8 @@ impl Arm {
     /// Adds the present pose, or the places of the tips, to the sequence.
     pub(super) fn add_step(&mut self, name: Option<String>, tip: bool) -> Done {
         self.not_running()?;
+        // A step from wrong counts would be wrong for good.
+        self.knows_its_place()?;
         let model = self.knowledge.model.as_ref().ok_or(NOT_LEARNED)?;
         let present = self.present()?;
         let action = if tip {
@@ -275,7 +281,7 @@ impl Arm {
 
     /// Lets a person move the arm by hand and starts to record the motor positions.
     pub(super) fn guide(&mut self) -> Done {
-        self.may_move()?;
+        self.may_drive()?;
         if !self.mover.is_resting() || self.planner.is_busy() {
             return Err("Wait until the machine rests.".into());
         }
@@ -301,6 +307,7 @@ impl Arm {
     pub(super) fn learn(&mut self) -> Done {
         self.may_move()?;
         self.halt();
+        self.zero.learning_begins();
         self.helps.forget_work();
         self.notice = None;
         self.drafts.clear();
@@ -329,7 +336,7 @@ impl Arm {
     /// Plans the move to the pose of the first pictures. There the moved cameras are looked
     /// for.
     pub(super) fn look_again(&mut self) -> Done {
-        self.may_move()?;
+        self.may_drive()?;
         if self.bumped.is_empty() {
             return Err("No camera was moved.".into());
         }

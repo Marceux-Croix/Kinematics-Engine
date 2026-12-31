@@ -14,7 +14,7 @@ impl Arm {
         if !area_is_clear {
             return Err(LOCKED.into());
         }
-        self.may_move()?;
+        self.may_drive()?;
         let calculating = self.helps.job.is_some() || self.helps.stale;
         if !self.mover.is_resting() || self.planner.is_busy() || self.desk.is_recording() {
             return Err("Wait until the machine rests.".into());

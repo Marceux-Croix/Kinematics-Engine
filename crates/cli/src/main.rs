@@ -54,6 +54,12 @@ enum Task {
     Learn,
     /// Finds a camera again that was moved.
     LookAgain,
+    /// For motors that only count their steps: looks whether the machine stands in its start
+    /// position. When `status` says that it stands a little beside it, the machine goes there.
+    CheckStart,
+    /// Confirms that such a machine stands exactly where its learning began. Only a person may say
+    /// this.
+    StandsAtStart,
     /// Moves one joint. Joints are numbered from 1.
     Joint {
         joint: usize,
@@ -179,6 +185,10 @@ fn main() -> anyhow::Result<()> {
         Task::Stop => Command::Stop,
         Task::Learn => Command::Learn,
         Task::LookAgain => Command::LookAgain,
+        Task::CheckStart => Command::CheckStart,
+        Task::StandsAtStart => Command::StandsAtStart {
+            it_stands_there: true,
+        },
         Task::Joint { joint, position } => {
             let joint = index(joint)?;
             let model = workbench.hello()?.model;
@@ -229,8 +239,15 @@ fn main() -> anyhow::Result<()> {
                 eprint!("\rLearning: {:.0}%  ", 100.0 * done);
             }
         })?;
-        if let Some(notice) = end.notice {
+        if let Some(notice) = &end.notice {
             println!("{notice}");
+        }
+        // A check of the start position that did not help says why here.
+        let check = end
+            .start_check
+            .filter(|c| Some(&c.why) != end.notice.as_ref());
+        if let Some(check) = check {
+            println!("{}", check.why);
         }
     }
     Ok(())

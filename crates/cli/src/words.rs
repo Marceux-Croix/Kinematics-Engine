@@ -32,5 +32,10 @@ pub fn describe(model: Option<&Mechanism>, state: &ArmState) -> String {
     if let Some(notice) = &state.notice {
         let _ = writeln!(text, "{notice}");
     }
+    // While a check runs, the notice already says the same.
+    let check = state.start_check.as_ref();
+    if let Some(check) = check.filter(|check| Some(&check.why) != state.notice.as_ref()) {
+        let _ = writeln!(text, "{}", check.why);
+    }
     text
 }

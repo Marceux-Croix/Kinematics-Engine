@@ -12,6 +12,6 @@ pub use helps::{Advice, FactReport, FactShape, FactStatus, Helps, Relation, Step
 pub use plugin::{ControlInfo, ControlShape, PluginInfo, PluginKind};
 pub use report::{
     ArmState, Draft, DraftLine, DraftPose, Hello, Job, Measurable, OutputValue, Preview, Running,
-    TipMark, ToWindow,
+    StartCheck, TipMark, ToWindow,
 };
 pub use weighing::{PartWeighed, SIMULATION_ONLY, SegmentWeight, Weighing};
