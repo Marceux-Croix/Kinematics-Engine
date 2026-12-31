@@ -98,8 +98,14 @@ impl InformedExplorer {
         random_pose(&mut self.rng, start, reach)
     }
 
+    /// Drops an answer from before a camera was bumped, because it does not know the new points.
+    fn forget_old_answer(&mut self, seen: &Observations) {
+        self.answer = self.answer.take().filter(|answer| answer.covers(seen));
+    }
+
     /// The present answer with its doubts. Without one, the search starts afresh.
     fn examined(&mut self, seen: &Observations) -> Option<Fit> {
+        self.forget_old_answer(seen);
         let answer = match self.answer.take() {
             Some(answer) => Some(examine(&answer, seen, self.noise)),
             None => fit(seen, &find_structure(seen, self.noise), self.noise).ok(),
@@ -179,6 +185,7 @@ impl Explorer for InformedExplorer {
         }
         self.chosen += 1;
         let start = seen.motors[0].clone();
+        self.forget_old_answer(seen);
         let answer = match &self.answer {
             Some(answer) => Some(refine(answer, seen, self.noise)),
             None => fit(seen, &find_structure(seen, self.noise), self.noise).ok(),

@@ -59,3 +59,27 @@ fn each_new_answer_is_given_once_and_asking_changes_no_pose() {
     }
     assert!(answers > 0);
 }
+
+/// A bumped camera goes on as a new view with new points, which the last answer does not know.
+#[test]
+fn the_search_goes_on_after_a_camera_was_bumped() {
+    let mut seen = watched();
+    let mut explorer = InformedExplorer::new(0.4, 1);
+    while explorer.answer().is_none() {
+        assert!(explorer.next(&seen, 0.45).is_some());
+    }
+    let again = seen.tracks.clone();
+    seen.picture_sizes.push(seen.picture_sizes[0]);
+    seen.tracks.extend(again.into_iter().map(|mut track| {
+        track.camera = 1;
+        track
+    }));
+    for _ in 0..8 {
+        let farther = explorer.farther(&seen, 0.9);
+        if farther.or_else(|| explorer.next(&seen, 0.45)).is_none() {
+            break;
+        }
+    }
+    let answer = explorer.answer().expect("an answer with both views");
+    assert!(answer.covers(&seen));
+}

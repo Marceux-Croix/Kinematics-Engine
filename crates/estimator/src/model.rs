@@ -202,6 +202,13 @@ impl Fit {
         2 * both.iter().filter(|same| **same).count() >= both.len()
     }
 
+    /// Returns whether the answer has a place for every view and every point of `seen`. It has not
+    /// when a camera was bumped since: the camera then got a new view with new points, and
+    /// `refine` and `examine` cannot go on from this answer.
+    pub fn covers(&self, seen: &crate::Observations) -> bool {
+        self.points.len() == seen.tracks.len() && self.lenses.len() == seen.picture_sizes.len()
+    }
+
     /// Returns whether some joint is in doubt or near to it. The motors should then turn
     /// farther: a wide turn shows an axis better, and it settles questions that a small turn
     /// leaves open.

@@ -75,7 +75,8 @@ impl JointExplorer {
     /// Solves the machine with all data so far. The structure of the last answer is tried first,
     /// because that is quick. When it leaves the joint in doubt, the search starts afresh.
     fn solve(&mut self, seen: &Observations) {
-        let last = self.answer.take();
+        // An answer from before a camera was bumped does not know the new points.
+        let last = self.answer.take().filter(|answer| answer.covers(seen));
         let last = last.map(|answer| examine(&answer, seen, self.noise));
         self.answer = last
             .filter(|answer| self.is_known(answer))
