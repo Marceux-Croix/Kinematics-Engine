@@ -92,6 +92,8 @@ GitHub, the Rust compiler and a C compiler, and built everything itself.
 
 ## Conditions
 
+- The last changes of 2026-12-31 came after the fifth check: the lens that is held longer, the check of two joints that both moved, and the
+  start check for steppers. They were tested on macOS and Linux only. They use no feature of the operating system.
 - The test computer: 8 processors (AMD EPYC), 16 in the fourth and the fifth check, no graphics card. Except in the fifth check, no Rust, no compiler and no camera installed.
 - In the first four checks, the programs were built on Linux (`x86_64-pc-windows-gnu`) and copied to it with the test data.
 - In the second check, the last build step on Ubuntu 24.04 (the linker) made programs that ended at once, until it

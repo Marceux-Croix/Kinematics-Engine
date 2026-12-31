@@ -96,6 +96,6 @@ These messages come only from a robot with motors that count their steps and hav
 ## How long it takes
 
 An arm in front of a plain background needs about 8 minutes on a computer with 4 processor cores. In front of a busy background
-it typically needs 12 minutes with one webcam and 17 with two, and up to about 40 in a difficult place. A robot hand needs 24
-minutes to more than three hours. See the
+it typically needs 12 minutes with one webcam and 17 with two, and up to about 40 in a difficult place. A robot hand
+needed 41 to 105 minutes in the last test. See the
 [measured times](results.md#time-to-learn).

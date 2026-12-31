@@ -32,7 +32,7 @@ Physics sets two limits:
 
 The accuracy and speed figures on this page are targets. The program has run only on simulated machines, never on a real
 one. Arms work (all 20 runs with two webcams of 1920 x 1080 pixels in recommended positions, 16 of 20 with one), four-bar linkages (a closed ring of four bars) worked
-in 22 of 40 runs, a hand is not reliable, and small sliding parts do not work. [Results](guide/results.md) gives the
+in 22 of 40 runs, a hand passed its last test (at least 12 of 16 joints in all 10 runs), and small sliding parts do not work. [Results](guide/results.md) gives the
 measurements.
 
 ## Uses

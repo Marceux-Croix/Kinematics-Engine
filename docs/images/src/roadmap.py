@@ -13,7 +13,7 @@ STATUS = {
     "M3.1": "Complete",
     "M4": "PARTIAL",
     "M5": "PARTIAL",
-    "M6": "PARTIAL",
+    "M6": "Complete",
     "M7": "",
     "M8": "",
     "M9": "",

@@ -44,7 +44,7 @@ inside the limit, and the fourth could not be compared. The rules do not ask for
 - **The version after the test.** While the test ran, faults that the [second test](hand-test-2.md) and the
   [sixth final test](scene-trial-exam-6.md) had shown were corrected. This newer version calculated the recording of run
   1507 again: its worst fingertip error is 2.67 mm. That is no test result, because only new runs can show whether it
-  holds. The [fourth test](hand-test-4.md) does this.
+  holds. The [fourth test](hand-test-4.md) did this, and it passed.
 
 ## Why there was a third test
 

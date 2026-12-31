@@ -2,8 +2,8 @@
 
 These pages explain how the program learns how a machine is built and then moves it, one method per page. It turns the
 motors, watches with a webcam, and calculates a **model**: a description of the parts and of how they move. The program
-has run only on simulated machines. Arms work, four-bar linkages (a closed ring of four bars) often fail, a hand is not
-reliable, and small sliding parts do not work.
+has run only on simulated machines. Arms work, four-bar linkages (a closed ring of four bars) often fail, a hand worked in
+all 10 runs of its last test, and small sliding parts do not work.
 
 ## The order of the steps
 

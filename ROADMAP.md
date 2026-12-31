@@ -1,7 +1,8 @@
 # Kinematics Engine Development Roadmap
 
 The program learns simulated robot arms from webcam pictures and can move them: with two webcams of 1920 x 1080 pixels
-at recommended positions, it learned all six joints in all 20 runs of the sixth final test, and in 16 of 20 with one. It
+at recommended positions, it learned all six joints in all 20 runs of the sixth final test, and in 16 of 20 with one. A
+robot hand with 16 motors met every limit in all 10 runs of its fourth test. The program
 is not finished: closed rings of bars are only partly learned, small sliding parts do not work, and no real machine has
 been driven.
 
@@ -28,7 +29,7 @@ half of the errors are smaller.
 | M3.1 | **Driving and teaching:** on-screen controls for joints and tip, motion sequences (lists of movement steps), teaching by guiding the arm by hand | Moves by on-screen controls (K4), runs motion sequences (K5) and repeats a motion shown by hand (K6) | Complete |
 | M4 | **A different machine:** another family of motors and another shape | No changes to the core code; the program's hardware interface takes anything that moves or acts and any sensor that the machine has; sliding joints, and motors that do not move one joint each, are found from the data; a better camera gives a better result (C3), no graphics card is needed (P3), a second motor family needs no core changes (E1), and add-ons are easy to write (E3) | PARTIAL |
 | M5 | **Four-bar linkage:** a closed ring of parts with one motor, where the other joints follow (passive joints) | Predicts the joints with no motor of a four-bar ring within 2 degrees (L8) | PARTIAL |
-| M6 | **Robot hand:** one motor for each joint, at least 12 joints, two webcams | Fingertip error at most 5 mm | PARTIAL |
+| M6 | **Robot hand:** one motor for each joint, at least 12 joints, two webcams | Fingertip error at most 5 mm | Complete |
 | M7 | **Hand moved by cords (tendons):** learn how the motors move it, and how it touches things | Research; target set after M6 | - |
 | M8 | **See and handle objects:** webcams find objects around the arm, then the arm picks them up and places them | Finds objects (V1), picks and places them (V2) and does not hit them (V3) | - |
 | M9 | **Learn by watching:** a person does a task in front of the webcam, then the arm repeats it | Repeats a task after watching it once (V4) and shows what it understood (V5) | - |
@@ -193,6 +194,18 @@ arm that looks real. The first results on real robot shapes are in
     The [first](docs/trials/hand-test.md) and the [second test](docs/trials/hand-test-2.md) also had wrong joints. The
     causes found for these are corrected.
   - Drivers for real motors over USB and for real webcams are written. They were tested only with simulated devices.
+- **M6 (robot hand), 2026-12-31, Complete.** Accepted in simulation
+  ([decision 0006](docs/decisions/0006-phases-close-in-simulation.md)).
+  - The [fourth test](docs/trials/hand-test-4.md) passed. In all 10 runs, with two webcams, the program learned 12 to 16 of the 16
+    joints, no joint was wrong, and each fingertip that it found was right within 3.42 mm (limit 5).
+  - What was new: the program holds the lens at a usual value until both webcams are joined. Each webcam can lead the calculation.
+    A new check looks at the poses in which two neighboring joints both moved.
+  - Not solved: in 3 runs, one of the four fingertips was not found. A run took 41 to 105 minutes.
+- **After M6, 2026-12-31.** Work on other milestones, without a change of their status:
+  - M2: two different webcams learned the whole arm in [14 of 16 runs](docs/trials/two-different-webcams.md). A 4K webcam
+    [hardly helps](docs/trials/large-picture-test.md).
+  - M4: for motors that only count their steps, the program checks the start position after power-on, and looks for lost steps now and then
+    while driving ([method](docs/methods/lost-steps.md)). Tested in simulation only.
 
 ## Notes
 

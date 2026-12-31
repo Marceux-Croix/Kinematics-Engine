@@ -9,7 +9,8 @@ cargo run --release -p workbench -- --motors sim:leap --camera sim:front-poor --
 
 This choice only connects the simulated motors. The learning part of the program receives no information about the
 machine. Simulated arms work (all 20 runs with two webcams of 1920 x 1080 pixels in recommended positions, and 16 of 20 with one). A four-bar linkage (four bars joined in
-a ring) worked in 22 of 40 runs. The hand is not reliable, and small sliding parts do not work.
+a ring) worked in 22 of 40 runs. The hand worked in all 10 runs of its last
+test, with two webcams. Small sliding parts do not work.
 
 ![Drawings of a robot arm, a four-bar linkage and a robot hand, each with its learned joints as dots](../images/any-machine.svg)
 

@@ -1,7 +1,7 @@
 # Kinematics Engine Phase History
 
 This is what was built at each stage, newest first. The program now learns simulated robot arms from webcam pictures
-and moves them; closed rings of bars and a robot hand are only partly learned, sliding parts do not work, and no real
+and moves them; closed rings of bars are only partly learned, small sliding parts do not work, and no real
 machine has been driven.
 
 A joint is a place where two parts of a machine move against each other. Its axis is the line that it
@@ -9,6 +9,29 @@ turns about. The median error is the typical one: half of the errors are smaller
 of the arm when stretched out.
 
 ---
+
+## The robot hand passes its test, more kinds of webcams, safer steppers (2026-12-31)
+
+- **Result:** the [fourth hand test](trials/hand-test-4.md) passed. All 10 runs met every limit: 12 to 16 of 16 joints, no wrong
+  joint, and each fingertip that was found right within 3.42 mm. The robot hand milestone (M6) is complete in simulation.
+  [Two different webcams](trials/two-different-webcams.md) learned the whole arm in 14 of 16 runs. A
+  [4K webcam](trials/large-picture-test.md) hardly helps: 17 of 20 runs when it is sharp, 16 of 20 when it is cheap, and 16 of 20 with
+  1920 x 1080 pixels.
+- **Built:** the program holds a usual lens until the webcams are joined and the order of the joints is corrected
+  ([why](methods/calculation.md#several-cameras)). Another webcam leads the calculation when the first one does not explain the pictures. A
+  new [check](methods/checks.md#two-joints-that-do-not-explain-the-poses-in-which-both-moved) looks only at the poses in which
+  two neighboring joints both moved. The machine goes to planned poses without waiting for the point follower
+  ([next move](methods/next-move.md)). A machine whose motors only count their steps is not driven with a saved model until the pictures, or a
+  person, confirm its start position, and it looks for lost steps while it is driven ([method](methods/lost-steps.md)).
+- **Faults found and fixed:** in one run of the third hand test, the lens was free too early and went far away from the true one, so
+  nothing was learned. While the calculation was changed, the wrong webcam led in one recording and gave a hand with wrong joints that
+  counted as learned; the new check refuses such an answer. A look at a resting machine could use a picture from before it came to rest.
+- **Checked:** all complete recordings of the first three hand tests, and those of the sixth final test with two webcams, were calculated
+  again: no joint is wrong. All tests pass on macOS and Linux. Windows was checked before the last of these changes. Every page of the documentation was compared with the code and the
+  results.
+- **Open:** one of four fingertips is missing in some hands; learning takes long; four-bar linkages (paused); small sliding parts;
+  servos that turn more than once and MKS steppers lose their zero when switched off, and the program does not check that; no real webcam or
+  motor was tried.
 
 ## Two webcams, robot hand, real devices (2026-12-31)
 

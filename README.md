@@ -56,9 +56,13 @@ Every test so far used simulated machines. No real machine has been learned yet.
 |---|---|---|
 | Robot arms with six joints: the shapes of the SO-101, the Dobot CR10 and the Techman TM12 | **Yes, mostly** | **With two webcams** in recommended positions, the program learned the whole arm in all 20 runs of the last test. With one webcam it was 16 of 20. The pictures had 1920 x 1080 pixels |
 | Four-bar linkage: four connected bars, moved by one motor | **Partly** | It learned all bars in 22 of 40 runs, always correctly. In the others it said that it was not sure |
-| Robot hand with 16 motors | **Not reliably** | In 7 of 10 runs of the last test, the program learned at least 12 joints, and each fingertip was right within 5 mm. No joint was wrong |
+| Robot hand with 16 motors | **Yes, with two webcams** | In all 10 runs of the last test, the program learned at least 12 of the 16 joints. Each fingertip that it found was right within 3.5 mm, and no joint was wrong. In 3 runs it did not find one of the four fingertips |
 | Robot arm that slides along a rail | **Yes, in a first test** | It learned the slide in all eight runs. In one run it also stated a wrong joint at the end of the arm |
 | Small machine with parts that slide a few millimeters | **No** | Six runs, and the program did not learn a moving part |
+
+The hand needed four tests. After each one that failed, the causes were corrected, and the next test used new camera positions:
+
+<img src="docs/images/chart-hand.svg" alt="Bar chart of the robot hand tests. Runs that met every limit: first test 6 of 10, second test 6 of 10, third test 7 of 10, fourth test 10 of 10" width="100%">
 
 The program has no list of machine types, so other machines are possible in principle. Only the ones in this table have been
 tried.
@@ -100,7 +104,7 @@ The robots stood in front of quiet and busy backgrounds:
 | Find every joint | With two webcams in recommended positions, no run missed a joint. With one webcam, 4 of 20 runs did, and 9 of 20 with a small picture of 1280 x 720 pixels. Smooth parts that turn about their own length are the hardest | The program learns the last joint of smooth arms too |
 | Learn faster | At recommended positions, an arm took 12 minutes in a typical run of the last test with one webcam and 17 with two, but up to 40 and 43 minutes in a difficult one | Every arm takes at most 15 minutes |
 | Four-bar linkages | Every answer in the last test was right, but at recommended positions only 7 of 10 runs gave an answer with one webcam, and 5 of 10 with two | At least 8 of 10 runs give an answer, and no answer is wrong |
-| Robot hands | 7 of 10 runs in the last test. They took 24 to 190 minutes. One run learned nothing, one did not end within 4 hours, and in one a fingertip was off by 8.5 mm | Every run finds at least 12 joints, and each fingertip is right within 5 mm |
+| Robot hands | All 10 runs of the last test met every limit. But in 3 of them one of the four fingertips was not found, and a run took 41 to 105 minutes | The program finds all four fingertips in every run, and needs less time |
 | Small parts that slide | Six runs, and no moving part was learned. A large slide, a rail under an arm, was learned | The program learns small sliding parts from webcam pictures |
 | Windows | It builds there with free tools, all tests pass, and it learns a simulated arm. No real webcam or motor was tried | A real webcam and a real motor work on Windows |
 
@@ -160,7 +164,7 @@ where the robot moves. [More about safety](docs/guide/safety.md)
 
 ## Plan
 
-<img src="docs/images/roadmap.svg" alt="Thirteen steps from the first test to a real robot. The first two and the steps for driving are done, four are partly done, and the others have not started" width="100%">
+<img src="docs/images/roadmap.svg" alt="Thirteen steps from the first test to a real robot. The first two, the steps for driving and the robot hand are done, three are partly done, and the others have not started" width="100%">
 
 [The steps and their tests](ROADMAP.md) · [Why this project exists](BIG_IDEA.md)
 

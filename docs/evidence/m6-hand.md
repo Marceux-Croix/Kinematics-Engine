@@ -1,9 +1,9 @@
 # Learning a robot hand from two webcams (2026-12-29)
 
-**Newer results.** Three tests with ten runs each followed on 2026-12-31. In the [third one](../trials/hand-test-3.md), 7
-of 10 runs met every limit and no joint was wrong. This page describes the first four runs, with an older program.
+**Newer results.** Four tests with ten runs each followed on 2026-12-31. The [fourth one](../trials/hand-test-4.md) passed: all
+10 runs met every limit, and no joint was wrong. This page describes the first four runs, with an older program.
 
-The program tried to learn a simulated robot hand with 16 motors. It is not reliable yet: four runs learned 14,
+The program tried to learn a simulated robot hand with 16 motors. It was not reliable then: four runs learned 14,
 12, 11 and 0 joints, and no answer was wrong.
 
 The hand has the shape of the real LEAP hand: four fingers, with one motor for each joint. A **joint** is a place
@@ -11,7 +11,7 @@ where two parts of a finger bend against each other. The program had no descript
 
 The goal is that the program knows where each fingertip is within 5 mm. The first run found three of four fingertips
 within 2.71 mm. Two other runs also found three, but with errors of up to 17.21 mm and 27.43 mm. This stage of
-[the roadmap](../../ROADMAP.md) (M6) is therefore only partly done (PARTIAL).
+[the roadmap](../../ROADMAP.md) (M6) was therefore only partly done (PARTIAL) at that time.
 
 ![The simulated robot hand](new-machines/leap.jpg)
 

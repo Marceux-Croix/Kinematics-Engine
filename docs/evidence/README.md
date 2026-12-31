@@ -2,7 +2,7 @@
 
 The program moves a robot arm or another machine, watches it with webcams, and learns how it is built. In most
 tests it learned simulated robot arms, but it did not learn everything: small sliding parts, many closed rings of bars
-and some runs of a robot hand stayed partly or fully not learned. No real machine has been driven.
+and some fingers of a robot hand stayed not learned. No real machine has been driven.
 
 All machines are simulated, with the shapes of real ones. The one exception is a recording of a real arm, the
 SO-101, used to test the part of the program that follows spots from picture to picture (the tracker).
@@ -19,7 +19,7 @@ Each row below is one group of tests.
 | A small simulated machine with sliding parts (2026-12-29) | Does not work: it found the motors, but learned no moving part from webcam pictures in six runs | [Sliding parts](m4-sliding-parts.md) |
 | An arm on a sliding rail, one and two webcams (2026-12-30) | The program learned the rail in all eight runs. One run also states a wrong joint at the end of the arm | [Arm on a rail](m4-arm-on-a-rail.md) |
 | Four bars joined in a closed ring with one motor (2026-12-29) | More than half stayed not learned | [Four-bar rings](m5-four-bar.md) |
-| A robot hand with 16 motors (2026-12-31) | Not reliable: 7 of 10 runs in the last test met every limit, and no joint was wrong | [Last test](../trials/hand-test-3.md), [first runs](m6-hand.md) |
+| A robot hand with 16 motors (2026-12-31) | All 10 runs of the last test met every limit, and no joint was wrong. In 3 runs, one of the four fingertips was not found | [Last test](../trials/hand-test-4.md), [first runs](m6-hand.md) |
 | Following spots on a real SO-101 (2026-12-28) | For turns up to 30 degrees, the simulation was not easier than the real recording | [Below](#the-point-tracker-on-a-real-so-101-2026-12-28) |
 
 A **joint** is a place where two parts of a machine move against each other.

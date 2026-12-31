@@ -2,8 +2,8 @@
 
 In the simulation, the program learned the whole robot arm in all 20 runs of the last test with two webcams of 1920 x 1080
 pixels in recommended positions, and nothing was wrong. **Two webcams are what we recommend.** With one webcam it was 16 of 20, and
-in one of 30 runs a joint was wrong. With one small picture of 1280 x 720 pixels it was only 11 of 20. For other machines it is not
-reliable yet.
+in one of 30 runs a joint was wrong. With one small picture of 1280 x 720 pixels it was only 11 of 20. A robot hand with 16 motors
+met every limit in all 10 runs of its last test. Four-bar linkages and small sliding parts are not reliable yet.
 
 All tests used simulated machines and simulated webcams. The robots have the shape of real products, and the pictures have the
 faults of a cheap webcam: noise, blur, unstable focus and compression. No test with a real robot has been done yet.
@@ -108,10 +108,17 @@ runs. Both faults were corrected after the tests. The chart shows the first four
 
 | Machine | Result | Report |
 |---|---|---|
-| Robot hand with 16 motors, two webcams | Not reliable yet. In the last test, 7 of 10 runs met every limit: at least 12 joints, and each fingertip right within 5 mm. No joint was wrong. One run learned nothing, one did not end, and one missed the fingertip limit (8.49 mm). The two tests before it also failed, with wrong joints | [First](../trials/hand-test.md), [second](../trials/hand-test-2.md) and [third test](../trials/hand-test-3.md), [earlier runs](../evidence/m6-hand.md) |
+| Robot hand with 16 motors, two webcams | The fourth test passed: all 10 runs met every limit. The program learned 12 to 16 joints, no joint was wrong, and each fingertip that it found was right within 3.42 mm (limit 5 mm). In 3 runs, one of the four fingertips was not found. The three tests before it failed | [Fourth test](../trials/hand-test-4.md); [first](../trials/hand-test.md), [second](../trials/hand-test-2.md) and [third](../trials/hand-test-3.md); [earlier runs](../evidence/m6-hand.md) |
 | Four-bar linkage, one motor | 22 of 40 runs gave an answer, and all of them were right: the joints without a motor were at most 0.78 degrees wrong (requirement: 2 degrees). At recommended positions, 7 of 10 runs gave an answer with one webcam and 5 of 10 with two (requirement: 8 of 10). In the other runs the program was not sure | [Test](../trials/four-bar-test.md) |
 | Robot arm on a sliding rail | The program learned the slide in all eight runs; its direction was at most 1.23 degrees wrong. The SO-101 was learned completely in three of four runs, the CR10 in none. One CR10 run states a wrong joint (8.5 degrees) | [Rail](../evidence/m4-arm-on-a-rail.md) |
 | Small machine with sliding jaws and a roller | It does not work. In six runs the program found the motors, the pump, the heater and the sensors, but it did not learn any moving part | [Sliding parts](../evidence/m4-sliding-parts.md) |
+
+### The robot hand, test by test
+
+![Runs that met every limit: first test 6 of 10, second test 6 of 10, third test 7 of 10, fourth test 10 of 10](../images/chart-hand.svg)
+
+Each test had ten new camera positions, and the limits stayed the same: no wrong joint, at least 12 joints, and each fingertip right
+within 5 mm. After each failed test, the causes were corrected.
 
 ## Driving
 
@@ -137,8 +144,8 @@ Measured with one webcam on 4 processor cores of a server. The goal is 15 minute
 | Sixth test, one webcam of 1920 x 1080 pixels, recommended camera positions | server of the sixth test | about 12 minutes | up to 40 minutes |
 | Sixth test, two webcams of 1920 x 1080 pixels, recommended camera positions | server of the sixth test | about 17 minutes | up to 43 minutes |
 
-A robot hand took 24 to 190 minutes in the last test, and one of ten runs did not end within four hours. The servers did
-other work at the same time.
+A robot hand took 41 to 105 minutes in the last test, and 79 minutes in the middle. In the test before it, runs took 24 minutes to
+more than four hours. The servers did other work at the same time.
 
 ## Known problems
 
@@ -155,6 +162,8 @@ other work at the same time.
   joints.
 - **One webcam.** In the last test, one webcam of 1920 x 1080 pixels missed a joint in 4 of 20 runs at recommended positions, and one of
   1280 x 720 pixels in 9 of 20. Two webcams missed none.
+- **A hand with a missing finger.** In 3 of 10 runs, the program did not find one of the four fingertips. It says which joints it is not
+  sure of.
 - **Small sliding parts.** They move only a few pixels in the picture, which is not enough.
 - **Weights are rough estimates.** The program can estimate the weight of each part from the motors. This was tested in simulation
   only: how accurate it is on a real arm is not known. There, most parts were within about 40% of the true weight, but very light parts
