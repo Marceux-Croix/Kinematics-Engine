@@ -65,11 +65,9 @@ fn roughness(blur: f64) -> f64 {
 mod tests {
     use super::*;
     use crate::{
-        Track,
         init::fine_options,
-        residuals::{Motions, predicted},
         solver::solve,
-        test_arm::{JOINTS, arm},
+        test_arm::{JOINTS, arm, pictures},
     };
 
     /// A rough place. It slips by this many pixels.
@@ -78,31 +76,12 @@ mod tests {
     /// What the camera sees of the small arm. The points of the last part slip to the right by
     /// `slip` pixels while its joint turns to the end.
     fn seen(fit: &Fit, slip: f64) -> Observations {
-        let turn = |pose: usize, joint: usize| 0.5 * ((pose * 7 + joint * 3) as f64).sin();
-        let mut motors = vec![vec![0.0; JOINTS]];
-        motors.extend((1..40).map(|pose| (0..JOINTS).map(|joint| turn(pose, joint)).collect()));
-        let mut seen = Observations {
-            picture_sizes: vec![[1280.0, 720.0]],
-            tracks: vec![Track::new(0, vec![Some([0.0; 2]); motors.len()]); fit.points.len()],
-            motors,
-        };
-        let motions = Motions::new(fit, &seen);
-        let farthest = seen.motors.iter().map(|m| m[JOINTS - 1].abs());
-        let farthest = farthest.fold(0.0, f64::max);
-        let mut pixels: Vec<Vec<_>> = vec![];
-        for track in 0..fit.points.len() {
+        let mut seen = pictures(fit, |track, turn| {
             let is_last = fit.structure.link_of_track[track] == Some(JOINTS - 1);
-            let own = (0..seen.motors.len()).map(|pose| {
-                let place = predicted(fit, &seen, &motions, track, pose)?;
-                let share = seen.motors[pose][JOINTS - 1] / farthest;
-                let off = if is_last { slip * share } else { 0.0 };
-                Some([place.x + off, place.y])
-            });
-            pixels.push(own.collect());
-        }
-        for (track, pixels) in seen.tracks.iter_mut().zip(pixels) {
-            track.blur = vec![BLUR; pixels.len()];
-            track.pixels = pixels;
+            [if is_last { slip * turn } else { 0.0 }, 0.0]
+        });
+        for track in &mut seen.tracks {
+            track.blur = vec![BLUR; track.pixels.len()];
         }
         seen
     }

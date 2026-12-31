@@ -108,7 +108,7 @@ A small error of a point turns the axis of a small part much more than that of a
 wrong axis, so the check above sees nothing.
 
 **In:** the finished machine, the cameras and the followed points. **Out:** for each joint, whether the picture shows
-too little of its part. There are two tests, and one of them is enough to refuse the joint.
+too little of its part. There are three tests, and one of them is enough to refuse the joint.
 
 **First test: the size of the part**
 
@@ -132,8 +132,22 @@ and by more than one pixel.
    the [calculation](calculation.md), because small errors change the answer in proportion.
 4. If the largest of the four turns is more than 3 degrees, the picture shows too little of the part.
 
+**Third test: points that drift together**
+
+Points on a smooth part can also slide along it while their places look sharp. The axis then turns until it fits most of
+this drift. The rest of the drift stays visible: whenever the joint is near one position, the points miss in the same
+direction.
+
+1. The program divides the way of the joint into 12 equal pieces.
+2. For each piece it takes the differences between seen and calculated places of all points on the part. One step of the
+   [calculation](calculation.md) tells how far these differences pull the axis. Random errors in a piece cancel, and a
+   common drift does not.
+3. It adds the squares of the 12 pulls and takes the root.
+4. The axis took up more of the drift than the rest shows, so this turn counts 5 times. If the result is more than 3
+   degrees, the picture shows too little of the part.
+
 More moves do not make a part larger or its surface richer, so the program does not look at the joint again for this reason
-alone. Both tests leave out joints that slide, and joints whose axes a closed loop or gears hold.
+alone. All tests leave out joints that slide, and joints whose axes a closed loop or gears hold.
 
 **Why the first test exists.** In one run of the [fourth final test](../trials/scene-trial-exam-4.md), a joint counted as
 learned but was off by 5.94 degrees. The arm was far away in a picture 1280 pixels wide, and the points of the part were
@@ -151,7 +165,19 @@ them: the wrong joint, and two that were right within 0.8 degrees. A first versi
 the [fifth final test](../trials/scene-trial-exam-5.md) it refused 6 joints that were right within 1.9 degrees, so it was
 replaced after that test.
 
-**Files:** `crates/estimator/src/picture_size.rs`, `crates/estimator/src/common_slip.rs`
+**Why the third test exists.** In a run of an industrial arm on a rail with two webcams, the fifth joint of the arm counted
+as learned but was off by 8.5 degrees. Its points slid along the part by about 1 pixel, and at times by more than 5. With
+exact places for the points on this part, the same calculation was off by 0.5 degrees. Most of the places looked sharp,
+so the second test told only 0.3 degrees, and the parts of the data differed by 1.9 degrees. The third test gives 4.1
+degrees and refuses the joint.
+
+**How far to trust the third test.** The factor of 5 comes from few cases: three joints that were off by 5.3 to 9.4
+degrees, for which the test gives 4.1 to 5.8 degrees. Two of them were already refused by another check. The other 116
+joints that counted as learned in the same 21 recordings were right within 3.3 degrees, and the test gives at most 2.0
+degrees for them.
+
+**Files:** `crates/estimator/src/picture_size.rs`, `crates/estimator/src/common_slip.rs`,
+`crates/estimator/src/shared_drift.rs`
 
 ## Is there a second answer?
 

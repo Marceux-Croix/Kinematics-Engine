@@ -253,14 +253,21 @@ almost as well.
    uses only the arm with these two joints, which is faster.
 3. A quick look uses every third position. An order that is worse there by more than 5 clear wins is left out. A clear
    win is the larger one of 1% of the error and 12 squared standard deviations of the point error.
-4. For the other orders the program uses all positions. It takes the best clear winner of each arm, calculates the whole
-   machine again and starts again at step 1, until no order wins.
+4. For the other orders the program uses all positions. It starts twice, from the changed machine and from the answer
+   of the quick look, and keeps the answer with the smaller error. It takes the best clear winner of each arm,
+   calculates the whole machine again and starts again at step 1, until no order wins.
 
 Two joints that a closed loop or gears tie together keep their order.
 
 **Why this step exists.** In a run with a hand of 16 joints and two webcams, three of four fingers got their second and
 third joints in the wrong order, and most of these joints counted as learned. The error of that answer was 2.3 times as
 large as the error with the right order, but the quick correction could not find it.
+
+**Why it starts twice.** The axes of the changed machine still belong to the other order, so the calculation can run
+away from them. In a run of an industrial arm with one webcam near the table, the first two joints were in the wrong
+order. The quick look did not rule out the right order. The calculation with all positions then ran away to a useless
+lens, so the wrong order stayed, and the second joint counted as learned but was off by 16.2 degrees. With the second
+start, the right order wins and this joint is off by 0.6 degrees.
 
 **File:** `crates/estimator/src/settle_order.rs`
 
