@@ -1,7 +1,7 @@
 # Test results in pictures and numbers
 
 The program moves a robot arm or another machine, watches it with webcams, and learns how it is built. In most
-tests it learned simulated robot arms, but it did not learn everything: sliding parts, many closed rings of bars
+tests it learned simulated robot arms, but it did not learn everything: small sliding parts, many closed rings of bars
 and one run of a robot hand stayed partly or fully not learned. No real machine has been driven.
 
 All machines are simulated, with the shapes of real ones. The one exception is a recording of a real arm, the
@@ -16,6 +16,7 @@ Each row below is one group of tests.
 | Add-on programs, the window, work with no network and no graphics card (2026-12-29) | All checks passed. Some used a small test add-on or made test data | [Add-ons and window](m3-m4-acceptance.md), [graphics card](p3-no-graphics-card.md) |
 | Windows (2026-12-29) | Learning works. Some tests failed or were not run | [Windows](p4-windows.md) |
 | A small simulated machine with sliding parts (2026-12-29) | Does not work: it found the motors, but learned no moving part from webcam pictures in six runs | [Sliding parts](m4-sliding-parts.md) |
+| An arm on a sliding rail, one and two webcams (2026-12-30) | The program learned the rail in all four runs that ended. Four other runs did not finish | [Arm on a rail](m4-arm-on-a-rail.md) |
 | Four bars joined in a closed ring with one motor (2026-12-29) | More than half stayed not learned | [Four-bar rings](m5-four-bar.md) |
 | A robot hand with 16 motors (2026-12-29) | Not reliable: one run learned most of the hand, a later run learned nothing | [Robot hand](m6-hand.md) |
 | Following spots on a real SO-101 (2026-12-28) | For turns up to 30 degrees, the simulation was not easier than the real recording | [Below](#the-point-tracker-on-a-real-so-101-2026-12-28) |
