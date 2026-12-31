@@ -22,6 +22,7 @@ mod exact;
 mod identity;
 mod judge;
 mod passive;
+mod stand;
 mod timed;
 mod tips;
 

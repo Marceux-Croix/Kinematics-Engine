@@ -202,7 +202,6 @@ impl Exam {
         let place = Place {
             camera: judge,
             too_near: farther,
-            shift,
         };
         (verdicts, place)
     }
@@ -214,8 +213,6 @@ pub struct Place {
     pub camera: usize,
     /// By what share the learned machine is too near.
     pub too_near: f64,
-    /// Brings the learned places, in the frame of the camera, to their real distance.
-    pub shift: Vector3<f64>,
 }
 
 /// Sums for the size `s` that brings `s * (motion p - turn p)` nearest to the real shifts.

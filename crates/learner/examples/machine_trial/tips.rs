@@ -3,10 +3,11 @@
 //!
 //! One length is given, as a person would measure it: the distance between the two known
 //! axes that are the farthest apart. An end is the followed point on the last link of a branch
-//! that is the farthest from the axis of that link. The machine stands where the judge found it:
-//! an error of its distance from the camera would mark a spot beside the real end.
+//! that is the farthest from the axis of that link. The machine is moved to its real distance
+//! from the camera (see `stand`): an error of it would mark a spot beside the real end.
 
 use crate::judge::{Exam, Place, Verdict, learned_poses};
+use crate::stand::{Moved, distance};
 use mechanism::{CameraModel, Mechanism};
 use nalgebra::{Isometry3, Point3, Vector3};
 
@@ -50,7 +51,28 @@ pub fn tip_errors(
     let size = length / seems;
     let eye = learned.cameras[stands.camera].pose.value.inverse();
     let camera = cameras[stands.camera].pose.value;
-    let to_world = |place: Point3<f64>| camera * ((eye * place + stands.shift) * size);
+    let moves: Vec<_> = known()
+        .flat_map(|verdict| {
+            let places = learned.links[verdict.learned].points.iter();
+            let places: Vec<_> = places.map(|point| point.value).collect();
+            let tests = exam.moves.iter().zip(&exam.poses);
+            let first = &first;
+            tests.flat_map(move |(moves, truth)| {
+                let there = learned_poses(learned, reference, moves)[verdict.learned];
+                let start = exam.start.link_poses[verdict.link];
+                let real =
+                    camera.inverse() * truth.link_poses[verdict.link] * start.inverse() * camera;
+                let seen = move |place: Point3<f64>| Point3::from((eye * place).coords * size);
+                places.clone().into_iter().map(move |place| Moved {
+                    from: seen(first[verdict.learned] * place),
+                    to: seen(there * place),
+                    real,
+                })
+            })
+        })
+        .collect();
+    let farther = distance(&moves);
+    let to_world = |place: Point3<f64>| camera * ((eye * place) * size + farther);
 
     let millimeters = real
         .millimeters_per_unit
