@@ -1,11 +1,10 @@
 # Windows check (2026-12-31)
 
-The program was built on Linux for Windows and tested on a Windows Server 2025 computer. In the fourth and last check, on
-2026-12-31, all tests passed except one that could not run there, because it needs the Rust compiler. The program also
-learned a simulated robot arm with the neural network that follows spots, without an extra Microsoft library. The
-earlier checks found faults, which are corrected.
+The program builds on Windows with free tools, and all its tests pass there. It also learned a simulated robot arm with the
+neural network that follows spots, without an extra Microsoft library. The checks ran on Windows Server 2025 computers.
+Earlier checks found faults, which are corrected.
 
-No real webcam, no real motor and no build on Windows itself was tried.
+No real webcam and no real motor was tried on Windows.
 
 ## First check
 
@@ -71,10 +70,30 @@ Why 28 tests failed, and what the repeats showed:
 | 1 test that compares the two engines of the neural network | It needs the Microsoft library | With the library, all 7 tests pass |
 | 1 test in which one command builds an add-on (`new_plugin`) | It needs the Rust compiler | Not repeated |
 
+## Fifth check: built on Windows itself (2026-12-31)
+
+The four checks before used programs that were built on Linux. This time a fresh Windows computer got the source code from
+GitHub, the Rust compiler and a C compiler, and built everything itself.
+
+| What was tested | Result |
+| --- | --- |
+| Building the whole program | Works, in 5.5 minutes on 16 processors |
+| All tests except those of the learning and the calculation, which passed in the fourth check | 637 passed. One of them, the comparison of the two engines of the neural network, first failed, and passed after the Microsoft library was installed |
+| One command builds an add-on (`new_plugin`), for all four kinds of add-ons | Pass. This test had never run on Windows before |
+
+### Build it on Windows
+
+1. Install Rust from <https://rustup.rs> with the host `x86_64-pc-windows-gnu`. It needs no Microsoft build tools.
+2. Install [MSYS2](https://www.msys2.org) and in it the package `mingw-w64-x86_64-gcc`. One library of the program has a
+   few parts in C. Put the folder `C:\msys64\mingw64\bin` into the `PATH`.
+3. Optional: `scripts\get-runtime.ps1` fetches the faster library for the neural network. It needs the Microsoft Visual
+   C++ Redistributable.
+4. `cargo build --workspace`
+
 ## Conditions
 
-- The test computer: 8 processors (AMD EPYC), 16 in the fourth check, no graphics card. No Rust, no compiler and no camera installed.
-- The programs were built on Linux (`x86_64-pc-windows-gnu`) and copied to it with the test data.
+- The test computer: 8 processors (AMD EPYC), 16 in the fourth and the fifth check, no graphics card. Except in the fifth check, no Rust, no compiler and no camera installed.
+- In the first four checks, the programs were built on Linux (`x86_64-pc-windows-gnu`) and copied to it with the test data.
 - In the second check, the last build step on Ubuntu 24.04 (the linker) made programs that ended at once, until it
   was told to load them at a fixed address. A build on Windows itself does not use that linker.
 

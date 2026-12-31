@@ -175,8 +175,8 @@ arm that looks real. The first results on real robot shapes are in
   - One webcam did not pass. With 1920 x 1080 pixels it learned all six joints in 16 of 20 runs, but one joint was wrong
     by 16 degrees, at a random position. With 1280 x 720 pixels it was 11 of 20 (limit 16).
   - Learning took 17 minutes in a typical run with two webcams, and up to 43 (limit 15).
-  - Works on Windows: the program learned an arm with the neural network, and all tests pass except one, which needs the Rust
-    compiler ([Windows check](docs/evidence/p4-windows.md)).
+  - Works on Windows: the program builds there, all tests pass, and it learned an arm with the neural
+    network ([Windows check](docs/evidence/p4-windows.md)).
 - **M4 (a different machine), 2026-12-31, PARTIAL.**
   - Works: an arm on a rail. The program learned the slide in all [eight runs](docs/evidence/m4-arm-on-a-rail.md). In one
     of them another joint was wrong by 8.5 degrees.

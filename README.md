@@ -101,7 +101,7 @@ The robots stood in front of quiet and busy backgrounds:
 | Four-bar linkages | Every answer in the last test was right, but at recommended positions only 7 of 10 runs gave an answer with one webcam, and 5 of 10 with two | At least 8 of 10 runs give an answer, and no answer is wrong |
 | Robot hands | 7 of 10 runs in the last test. They took 24 to 179 minutes. One run learned nothing, one did not end within 4 hours, and in one a fingertip was off by 8.5 mm | Every run finds at least 12 joints, and each fingertip is right within 5 mm |
 | Small parts that slide | Six runs, and no moving part was learned. A large slide, a rail under an arm, was learned | The program learns small sliding parts from webcam pictures |
-| Windows | It learns a simulated arm there, and all tests pass except one, which builds an add-on and needs the Rust compiler. No real webcam or motor was tried | The last test passes too, and a webcam and a motor work on Windows |
+| Windows | It builds there with free tools, all tests pass, and it learns a simulated arm. No real webcam or motor was tried | A real webcam and a real motor work on Windows |
 
 **Not started**
 
@@ -165,8 +165,8 @@ where the robot moves. [More about safety](docs/guide/safety.md)
 
 ## For developers
 
-The program is written in Rust, and its window in TypeScript. It runs on macOS, Linux and Windows. On Windows, the
-tool that builds add-ons [has not been tested](docs/evidence/p4-windows.md).
+The program is written in Rust, and its window in TypeScript. It runs on macOS, Linux and
+[Windows](docs/evidence/p4-windows.md#build-it-on-windows).
 
 [How the program is built](ARCHITECTURE.md) · [Write an add-on](docs/PLUGINS.md) · [The complete design](docs/DESIGN.md)
 

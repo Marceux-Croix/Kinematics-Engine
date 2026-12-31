@@ -24,7 +24,7 @@ of the arm when stretched out.
   the program notices [lost steps](methods/lost-steps.md) in the pictures. New checks refuse a joint whose points drift
   along the part, two joints in an unclear order, and a finger that only one webcam sees
   ([checks](methods/checks.md)). The calculation needs half of the processor time.
-- **Windows:** all tests pass except one that needs the Rust compiler, and an arm was learned with the neural network
+- **Windows:** the program builds there with free tools, all tests pass, and an arm was learned with the neural network
   ([Windows check](evidence/p4-windows.md)).
 - **Faults found and fixed:** two joints in the wrong order counted as learned; one webcam alone gave each finger of a
   hand its own size, and all of it counted as learned; the program crashed when a webcam seemed to move during the
