@@ -1,11 +1,11 @@
 # Learning an arm on a sliding rail (2026-12-30)
 
-**Result: the program learned the slide in all four runs that ended.** It said "slides" for the rail motor and was
-sure of it, and the direction of the rail was wrong by at most 1.23 degrees. Of the other four planned runs, two were
-stopped and two did not start, because the time ran out. They say nothing. The CR10 has only one finished run.
+**Result: the program learned the slide in all eight runs, but one run states a wrong joint.** In every run it said
+"slides" for the rail motor and was sure of it, and the direction of the rail was wrong by at most 1.23 degrees. In run
+8 it was also sure of a joint near the end of the arm that is wrong by 8.5 degrees (see [below](#the-wrong-joint-in-run-8)).
 
-This shows that the program can learn a slide that moves something large. It does not change the result for
-[the small sliding jaws](m4-sliding-parts.md), which move only a few pixels and are not learned.
+The SO-101 was learned completely in three of its four runs. The CR10 was not learned completely in any run: the part at
+its end is small, and the program saw too little of its motion.
 
 The program was told nothing about the rail. No part of the program that learns was changed for this test.
 
@@ -21,16 +21,16 @@ Each machine has seven moving parts.
 | 2 | SO-101 on a rail | 1 | 1002 | 5 | 0 | 2 | 0.55 degrees | 0.09% | 0.28 degrees |
 | 3 | CR10 on a rail | 1 | 1001 | 4 (5) | 1 (0) | 2 | 1.23 degrees | 0.40% | 2.01 degrees |
 | 4 | SO-101 on a rail | 2 | 1001 | 7 | 0 | 0 | 0.06 degrees | 0.01% | 0.31 degrees |
-| 5 | CR10 on a rail | 1 | 1002 | not finished | | | | | |
-| 6 | SO-101 on a rail | 2 | 1002 | not run | | | | | |
-| 7 | CR10 on a rail | 2 | 1001 | not run | | | | | |
-| 8 | CR10 on a rail | 2 | 1002 | not finished | | | | | |
+| 5 | CR10 on a rail | 1 | 1002 | 4 | 0 | 3 | 1.03 degrees | 0.24% | 0.80 degrees |
+| 6 | SO-101 on a rail | 2 | 1002 | 7 | 0 | 0 | 0.17 degrees | 0.01% | 0.59 degrees |
+| 7 | CR10 on a rail | 2 | 1001 | 5 | 0 | 2 | 0.39 degrees | 0.02% | 2.44 degrees |
+| 8 | CR10 on a rail | 2 | 1002 | 5 | **1** | 1 | 0.18 degrees | 0.01% | 8.50 degrees |
 
 - **Error of direction** is the angle between the learned and the true axis of a joint. "Arm" means the six joints
   above the rail, and only those that the program was sure of.
 - **Error of motion** is how far the learned carriage is from the true one in 20 new poses, as a share of the size of
   the machine.
-- Runs 5 and 8 were stopped while the program still moved the machine and looked at it. They printed no result.
+- Runs 5 to 8 ran later, on a server and with a newer version of the program.
 
 What the program said, and how long it took:
 
@@ -40,8 +40,19 @@ What the program said, and how long it took:
 | 2 | the surface is too plain to follow; add a sticker or a few pen marks | 12 minutes | 26 minutes |
 | 3 | the surface is too plain to follow; for the last motor, the camera sees too little move | 14 minutes | 56 minutes |
 | 4 | nothing, all parts are learned | 6 minutes | 43 minutes |
+| 5 | the surface is too plain to follow; add a sticker or a few pen marks | 15 minutes | 45 minutes |
+| 6 | nothing, all parts are learned | 8 minutes | 83 minutes |
+| 7 | the surface is too plain to follow; add a sticker or a few pen marks | 12 minutes | 111 minutes |
+| 8 | nothing about the wrong joint | 12 minutes | 101 minutes |
 
 The time of the whole trial is from a computer that did other work at the same time. It is not a measure of speed.
+
+## The wrong joint in run 8
+
+Run 8 had two webcams. The joint of motor 6 is wrong by 8.5 degrees in direction, and the program was sure of it. The
+part that motor 7 turns lies directly behind it, and the program did not see that motor 7 moves anything. Nine of the 40
+spots that it followed on the part of motor 6 really lie on that next part. They also moved with motor 7, which is
+the probable cause of the wrong axis.
 
 ## The part that was 29 degrees wrong in run 3
 
