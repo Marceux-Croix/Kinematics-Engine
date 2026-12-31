@@ -5,7 +5,7 @@ took the joints of some fingers in the wrong order. Two other runs did not end w
 the program learned 14 to 16 of the 16 joints, nothing was wrong, and each fingertip that it found was right within 5
 mm.
 
-The fault is corrected since. A [second](hand-test-2.md) and a [third test](hand-test-3.md) with new camera positions follow.
+The fault is corrected since. A [second](hand-test-2.md) and a [third test](hand-test-3.md) with new camera positions followed.
 
 ## Result
 

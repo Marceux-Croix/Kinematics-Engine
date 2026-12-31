@@ -99,7 +99,7 @@ runs. Both faults were corrected after the tests. The chart shows the first four
 
 | Machine | Result | Report |
 |---|---|---|
-| Robot hand with 16 motors, two webcams | Not reliable yet. Four runs learned 14, 12, 11 and 0 joints. No answer was wrong. The requirement is a fingertip error of at most 5 mm. The best run met it for three of four fingertips (largest error 2.71 mm). The others did not (largest error 27.43 mm) | [Hand](../evidence/m6-hand.md) |
+| Robot hand with 16 motors, two webcams | Not reliable yet. In the last test, 7 of 10 runs met every limit: at least 12 joints, and each fingertip right within 5 mm. No joint was wrong. One run learned nothing, one did not end, and one missed the fingertip limit (8.49 mm). The two tests before it also failed, with wrong joints | [First](../trials/hand-test.md), [second](../trials/hand-test-2.md) and [third test](../trials/hand-test-3.md), [earlier runs](../evidence/m6-hand.md) |
 | Four-bar linkage, one motor | 22 of 40 runs gave an answer, and all of them were right: the joints without a motor were at most 0.78 degrees wrong (requirement: 2 degrees). At recommended positions, 7 of 10 runs gave an answer with one webcam and 5 of 10 with two (requirement: 8 of 10). In the other runs the program was not sure | [Test](../trials/four-bar-test.md) |
 | Robot arm on a sliding rail | The program learned the slide in all eight runs; its direction was at most 1.23 degrees wrong. The SO-101 was learned completely in three of four runs, the CR10 in none. One CR10 run states a wrong joint (8.5 degrees) | [Rail](../evidence/m4-arm-on-a-rail.md) |
 | Small machine with sliding jaws and a roller | It does not work. In six runs the program found the motors, the pump, the heater and the sensors, but it did not learn any moving part | [Sliding parts](../evidence/m4-sliding-parts.md) |
@@ -128,7 +128,8 @@ Measured with one webcam on 4 processor cores of a server. The goal is 15 minute
 | Sixth test, one webcam of 1920 x 1080 pixels, recommended camera positions | server of the sixth test | about 12 minutes | up to 40 minutes |
 | Sixth test, two webcams of 1920 x 1080 pixels, recommended camera positions | server of the sixth test | about 17 minutes | up to 43 minutes |
 
-A robot hand needed 69 to 148 minutes. The longest run shared the server with other tests.
+A robot hand took 24 to 190 minutes in the last test, and one of ten runs did not end within four hours. The servers did
+other work at the same time.
 
 ## Known problems
 

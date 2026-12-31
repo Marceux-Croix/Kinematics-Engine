@@ -1,5 +1,8 @@
 # Learning a robot hand from two webcams (2026-12-29)
 
+**Newer results.** Three tests with ten runs each followed on 2026-12-31. In the [third one](../trials/hand-test-3.md), 7
+of 10 runs met every limit and no joint was wrong. This page describes the first four runs, with an older program.
+
 The program tried to learn a simulated robot hand with 16 motors. It is not reliable yet: four runs learned 14,
 12, 11 and 0 joints, and no answer was wrong.
 

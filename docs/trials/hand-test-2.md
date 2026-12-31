@@ -1,11 +1,52 @@
-# Second test of a robot hand (plan)
+# Second test of a robot hand
 
-This test shows how often the present program learns a robot hand. The [first test](hand-test.md) found a fault: in one
-run the joints of three fingers were in the wrong order and still counted as learned. The program was corrected with the
-recording of that run. So only new runs can show whether the correction holds. The rules below were written on 2026-12-31,
-before any run. The results come onto this page.
+**The test failed** (2026-12-31). In run 1404, the program reported all 16 joints as learned, and all 16 were wrong: the
+directions were right, but the fingers were in the wrong places. Run 1410 did not end within four hours. In the eight
+other runs no joint was wrong, but two of them missed the limit for the fingertips. Both the program and its check had a
+fault, and both are corrected since. A [third test](hand-test-3.md) with new camera positions followed.
 
-## Test rules
+## Result
+
+Each row is one run. The hand has 16 joints. "Wrong" joints were reported as learned and are off by more than 5 degrees.
+The last column is the worst fingertip error of the same recording, calculated again with the corrected program and
+measured with the corrected check. Run 1410 has no complete recording.
+
+| Run | Joints learned | Not learned | Wrong | Fingertips found | Fingertip error, median | Fingertip error, worst | Time | Worst, corrected |
+|---|---|---|---|---|---|---|---|---|
+| 1401 | 15 | 0 | 0 | 4 of 4 | 0.81 mm | 2.59 mm | 32 minutes | 1.33 mm |
+| 1402 | 15 | 0 | 0 | 4 of 4 | 1.09 mm | 3.07 mm | 170 minutes | 1.58 mm |
+| 1403 | 16 | 0 | 0 | 4 of 4 | 0.86 mm | 3.02 mm | 143 minutes | 1.45 mm |
+| 1404 | 0 | 0 | **16** | 4 of 4 | 159.66 mm | **503.89 mm** | 73 minutes | 4.78 mm |
+| 1405 | 16 | 0 | 0 | 4 of 4 | 1.10 mm | 3.77 mm | 119 minutes | 2.06 mm |
+| 1406 | 16 | 0 | 0 | 4 of 4 | 2.13 mm | **6.67 mm** | 31 minutes | 1.78 mm |
+| 1407 | 15 | 1 | 0 | 3 of 4 | 5.79 mm | **17.57 mm** | 58 minutes | 1.96 mm |
+| 1408 | 16 | 0 | 0 | 4 of 4 | 0.58 mm | 2.27 mm | 106 minutes | 1.67 mm |
+| 1409 | 16 | 0 | 0 | 4 of 4 | 0.76 mm | 2.02 mm | 80 minutes | 2.06 mm |
+| 1410 | 0 | 16 | 0 | - | - | - | stopped after 4 hours | - |
+
+When joints and their not learned ones do not add up to 16, the program followed no spot on the missing part, so it could
+not be compared.
+
+| Requirement | Limit | Result |
+|---|---|---|
+| Joints reported as learned that are wrong, all ten runs | 0 | **16, not met** |
+| Joints learned, in every run | at least 12 of 16 | **not met in runs 1404 and 1410** |
+| Largest error of each fingertip, in every run | 5 mm | **not met in runs 1404, 1406, 1407 and 1410** |
+
+- **All joints wrong in run 1404.** One finger was unclear in the answer from both webcams. The program then compared
+  this answer with the answer of each webcam alone, and took the one that seemed to know more joints. But one webcam cannot
+  show how large the fingers are compared with each other: a finger that is twice as large and twice as far away gives the
+  same picture. So each finger had its own size. Now such a finger counts as not learned
+  ([the check](../methods/checks.md#how-large-is-each-branch)). From the same recording, the corrected program learns 12
+  joints, refuses 3, and states none wrongly.
+- **Fingertips over the limit in runs 1406 and 1407.** To compare the fingertips, the checking program puts the learned
+  hand at the real distance from the camera. It did this in steps of 1% of the distance, about 5 mm, and with another size
+  of the hand than it used afterward. Now it calculates this distance exactly. The learned hands did not change.
+- The counts in the table stay those of the tested version, because a test cannot judge a correction that was made from
+  its recordings.
+
+
+## Test rules (written on 2026-12-31, before any run)
 
 - The program does not change during the test (tag `exam-6-freeze`). The test runs once, and every run is reported.
 - The machine is the simulated LEAP hand with 16 motors. The program gets no description of it.

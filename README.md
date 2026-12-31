@@ -56,7 +56,7 @@ Every test so far used simulated machines. No real machine has been learned yet.
 |---|---|---|
 | Robot arms with six joints: the shapes of the SO-101, the Dobot CR10 and the Techman TM12 | **Yes, mostly** | **With two webcams** in recommended positions, the program learned the whole arm in all 20 runs of the last test. With one webcam it was 16 of 20. The pictures had 1920 x 1080 pixels |
 | Four-bar linkage: four connected bars, moved by one motor | **Partly** | It learned all bars in 22 of 40 runs, always correctly. In the others it said that it was not sure |
-| Robot hand with 16 motors | **Not reliably** | Four runs found 14, 12, 11 and 0 of the joints |
+| Robot hand with 16 motors | **Not reliably** | In 7 of 10 runs of the last test, the program learned at least 12 joints, and each fingertip was right within 5 mm. No joint was wrong |
 | Robot arm that slides along a rail | **Yes, in a first test** | It learned the slide in all eight runs. In one run it also stated a wrong joint at the end of the arm |
 | Small machine with parts that slide a few millimeters | **No** | Six runs, and the program did not learn a moving part |
 
@@ -99,7 +99,7 @@ The robots stood in front of quiet and busy backgrounds:
 | Find every joint | With two webcams in recommended positions, no run missed a joint. With one webcam, 4 of 20 runs did, and 9 of 20 with a small picture of 1280 x 720 pixels. Smooth parts that turn about their own length are the hardest | The program learns the last joint of smooth arms too |
 | Learn faster | At recommended positions, an arm took 12 minutes in a typical run of the last test with one webcam and 17 with two, but up to 40 and 43 minutes in a difficult one | Every arm takes at most 15 minutes |
 | Four-bar linkages | Every answer in the last test was right, but at recommended positions only 7 of 10 runs gave an answer with one webcam, and 5 of 10 with two | At least 8 of 10 runs give an answer, and no answer is wrong |
-| Robot hands | Four runs found 14, 12, 11 and 0 of the joints, and took 69 to 148 minutes | Every run finds at least 12 joints, and each fingertip is right within 5 mm |
+| Robot hands | 7 of 10 runs in the last test. They took 24 to 179 minutes. One run learned nothing, one did not end within 4 hours, and in one a fingertip was off by 8.5 mm | Every run finds at least 12 joints, and each fingertip is right within 5 mm |
 | Small parts that slide | Six runs, and no moving part was learned. A large slide, a rail under an arm, was learned | The program learns small sliding parts from webcam pictures |
 | Windows | It runs, but the neural network that follows points was not tested there | All tests pass on Windows |
 
