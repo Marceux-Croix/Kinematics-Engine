@@ -46,5 +46,6 @@ more than once to add more webcams.
 
 ## Real robots
 
-The program cannot connect to real motors and webcams yet, so it has run on no real machine. This is the last step of the [roadmap](../../ROADMAP.md). Each family of
-motors will need a small add-on, a [driver plugin](../PLUGINS.md).
+The program can connect to several families of real motors, but it has moved no real motor yet. See
+[Real motors](real-motors.md). For other motors, write a small add-on, a [driver plugin](../PLUGINS.md). A real webcam is
+part of the last step of the [roadmap](../../ROADMAP.md).

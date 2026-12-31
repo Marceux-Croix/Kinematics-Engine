@@ -54,9 +54,10 @@ fn the_driver_is_started_scanned_moved_and_read() {
         thread::sleep(Duration::from_millis(20));
         bus.say_alive().unwrap();
     }
+    // A stop is the usual reason for a missed goal, so it is shown first.
+    assert_eq!(bus.mode(), (Mode::Ready, None));
     let reached = bus.read(&id).unwrap().position.unwrap();
     assert!((reached - goal).abs() < 0.01, "{reached} is not {goal}");
-    assert_eq!(bus.mode(), (Mode::Ready, None));
 
     let output = bus.outputs().unwrap().remove(0);
     bus.set_output(&output.id, 0.5).unwrap();
