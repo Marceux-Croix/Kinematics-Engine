@@ -14,12 +14,14 @@
 
 use crate::{
     free_way::FreeWay,
+    lane::Lane,
     look::LearnError,
     rest::Rest,
+    start_look::StartLook,
     step_check::{Places, Response, Stand},
     watcher::Watcher,
 };
-use vision::Gray;
+use vision::{Gray, Steady};
 
 /// Tries for one move. Steps that are lost on the first two mean that something is in the way, and
 /// the last one stays clear of it.
@@ -188,6 +190,25 @@ impl Watcher<'_> {
         homing.map_or_else(Counted::default, |homing| homing.told(&farthest))
     }
 
+    /// What the start position looks like now, for a check on another day. `None` when no motor
+    /// counts.
+    pub fn start_look(&self) -> Option<StartLook> {
+        let homing = self.homing.as_ref()?;
+        let motors = self.eyes.motors.iter().map(|motor| motor.0.clone());
+        let view = |lane: &Lane| {
+            let own = self.seen.tracks.iter().filter(|t| t.camera == lane.view);
+            let places: Option<Vec<_>> = own.map(|track| track.pixels[0]).collect();
+            Some((Steady::clone(&lane.steady), places?))
+        };
+        let views: Option<Vec<_>> = self.lanes.iter().map(view).collect();
+        let response = homing.response.clone();
+        Some(StartLook::new(
+            motors.collect(),
+            views?.into_iter(),
+            response,
+        ))
+    }
+
     /// Turns the counting motors until the points are where they are in the reference pose, and
     /// corrects their counts. Returns whether they were there at once. It begins with a look that
     /// was already taken, and with the cameras that stood still in it, if there is one.
@@ -225,16 +246,8 @@ impl Watcher<'_> {
                 }
                 return Ok(round == 0);
             }
-            // A motor that is far off makes the others look a little off too, and most of all those that
-            // the pictures show poorly. So of these only the clearest is corrected at a time, and the
-            // others wait for the next look.
-            let clearest = away.iter().copied();
-            let clearest =
-                clearest.max_by(|&a, &b| stand.clearness(a).total_cmp(&stand.clearness(b)));
-            for (motor, shift) in self.eyes.shift.iter_mut().enumerate() {
-                if clearest == Some(motor) || stand.shows_well(motor) {
-                    *shift -= stand.off[motor];
-                }
+            for (shift, off) in self.eyes.shift.iter_mut().zip(stand.corrections()) {
+                *shift -= off.unwrap_or(0.0);
             }
             self.eyes.move_from_below(&self.start, self.plan.take_up)?;
             pictures = self.eyes.look()?;

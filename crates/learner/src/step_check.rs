@@ -7,6 +7,7 @@
 //! machine is needed, so the check also works before anything is learned.
 
 use nalgebra::{DMatrix, DVector};
+use serde::{Deserialize, Serialize};
 
 /// The place of each point of all cameras, with its blur. `None` where a point is not seen.
 pub(crate) type Places = Vec<Option<([f64; 2], f64)>>;
@@ -33,7 +34,7 @@ const TOO_FEW: f64 = 2.5;
 const MOVED: f64 = 3.0;
 
 /// How each motor moves the points near the reference pose.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Response {
     /// For each motor, the pixels that each point moves for one radian. `None` where it was not
     /// seen. A motor that is not checked has none.
@@ -179,7 +180,26 @@ impl Stand {
     /// are lost that it tells nothing.
     pub fn is_as_clear_as(&self, best: &Self) -> bool {
         let mut motors = 0..self.off.len();
-        motors.all(|motor| self.least(motor) <= TOO_FEW * best.least(motor))
+        motors.all(|motor| self.is_as_clear_for(motor, best))
+    }
+
+    /// The same for one motor.
+    pub fn is_as_clear_for(&self, motor: usize, best: &Self) -> bool {
+        self.least(motor) <= TOO_FEW * best.least(motor)
+    }
+
+    /// The angle by which the count of each motor is corrected after this look, or `None`.
+    ///
+    /// A motor that is far off makes the others look a little off too, and most of all those that
+    /// the pictures show poorly. So of these only the clearest is corrected at a time, and the
+    /// others wait for the next look.
+    pub fn corrections(&self) -> Vec<Option<f64>> {
+        let away = self.away().into_iter();
+        let clearest = away.max_by(|&a, &b| self.clearness(a).total_cmp(&self.clearness(b)));
+        let is_due = |motor: &usize| clearest == Some(*motor) || self.shows_well(*motor);
+        (0..self.off.len())
+            .map(|motor| Some(motor).filter(is_due).map(|motor| self.off[motor]))
+            .collect()
     }
 }
 
@@ -248,6 +268,16 @@ mod tests {
         let stand = response.stand(&places([0.0, 0.0]), &places([0.0, 0.126]));
         assert!(!stand.away().contains(&2));
         assert!(stand.least(2) > 1.0, "{stand:?}");
+    }
+
+    #[test]
+    fn of_the_motors_that_show_poorly_only_the_clearest_is_corrected() {
+        let stand = Stand {
+            off: vec![0.002, 0.2, 0.3, 0.0],
+            error: vec![0.001, 0.02, 0.05, 0.05],
+        };
+        assert_eq!(stand.away(), [1, 2]);
+        assert_eq!(stand.corrections(), [Some(0.002), Some(0.2), None, None]);
     }
 
     #[test]

@@ -55,6 +55,8 @@ struct Tally {
     error: Option<LearnError>,
     /// How often each motor was found away from its count.
     slips: Vec<usize>,
+    /// Whether the run left what a later check of the start position needs.
+    has_start_look: bool,
 }
 
 /// What the program sees.
@@ -133,6 +135,29 @@ fn learn(
     };
     let seen = watched.seen;
     tally.slips = watched.counted.slips;
+    tally.has_start_look = watched.start_look.is_some();
+    if let Some(start) = watched.start_look.filter(|_| view == View::Drawn) {
+        // The machine stands at the start position after a run.
+        let mut look = || -> Vec<Option<vision::Gray>> {
+            let cameras = cameras.iter_mut();
+            let frames = cameras.map(|c| (0..4).map(|_| c.capture().unwrap()).collect::<Vec<_>>());
+            frames.map(|own| Some(vision::average(&own))).collect()
+        };
+        println!("  at the start: {:?}", start.judge(&look()));
+        let motor = bus.scan().unwrap()[1].id.clone();
+        let at = bus.read(&motor).unwrap().position.unwrap();
+        bus.set_goal(&motor, at + 0.126).unwrap();
+        for _ in 0..200 {
+            wait(&world, std::time::Duration::from_millis(20));
+            bus.read(&motor).unwrap();
+        }
+        println!("  7 degrees away: {:?}", start.judge(&look()));
+        bus.set_goal(&motor, at).unwrap();
+        for _ in 0..200 {
+            wait(&world, std::time::Duration::from_millis(20));
+            bus.read(&motor).unwrap();
+        }
+    }
     let Ok(fit) = fit(&seen, &find_structure(&seen, NOISE), NOISE) else {
         tally.unknown = joints;
         return tally;
@@ -186,6 +211,7 @@ fn a_machine_that_loses_steps_is_learned_rightly() {
     assert_eq!((tally.wrong, tally.error), (0, None));
     assert!(tally.right >= 4, "{} right", tally.right);
     assert!(tally.slips.iter().sum::<usize>() >= 3, "{:?}", tally.slips);
+    assert!(tally.has_start_look);
 }
 
 /// The motor pushes against the thing at the first moves, and stays clear of it afterward.
@@ -209,6 +235,7 @@ fn motors_that_say_that_they_measure_are_not_checked() {
     let design = design_by_name("desktop").unwrap();
     let tally = learn(design, 1, slips, false, View::Exact);
     assert!(tally.wrong > 0 && tally.slips.is_empty(), "{tally:?}");
+    assert!(!tally.has_start_look);
 }
 
 /// Prints the table of the report. Each run without the check comes beside the same run with it.

@@ -6,7 +6,9 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64 = "0.22.1"
 device = { workspace = true }
+serde = { version = "1.0.230", features = ["derive"] }
 thread-priority = "3.1.1"
 
 [dev-dependencies]
@@ -14,4 +16,5 @@ estimator = { workspace = true }
 mechanism = { workspace = true }
 nalgebra = "0.35.0"
 rand = "0.10.5"
+serde_json = "1.0.157"
 sim = { workspace = true }

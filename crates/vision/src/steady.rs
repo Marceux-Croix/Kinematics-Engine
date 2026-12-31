@@ -8,6 +8,8 @@ use crate::{
 };
 use device::times_usual_width;
 
+mod stored;
+
 /// The view of one camera at a time when its place was known.
 #[derive(Clone)]
 pub struct Steady {

@@ -11,6 +11,7 @@ use crate::{
     lane::SendTracker,
     look::{Eyes, LearnError},
     rest::Rest,
+    start_look::StartLook,
     watcher::Watcher,
 };
 use device::{Camera, MotorBus, MotorId};
@@ -75,6 +76,8 @@ pub struct Watched {
     pub steady: Vec<Steady>,
     /// What the pictures tell about motors that only count their steps.
     pub counted: Counted,
+    /// What the start position looks like, for a machine with such motors.
+    pub start_look: Option<StartLook>,
 }
 
 /// Mixed poses that the progress display expects.
@@ -204,6 +207,7 @@ pub(crate) fn watch(
     }
     watcher.settle();
     let counted = watcher.counted();
+    let start_look = watcher.start_look();
     // The model must agree with what the motors say now, so all looks get the present counts.
     let shift = &watcher.eyes.shift;
     if shift.iter().any(|shift| *shift != 0.0) {
@@ -221,5 +225,6 @@ pub(crate) fn watch(
         views,
         steady,
         counted,
+        start_look,
     })
 }
