@@ -1,7 +1,6 @@
 //! Watches for cameras that were moved, and finds their new place.
 
-use crate::pictures::SharedCamera;
-use device::Camera;
+use crate::{pictures::SharedCamera, resting::resting_picture};
 use learner::{find_camera, is_bumped_at_rest};
 use mechanism::{CameraModel, Mechanism};
 use std::{
@@ -13,7 +12,7 @@ use std::{
     thread,
     time::Duration,
 };
-use vision::{Gray, Steady, average};
+use vision::{Gray, Steady};
 
 /// Time between two looks.
 const EVERY: Duration = Duration::from_secs(2);
@@ -149,6 +148,5 @@ impl BumpWatch {
 
 /// The average of some pictures of one camera. `None` when it gives no picture.
 fn look(camera: &mut SharedCamera) -> Option<Gray> {
-    let frames: Result<Vec<_>, _> = (0..PICTURES).map(|_| camera.capture()).collect();
-    frames.ok().map(|frames| average(&frames))
+    resting_picture(camera, PICTURES).ok()
 }

@@ -29,6 +29,7 @@ mod planning;
 mod plugin_desk;
 mod record;
 mod recorded_camera;
+mod resting;
 mod server;
 mod tip_look;
 mod uncounted;

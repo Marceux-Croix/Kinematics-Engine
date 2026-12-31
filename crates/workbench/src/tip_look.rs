@@ -5,15 +5,15 @@ use crate::{
     correcting::size,
     looking::{FirstLook, Network, sightings},
     pictures::SharedCamera,
+    resting::resting_picture,
 };
-use device::Camera;
 use mechanism::Mechanism;
 use motion::{Sighted, find_tips, sight_tip};
 use std::{
     sync::{Arc, Mutex, mpsc},
     thread,
 };
-use vision::{Steady, average};
+use vision::Steady;
 
 /// Pictures averaged for one look.
 const PICTURES: usize = 3;
@@ -52,11 +52,8 @@ impl TipLook {
             .cameras
             .iter_mut()
             .map(|(camera, usable)| {
-                let frames: Result<Vec<_>, _> = (0..PICTURES).map(|_| camera.capture()).collect();
-                frames
-                    .ok()
-                    .filter(|_| *usable)
-                    .map(|frames| average(&frames))
+                let picture = resting_picture(camera, PICTURES).ok();
+                picture.filter(|_| *usable)
             })
             .collect();
         let all = find_tips(&self.model);
