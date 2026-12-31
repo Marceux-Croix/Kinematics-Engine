@@ -8,7 +8,7 @@ use crate::{
     draft::Draft,
     explore::Explorer,
     homing::{Counted, Homing},
-    lane::{Lane, SendTracker},
+    lane::SendTracker,
     look::{Eyes, LearnError},
     rest::Rest,
     watcher::Watcher,
@@ -158,15 +158,21 @@ pub(crate) fn watch(
         let expected = done.len() + alone.len() + guide.mixes.max(mixes + 1);
         (guide.progress)((done.len() + mixes) as f64 / expected as f64);
         let single = alone.pop_front();
-        let target = match single {
-            Some((motor, turn)) => {
+        // Motors that only count their steps are checked with the followed places at each pose.
+        let may_go_on = single.is_none() && watcher.homing.is_none();
+        let planned = may_go_on.then(|| guide.explorer.planned()).flatten();
+        let target = match (single, planned) {
+            (Some((motor, turn)), _) => {
                 let mut target = watcher.start.clone();
                 target[motor] += turn;
                 target
             }
-            None => {
-                watcher.note_places(Lane::finish);
-                watcher.firm.correct(&mut watcher.seen);
+            (None, Some(planned)) => {
+                watcher.go_on();
+                planned
+            }
+            (None, None) => {
+                watcher.settle();
                 let explorer = &mut *guide.explorer;
                 let seen = &watcher.seen;
                 let target = explorer
@@ -192,11 +198,11 @@ pub(crate) fn watch(
             mixes += 1;
         }
         if !has_answer {
-            watcher.note_places(Lane::ready);
+            watcher.note_ready();
             watcher.tell(guide.draft, None);
         }
     }
-    watcher.firm.correct(&mut watcher.seen);
+    watcher.settle();
     let counted = watcher.counted();
     // The model must agree with what the motors say now, so all looks get the present counts.
     let shift = &watcher.eyes.shift;

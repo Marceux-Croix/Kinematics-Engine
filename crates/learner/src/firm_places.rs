@@ -96,7 +96,9 @@ impl FirmPlaces {
     /// Corrects the places in `seen` with the answer. An answer that is not sure of the parts, or
     /// that does not explain the places as they were found, brings all places back. The motion
     /// of a wrong part would pull them to itself, and the wrong answer would then look right.
-    pub fn correct(&mut self, seen: &mut Observations) {
+    ///
+    /// Only the poses before `end` are corrected. The places of later poses must not be noted yet.
+    pub fn correct(&mut self, seen: &mut Observations, end: usize) {
         let Some(answer) = &self.answer else { return };
         let expected = expected_places(answer, seen).split_off(self.earlier);
         let is_used = answer.is_sure_of_parts()
@@ -107,7 +109,7 @@ impl FirmPlaces {
             true => self.corrected,
             false => 0,
         };
-        let poses = begin..seen.motors.len();
+        let poses = begin..end;
         let places = match is_used {
             true => self.search(answer, &expected, seen, &poses),
             false => self.tracks.iter().map(|own| own.found_in(&poses)).collect(),
@@ -329,7 +331,7 @@ mod tests {
             tracks: vec![Track::new(0, vec![Some(START), Some(FOUND)])],
             ..Observations::default()
         };
-        noted(LEVEL, 1.0).correct(&mut seen);
+        noted(LEVEL, 1.0).correct(&mut seen, 2);
         assert_eq!(seen.tracks[0].pixels[1], Some(FOUND));
     }
 }

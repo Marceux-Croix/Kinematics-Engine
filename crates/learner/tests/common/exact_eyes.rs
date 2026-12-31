@@ -144,6 +144,9 @@ impl<E: Explorer> Explorer for Silent<E> {
     fn farther(&mut self, seen: &Observations, widest: f64) -> Option<Vec<f64>> {
         self.0.farther(seen, widest)
     }
+    fn planned(&mut self) -> Option<Vec<f64>> {
+        self.0.planned()
+    }
     fn answer(&mut self) -> Option<Fit> {
         None
     }

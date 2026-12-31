@@ -34,6 +34,10 @@ There the program also checks [motors that only count their steps](lost-steps.md
 
 On a machine with several arms or fingers, pairs on different arms move at the same time to save time.
 
+Steps 3, 5 and 6 plan several positions at once. The machine goes to these without waiting until the points in the earlier
+pictures are found. It waits only when the program needs them to plan the next moves. The result is the same as with
+waiting. Motors that only count their steps are the exception: with them, the program waits every time.
+
 A turn of 26 degrees (0.45 radians) is not enough for every joint. Steps 5 and 6 look again at the joints in doubt. When the
 chosen positions stop before 6, one round of step 6 comes before step 5.
 

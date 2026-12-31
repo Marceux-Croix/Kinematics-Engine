@@ -76,6 +76,11 @@ impl Explorer for PluginExplorer<'_> {
         self.reserve.farther(seen, widest)
     }
 
+    fn planned(&mut self) -> Option<Vec<f64>> {
+        self.fault.as_ref()?;
+        self.reserve.planned()
+    }
+
     /// Only the built-in explorer in reserve has answers.
     fn answer(&mut self) -> Option<Fit> {
         self.reserve.answer()

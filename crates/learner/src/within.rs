@@ -59,6 +59,11 @@ impl Explorer for Within<'_> {
         Some(self.cut(pose))
     }
 
+    fn planned(&mut self) -> Option<Vec<f64>> {
+        let pose = self.explorer.planned()?;
+        Some(self.cut(pose))
+    }
+
     fn answer(&mut self) -> Option<Fit> {
         self.explorer.answer()
     }

@@ -16,6 +16,7 @@ use crate::{
     routine::Plan,
 };
 use estimator::{Fit, Observations, Track};
+use std::mem;
 use vision::{Gray, Steady, Usual};
 
 /// Steps of the first swings. With one, slow parts near the base hardly move.
@@ -55,6 +56,8 @@ pub(crate) struct Watcher<'a> {
     pub rest: &'a mut dyn FnMut(Rest),
     /// Checks the motors that only count their steps. `None` when all motors measure.
     pub homing: Option<Homing>,
+    /// The number of poses at each time that `go_on` did not wait since the last `settle`.
+    skipped: Vec<usize>,
 }
 
 impl<'a> Watcher<'a> {
@@ -79,6 +82,7 @@ impl<'a> Watcher<'a> {
             start,
             rest,
             homing: None,
+            skipped: vec![],
         }
     }
 
@@ -221,15 +225,52 @@ impl<'a> Watcher<'a> {
         });
     }
 
-    /// Notes the places of all moves that `followed` gives.
-    pub fn note_places(&mut self, followed: impl Fn(&mut Lane) -> Vec<Followed>) {
+    /// Goes on to a pose that is already decided, without waiting until the pictures so far are
+    /// followed. The next `settle` makes up for it.
+    pub fn go_on(&mut self) {
+        self.skipped.push(self.seen.motors.len());
+    }
+
+    /// Waits until all pictures so far are followed, and corrects their places with the present
+    /// answer.
+    pub fn settle(&mut self) {
+        self.catch_up();
+        let poses = self.seen.motors.len();
+        self.firm.correct(&mut self.seen, poses);
+    }
+
+    /// Waits until all pictures so far are followed. A correction uses all places that are noted by
+    /// then, so each skipped one is made with those that it would have had. This way the data are
+    /// the same as without `go_on`.
+    fn catch_up(&mut self) {
+        let mut followed: Vec<_> = self.lanes.iter_mut().map(Lane::finish).collect();
+        for end in mem::take(&mut self.skipped) {
+            let until = followed.iter_mut().map(|own| {
+                let later = own.partition_point(|followed| followed.from < end);
+                own.drain(..later).collect()
+            });
+            let until: Vec<_> = until.collect();
+            self.note(until);
+            self.firm.correct(&mut self.seen, end);
+        }
+        self.note(followed);
+    }
+
+    /// Notes the places that are followed by now, for a display. It waits for none.
+    pub fn note_ready(&mut self) {
+        let ready = self.lanes.iter_mut().map(Lane::ready).collect();
+        self.note(ready);
+    }
+
+    /// Notes places, one list for each lane.
+    fn note(&mut self, followed: Vec<Vec<Followed>>) {
         let poses = self.seen.motors.len();
         for track in &mut self.seen.tracks {
             track.pixels.resize(poses, None);
             track.blur.resize(poses, 1.0);
         }
-        for lane in &mut self.lanes {
-            for followed in followed(lane) {
+        for (lane, followed) in self.lanes.iter().zip(followed) {
+            for followed in followed {
                 for (pose, places) in (followed.from..).zip(followed.places) {
                     let own = self.seen.tracks.iter_mut().enumerate();
                     let own = own.filter(|(_, track)| track.camera == lane.view);
@@ -262,7 +303,7 @@ impl<'a> Watcher<'a> {
         if views + bumped.len() > MOST_VIEWS + self.lanes.len() {
             return Err(LearnError::CameraKeepsMoving);
         }
-        self.note_places(Lane::finish);
+        self.catch_up();
         self.eyes.move_from_below(&self.start, self.plan.take_up)?;
         let (first, swings) = self.look_undisturbed()?;
         for camera in bumped {

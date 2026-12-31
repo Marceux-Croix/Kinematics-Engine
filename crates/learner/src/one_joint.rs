@@ -162,6 +162,12 @@ impl Explorer for JointExplorer {
     fn answer(&mut self) -> Option<Fit> {
         self.fresh.take()
     }
+
+    fn planned(&mut self) -> Option<Vec<f64>> {
+        let is_planned = self.second_part.is_none();
+        let near = || is_planned.then(|| self.near.pop_front()).flatten();
+        self.wide.pop_front().or_else(near)
+    }
 }
 
 /// The motors that turn together with `motor`: the one that carries it, and the least certain of

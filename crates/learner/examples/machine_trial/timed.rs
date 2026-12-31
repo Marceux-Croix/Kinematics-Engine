@@ -43,6 +43,10 @@ impl<E: Explorer> Explorer for Timed<E> {
         self.clocked("farther", seen, |explorer| explorer.farther(seen, widest))
     }
 
+    fn planned(&mut self) -> Option<Vec<f64>> {
+        self.explorer.planned()
+    }
+
     // The learning routine also corrects the followed places with the answer.
     fn answer(&mut self) -> Option<Fit> {
         self.explorer.answer()

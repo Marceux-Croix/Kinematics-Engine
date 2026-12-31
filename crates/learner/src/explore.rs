@@ -29,6 +29,13 @@ pub trait Explorer {
     /// when `next` has no pose.
     fn farther(&mut self, seen: &Observations, widest: f64) -> Option<Vec<f64>>;
 
+    /// A pose that is already decided and needs no new data, so the machine can go there while the
+    /// pictures of the poses before are still followed. This is asked first, before `farther` and
+    /// `next`. It must be the pose that they would give.
+    fn planned(&mut self) -> Option<Vec<f64>> {
+        None
+    }
+
     /// The answer that was found since this was last asked. It goes to a display, and the
     /// followed places are corrected with it. An explorer that solves nothing has none, and the
     /// places then stay as they were followed.
@@ -141,6 +148,16 @@ impl InformedExplorer {
 impl Explorer for InformedExplorer {
     fn answer(&mut self) -> Option<Fit> {
         self.fresh.take()
+    }
+
+    fn planned(&mut self) -> Option<Vec<f64>> {
+        if let Some(pose) = self.pairs.as_mut()?.pop_front() {
+            return Some(pose);
+        }
+        if self.chosen < self.most {
+            return None;
+        }
+        self.again.pop_front().or_else(|| self.wide.pop_front())
     }
 
     fn farther(&mut self, seen: &Observations, widest: f64) -> Option<Vec<f64>> {
