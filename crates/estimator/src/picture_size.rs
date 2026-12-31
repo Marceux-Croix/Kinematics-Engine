@@ -11,18 +11,21 @@ use nalgebra::Point3;
 /// A slip in pixels that all points of a plain part can have in common.
 const SLIP: f64 = 1.0;
 
+/// Whether more than the points of its own part tell where the axis of a joint is, or the joint
+/// has no axis to turn about.
+pub(crate) fn is_held(fit: &Fit, joint: usize) -> bool {
+    !fit.pins.is_empty()
+        || fit.is_passive(joint)
+        || fit.screws[joint].slides()
+        || fit.parallel.iter().flatten().any(|&other| other == joint)
+}
+
 /// Returns, for each joint, whether a common slip of its points turns its axis by more than parts
 /// of the data may disagree. Only a joint that turns freely counts. A closed ring and gears hold
 /// the axes of their joints in other ways, and a sliding joint has no distance from its axis.
 pub(crate) fn too_small(fit: &Fit, seen: &Observations) -> Vec<bool> {
-    let is_held = |joint: usize| {
-        !fit.pins.is_empty()
-            || fit.is_passive(joint)
-            || fit.screws[joint].slides()
-            || fit.parallel.iter().flatten().any(|&other| other == joint)
-    };
     (0..fit.screws.len())
-        .map(|joint| !is_held(joint) && SLIP / pixels_per_radian(fit, seen, joint) > DISAGREE)
+        .map(|joint| !is_held(fit, joint) && SLIP / pixels_per_radian(fit, seen, joint) > DISAGREE)
         .collect()
 }
 

@@ -124,9 +124,9 @@ const TURNS_OR_SLIDES: &str =
 pub(crate) const LOOP_OR_GEARS: &str =
     "a closed loop and gears explain this part equally well; let the motor move farther";
 
-/// The reason for a joint whose points lie too near its axis in the picture.
-const TOO_SMALL: &str =
-    "this part is too small in the picture; move the camera closer or use larger pictures";
+/// The reason for a joint whose points lie too near its axis in the picture, or are so inexact
+/// that a common slip would turn the axis too far.
+const TOO_SMALL: &str = "this part is too small or too plain in the picture; move the camera closer, use larger pictures or add a sticker";
 
 /// The reason for a linkage after a small turn. On a short arc, a part that turns slower looks
 /// the same as a part that is tilted more.

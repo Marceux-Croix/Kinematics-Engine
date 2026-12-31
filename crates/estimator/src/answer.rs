@@ -17,6 +17,7 @@ use crate::{
     Fit, Observations, Structure,
     agreement::disagreement,
     cameras::{fullest, put_back, with_first},
+    common_slip::tilt_by_slip,
     coupled::{
         FEWEST, goes_two_ways, have_points, is_sure, own_points, poor_joints, slow_joints, split,
         strained_joints,
@@ -27,9 +28,10 @@ use crate::{
     kinds::settle_kinds,
     merge::{join_structure, joined, merge_one, move_alike},
     mirror::settle_mirrors,
+    model::DISAGREE,
     one_view::with_best_view,
     parallel::side_by_side,
-    picture_size::too_small,
+    picture_size::{is_held, too_small},
     second_part::may_have_second_part,
     separate::with_single_moves,
     settle_linkage::{settle_linkage, with_columns},
@@ -372,11 +374,21 @@ fn settled(best: Fit, seen: &Observations, may_slide: &[bool], noise: f64) -> Fi
 fn checked(mut fit: Fit, seen: &Observations, noise: f64) -> Fit {
     let fine = fine_options(noise);
     (fit.disagreement, fit.shared_tilt) = disagreement(&fit, seen, &fine);
-    fit.too_small = too_small(&fit, seen);
+    fit.too_small = shows_little(&fit, seen, &fine);
     let depth = mean_depth(&fit);
     fit.rescale(1.0 / depth);
     fit.covariance = Some(covariance(&fit, seen, &fine));
     fit
+}
+
+/// Returns for each joint whether its part is too small or too plain in the picture to show its
+/// axis.
+fn shows_little(fit: &Fit, seen: &Observations, options: &Options) -> Vec<bool> {
+    let tilts = tilt_by_slip(fit, seen, options);
+    let is_tilted = |(joint, tilt): (usize, f64)| tilt > DISAGREE && !is_held(fit, joint);
+    let tilted = tilts.into_iter().enumerate().map(is_tilted);
+    let small = too_small(fit, seen).into_iter();
+    small.zip(tilted).map(|(one, other)| one || other).collect()
 }
 
 /// Returns the best answer for joints of the given kinds, with gears where they clearly help.
@@ -427,7 +439,7 @@ pub fn examine(fit: &Fit, seen: &Observations, noise: f64) -> Fit {
 /// for each joint.
 pub(crate) fn compared(mut fit: Fit, seen: &Observations, options: &Options) -> Fit {
     (fit.disagreement, fit.shared_tilt) = disagreement(&fit, seen, options);
-    fit.too_small = too_small(&fit, seen);
+    fit.too_small = shows_little(&fit, seen, options);
     fit.unproven.clear();
     fit
 }

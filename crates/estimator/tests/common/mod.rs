@@ -152,7 +152,7 @@ pub fn solved_joint(fit: &Fit, motor: usize) -> Option<usize> {
 /// in the picture, which says nothing about how well the motion is explained.
 pub fn doubt_of_motion(fit: &Fit, joint: usize) -> Option<&'static str> {
     fit.doubt(joint)
-        .filter(|reason| !reason.contains("too small in the picture"))
+        .filter(|reason| !reason.contains("too small or too plain in the picture"))
 }
 
 /// Angle in degrees between each learned and true axis, in the camera's frame.

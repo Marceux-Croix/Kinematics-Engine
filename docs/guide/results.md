@@ -118,6 +118,10 @@ A robot hand needed 69 to 148 minutes. The longest run shared the server with ot
 
 ## Known problems
 
+- **A learned joint can still be wrong.** This happened three times in the fourth test and the runs after it: 5.9, 6.9 and 8.4
+  degrees off, always on a part that was small or plain in the picture. The program now refuses all three
+  ([the check](../methods/checks.md#does-the-picture-show-enough-of-the-part)), but another cause can exist. Compare the drawn robot with the
+  webcam picture before you use the result.
 - **Smooth last joint.** In about one of three runs the last joint of a smooth arm is not learned. A sticker helps.
 - **Webcam too far away or too low.** From more than two robot lengths away, or from the height of the table, the program seldom learns all
   joints.

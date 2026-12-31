@@ -542,6 +542,11 @@ pub(crate) fn variance(fit: &Fit) -> f64 {
 /// directions that no picture can show, such as the overall size. Outside facts count with their
 /// `Pulls`.
 pub(crate) fn covariance(fit: &Fit, seen: &Observations, options: &Options) -> DMatrix<f64> {
+    inverse(fit, seen, options) * variance(fit)
+}
+
+/// Returns the covariance for pixels with a variance of one.
+fn inverse(fit: &Fit, seen: &Observations, options: &Options) -> DMatrix<f64> {
     let normal = build(fit, seen, options);
     let mut reduced = normal.shared.clone();
     let mut unused = normal.gradient.clone();
@@ -551,7 +556,6 @@ pub(crate) fn covariance(fit: &Fit, seen: &Observations, options: &Options) -> D
         .map(|block| block.square.try_inverse())
         .collect();
     eliminate_points(&normal, &inverses, &mut reduced, &mut unused);
-    let variance = variance(fit);
     // A held unknown has no error. Its huge entry is also removed because the eigenvalues below
     // are judged against the largest one, and the weak directions would then look like nothing.
     for index in 0..reduced.nrows() {
@@ -562,14 +566,65 @@ pub(crate) fn covariance(fit: &Fit, seen: &Observations, options: &Options) -> D
     }
     let eigen = reduced.symmetric_eigen();
     let largest = eigen.eigenvalues.max();
-    let inverse = eigen.eigenvalues.map(|value| {
+    let inverted = eigen.eigenvalues.map(|value| {
         if value > 1e-11 * largest {
-            variance / value
+            1.0 / value
         } else {
             0.0
         }
     });
-    &eigen.eigenvectors * DMatrix::from_diagonal(&inverse) * eigen.eigenvectors.transpose()
+    &eigen.eigenvectors * DMatrix::from_diagonal(&inverted) * eigen.eigenvectors.transpose()
+}
+
+/// Returns how the shared unknowns change when the pictures are wrong in the ways of `shifts`:
+/// one column for each. A shift gives the wrong part of a seen pixel, by track and pose.
+pub(crate) fn changes_for(
+    fit: &Fit,
+    seen: &Observations,
+    options: &Options,
+    shifts: usize,
+    shift: impl Fn(usize, usize, usize) -> Option<Vector2<f64>> + Sync,
+) -> DMatrix<f64> {
+    let size = fit.shared_size();
+    let motions = Motions::with_slopes(fit, seen);
+    let blocks = build(fit, seen, options).points;
+    let tracks = used_tracks(fit, seen);
+    let pulls = on_free_processors(&tracks, |&track| {
+        let mut pull = DMatrix::zeros(size, shifts);
+        let mut on_point = vec![Vector3::zeros(); shifts];
+        let mut is_shifted = false;
+        for pose in poses_of(seen, track) {
+            for number in 0..shifts {
+                let Some(shift) = shift(number, track, pose) else {
+                    continue;
+                };
+                let Some(row) = row(fit, seen, &motions, track, pose) else {
+                    continue;
+                };
+                is_shifted = true;
+                let shift =
+                    shift * options.weight(row.error.norm()) / seen.tracks[track].blur_at(pose);
+                for (index, effect) in &row.shared {
+                    pull[(*index, number)] += effect.dot(&shift);
+                }
+                on_point[number] += row.point.transpose() * shift;
+            }
+        }
+        let inverse = blocks[track].square.try_inverse();
+        if let Some(inverse) = inverse.filter(|_| is_shifted) {
+            for (index, coupling) in &blocks[track].coupling {
+                let weighted = inverse * coupling;
+                for number in 0..shifts {
+                    pull[(*index, number)] -= weighted.dot(&on_point[number]);
+                }
+            }
+        }
+        pull
+    });
+    let pull = pulls
+        .into_iter()
+        .fold(DMatrix::zeros(size, shifts), |sum, own| sum + own);
+    inverse(fit, seen, options) * pull
 }
 
 /// How one point answers to changes of the shared unknowns.
