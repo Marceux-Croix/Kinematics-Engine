@@ -72,3 +72,71 @@ fn a_state_is_read_in_the_units_of_the_table() {
     let fault = state(&status, &servo, Duration::ZERO);
     assert!(matches!(fault, Answer::Fault(_)));
 }
+
+#[test]
+fn a_servo_that_also_obeys_a_second_id_is_refused() {
+    // Motor 2 would copy every goal of motor 1.
+    let second = refused(|bank| bank.servos[1].registers[12] = 1);
+    assert!(
+        second.contains("motor 2") && second.contains("second id"),
+        "{second}"
+    );
+}
+
+/// A line on which the answers to some requests come too late, but in their order.
+struct Late {
+    line: SimLink,
+    /// The number of the requests whose answers are late.
+    late: std::ops::Range<usize>,
+}
+
+impl Link for Late {
+    fn send(&mut self, bytes: &[u8]) -> Result<(), LinkError> {
+        let is_late = self.late.contains(&self.line.messages());
+        let latency = if is_late { 30 } else { 1 };
+        self.line.set_latency(Duration::from_millis(latency));
+        self.line.send(bytes)
+    }
+
+    fn receive(&mut self, inbox: &mut Vec<u8>, wait: Duration) -> Result<(), LinkError> {
+        self.line.receive(inbox, wait)
+    }
+
+    fn discard(&mut self) -> Result<(), LinkError> {
+        self.line.discard()
+    }
+
+    fn set_baud(&mut self, baud: u32) -> Result<(), LinkError> {
+        self.line.set_baud(baud)
+    }
+
+    fn baud(&self) -> u32 {
+        self.line.baud()
+    }
+
+    fn now(&self) -> Duration {
+        self.line.now()
+    }
+}
+
+// The model number of an XL330-M288, read as its modes, says "operating mode 4". A motor in mode 5
+// or 1 would then be taken for one that keeps a speed cap.
+#[test]
+fn a_late_answer_is_never_taken_for_another_setting() {
+    for first in 0..20 {
+        for count in 1..4 {
+            let line = SimLink::new(DynamixelBank::new(&[1.0], 5));
+            let mut link: Box<dyn Link> = Box::new(Late {
+                line,
+                late: first..first + count,
+            });
+            // It may be refused, but not misread.
+            if let Ok(Some(found)) = find(&mut link) {
+                let facts = &found.facts[0];
+                assert_eq!(facts.slowest_cap, f64::INFINITY, "{first}, {count}");
+                assert!((facts.max_speed - 10.67).abs() < 0.01, "{first}, {count}");
+                assert_eq!(found.servos[0].torque, (GOAL_CURRENT, 1750.0, 1750.0));
+            }
+        }
+    }
+}

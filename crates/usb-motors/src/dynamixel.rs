@@ -77,7 +77,7 @@ const MODELS: [(u16, &str, u16); 31] = [
 // Register addresses. All values are little-endian. Those below 64 are permanent memory and are
 // only read.
 const MODEL: u16 = 0;
-/// Drive mode and operating mode, one byte each.
+/// Drive mode, operating mode and second id, one byte each.
 const MODES: u16 = 10;
 const PWM_LIMIT: u16 = 36;
 const CURRENT_LIMIT: u16 = 38;
@@ -93,6 +93,12 @@ const GOAL: u16 = 116;
 /// From the present current or load (2), velocity (4) and position (4) to the temperature.
 const STATE: u16 = 126;
 const STATE_LENGTH: u16 = 21;
+
+/// Highest second id that a motor obeys. A higher value means that it has none.
+const LAST_ID: u8 = 252;
+/// An answer that comes later than this never comes. The answers carry no word on what was asked, so
+/// a late one could be taken for that to the next request.
+const TOO_LATE: Duration = Duration::from_millis(100);
 
 /// Bit of the drive mode that turns the profile velocity into a time.
 const TIME_PROFILE: u8 = 1 << 2;
@@ -206,6 +212,7 @@ fn read_settings(link: &mut dyn Link, id: u8) -> Result<(Servo, Facts), String> 
             if let Some(status) = status {
                 return Ok(status.data);
             }
+            receive_until(link, TOO_LATE, |_| None::<()>).map_err(|error| error.0)?;
         }
         Err(format!("motor {id} does not say how it is set up"))
     };
@@ -213,11 +220,18 @@ fn read_settings(link: &mut dyn Link, id: u8) -> Result<(Servo, Facts), String> 
     let known = MODELS.iter().find(|model| model.0 == number);
     let &(_, name, full_current) = known
         .ok_or_else(|| format!("motor {id} is a Dynamixel of the unknown model number {number}"))?;
-    let modes = get(MODES, 2)?;
+    let modes = get(MODES, 3)?;
     if modes[0] & TIME_PROFILE != 0 {
         return Err(format!(
             "motor {id} takes times and not speeds; clear bit 2 of its drive mode (address 10) \
              with the tool of the maker"
+        ));
+    }
+    if modes[2] <= LAST_ID {
+        return Err(format!(
+            "motor {id} also obeys the second id {}, so it could copy another motor; set its \
+             secondary id (address 12) to 255 with the tool of the maker",
+            modes[2]
         ));
     }
     let limits = get(POSITION_LIMITS, 8)?;

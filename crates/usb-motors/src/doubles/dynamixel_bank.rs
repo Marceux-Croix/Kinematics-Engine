@@ -29,6 +29,8 @@ impl DynamixelBank {
             registers[..2].copy_from_slice(&1200u16.to_le_bytes());
             registers[7] = id;
             registers[11] = mode;
+            // No second id.
+            registers[12] = 255;
             registers[36..38].copy_from_slice(&885u16.to_le_bytes());
             registers[38..40].copy_from_slice(&1750u16.to_le_bytes());
             registers[44..48].copy_from_slice(&445u32.to_le_bytes());
