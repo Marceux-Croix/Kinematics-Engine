@@ -71,8 +71,9 @@ After learning, the program predicts where the robot's hand is. For an arm of on
 test this was so in all 30 runs with two webcams. With one webcam, one joint in 30 runs was wrong, by 16 degrees: the webcam
 stood at the side, almost as low as the table.
 
-It does not always learn the whole arm. The place and the number of webcams matter most: use two if you can. A picture of
-1920 x 1080 pixels works better than one of 1280 x 720. The chart shows the last test:
+It does not always learn the whole arm. The place and the number of webcams matter most: use two if you can. They can be
+[different models](docs/guide/machines-and-cameras.md#which-webcams-to-use). A picture of 1920 x 1080 pixels works better than one of
+1280 x 720, and a 4K webcam hardly helps. The chart shows the last test:
 
 <img src="docs/images/chart-exam.svg" alt="Bar chart. Webcam in a recommended position: 16 of 20 runs with one webcam of 1920 x 1080 pixels, 20 of 20 with two, and 11 of 20 with one of 1280 x 720. In a random position: 4 of 10, 8 of 10 and 3 of 10" width="100%">
 

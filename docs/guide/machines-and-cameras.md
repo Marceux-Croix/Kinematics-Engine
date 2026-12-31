@@ -44,6 +44,23 @@ more than once to add more webcams.
 
 ![A simulated arm in front of six backgrounds](../evidence/so101-six-scenes.jpg)
 
+## Which webcams to use
+
+**Use two ordinary webcams with 1920 x 1080 pixels, about 60 degrees apart.** They do not have to be the same model. The chart shows
+simulated runs with a robot arm, with the webcams in recommended positions:
+
+![Runs that learned the whole arm: one webcam of 1280 x 720 pixels 11 of 20, one of 1920 x 1080 16 of 20, one cheap 4K webcam 16 of 20, one sharp 4K webcam 17 of 20, two different webcams 14 of 16, two webcams of 1920 x 1080 20 of 20](../images/chart-webcams.svg)
+
+| What you have | What to expect |
+|---|---|
+| One webcam with 1280 x 720 pixels, for example in an older laptop | It works in about half of the runs. Add a second webcam |
+| One webcam with 1920 x 1080 pixels | It works in most runs. A joint near the tip can stay unknown |
+| Two different webcams, for example the one in the laptop and one on USB | [Works well](../trials/two-different-webcams.md). The program finds the lens of each one by itself |
+| One 4K webcam | [Hardly better](../trials/large-picture-test.md) than one with 1920 x 1080 pixels. The program uses at most 1920 x 1080 pixels of a real webcam |
+| Two webcams with 1920 x 1080 pixels | The best result: the whole arm in all 20 runs |
+
+A robot hand always needs two webcams, because the fingers hide each other.
+
 ## Real webcams
 
 The program can take pictures from the webcams of your computer. **This has not been tested with a real webcam yet.**

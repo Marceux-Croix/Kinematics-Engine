@@ -14,6 +14,7 @@ Each row below is one group of tests.
 | Learning two robot arms, the SO-101 and the CR10, from two cheap webcams (2026-12-29) | The program learned both arms with no description of them | [Screen pictures](#learning-two-arms-2026-12-29) |
 | Using a learned arm: finding where each joint stops, moving to targets, repeating positions (2026-12-29) | The arm never touched anything and never moved past a stop. On one arm, positions measured through the camera missed the limit | [Using a learned arm](m3-true-shapes.md) |
 | Add-on programs, the window, work with no network and no graphics card (2026-12-29) | All checks passed. Some used a small test add-on or made test data | [Add-ons and window](m3-m4-acceptance.md), [graphics card](p3-no-graphics-card.md) |
+| Two different webcams, and one 4K webcam (2026-12-31) | Different webcams work together: the whole arm in 14 of 16 runs. A 4K webcam hardly helps | [Two different webcams](../trials/two-different-webcams.md), [4K webcam](../trials/large-picture-test.md) |
 | Windows (2026-12-31) | The program builds on Windows itself, all tests pass, and learning works | [Windows](p4-windows.md) |
 | A small simulated machine with sliding parts (2026-12-29) | Does not work: it found the motors, but learned no moving part from webcam pictures in six runs | [Sliding parts](m4-sliding-parts.md) |
 | An arm on a sliding rail, one and two webcams (2026-12-30) | The program learned the rail in all eight runs. One run also states a wrong joint at the end of the arm | [Arm on a rail](m4-arm-on-a-rail.md) |

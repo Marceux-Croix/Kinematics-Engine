@@ -135,9 +135,32 @@ def scene_chart(second, third, fourth):
     c.save("chart-scenes.svg")
 
 
+def webcam_chart(sixth):
+    title = "Which webcams learn the whole arm?"
+    large = results("large-picture-test-results.csv")
+    mixed = results("two-different-webcams-results.csv")
+    good = [r for r in sixth if good_place(r)]
+    rows = (
+        ("One small, 1280 x 720", [r for r in good if setup(r) == ("1", "1280")], DIM),
+        ("One, 1920 x 1080", [r for r in good if setup(r) == ("1", "1920")], TEAL),
+        ("One cheap 4K", [r for r in large if "soft" in r["picture"]], TEAL),
+        ("One sharp 4K", [r for r in large if "sharp" in r["picture"]], TEAL),
+        ("Two different ones", mixed, VIOLET),
+        ("Two, 1920 x 1080", [r for r in good if setup(r) == ("2", "1920")], VIOLET),
+    )
+    words = ", ".join(f"{name.lower()} {learned_all(runs)} of {len(runs)}" for name, runs, _ in rows)
+    c = Canvas(1200, 504, title, words[0].upper() + words[1:] + ".")
+    heading(c, title)
+    c.rect(24, 108, 1152, 378, fill=PANEL)
+    for i, (name, runs, color) in enumerate(rows):
+        share_bar(c, 124 + i * 59, name, runs, color)
+    c.save("chart-webcams.svg")
+
+
 def main():
     second, third, fourth, sixth = (results(f"scene-trial-exam-{n}-results.csv") for n in (2, 3, 4, 6))
     exam_chart(sixth)
+    webcam_chart(sixth)
     accuracy_chart([r for r in sixth if setup(r) == ("1", "1920")])
     scene_chart(second, third, fourth)
 

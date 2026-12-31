@@ -81,6 +81,15 @@ The recommended area is at most 2.2 arm lengths away and 20 to 35 degrees above 
 at the camera positions of an earlier test. There it learned all six joints in 6 of 10 runs with one webcam and in 7 of 10 with
 two. The [test report](../trials/scene-trial-exam-2.md) has all runs.
 
+### Which webcams
+
+![Runs that learned the whole arm: one webcam of 1280 x 720 pixels 11 of 20, one of 1920 x 1080 16 of 20, one cheap 4K webcam 16 of 20, one sharp 4K webcam 17 of 20, two different webcams 14 of 16, two webcams of 1920 x 1080 20 of 20](../images/chart-webcams.svg)
+
+- **Two different webcams work together.** The program learned the whole arm in 14 of 16 runs with pairs that had other picture sizes and
+  view angles. No joint was wrong ([test](../trials/two-different-webcams.md)).
+- **A 4K webcam hardly helps.** A sharp one learned the whole arm in 17 of 20 runs, and the typical error of the joint directions fell from
+  0.18 to 0.12 degrees. A cheap one gave 16 of 20, the same as a webcam with 1920 x 1080 pixels ([test](../trials/large-picture-test.md)).
+
 ### Error of each joint
 
 These are the errors of the sixth test with one webcam of 1920 x 1080 pixels. The joints near the

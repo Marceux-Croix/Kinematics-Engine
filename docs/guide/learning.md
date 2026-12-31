@@ -50,7 +50,8 @@ and in 16 of 20 with one. A robot hand needs two, because the fingers hide each 
 [of different kinds](../trials/two-different-webcams.md).
 
 - Put the webcam **at most two robot lengths away**, a little higher than the robot.
-- Use a webcam with **1920 x 1080 pixels**. With one webcam of 1280 x 720 pixels, the program misses a joint more often.
+- Use a webcam with **1920 x 1080 pixels**. With one webcam of 1280 x 720 pixels, the program misses a joint more often. A 4K
+  webcam [hardly helps](../trials/large-picture-test.md).
 - Put the second webcam about **60 degrees around the robot** from the first. All tests with two webcams did this.
 - The picture must show the **whole robot**, also when it stretches out.
 - Keep the webcam still. If somebody moves it while the robot learns, the program notices this and repeats the single moves
