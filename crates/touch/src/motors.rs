@@ -26,8 +26,13 @@ impl<'a> Motors<'a> {
         let info = |actuator: &mechanism::Actuator| {
             let mut all = found.iter();
             let info = all.find(|info| info.id.0 == actuator.address.0 && info.reports_position);
-            info.cloned()
-                .ok_or(TouchError::MotorUnknown(actuator.address.0.clone()))
+            let name = || actuator.address.0.clone();
+            let info = info.ok_or_else(|| TouchError::MotorUnknown(name()))?;
+            // A contact shows as a lag of the position or as a load. A counted position never lags.
+            if info.counts_position {
+                return Err(TouchError::OnlyCounts(name()));
+            }
+            Ok(info.clone())
         };
         let infos = model.actuators.iter().map(info).collect::<Result<_, _>>()?;
         let mut motors = Self {
