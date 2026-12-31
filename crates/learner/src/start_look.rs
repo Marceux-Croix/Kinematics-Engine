@@ -58,7 +58,7 @@ pub enum Finding {
 /// How far the motors stand from the start position. All angles are in radians.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found {
-    /// One for each motor. Zero for a motor that measures its position.
+    /// One for each motor. Zero for a motor that measures its position, and for a hidden one.
     pub off: Vec<f64>,
     /// The motors that stand elsewhere, more surely than chance explains.
     pub away: Vec<usize>,
@@ -82,7 +82,11 @@ impl Found {
     /// The correction of each count that this look is good enough for. The others need a new look
     /// after these motors have turned.
     pub fn corrections(&self) -> Vec<Option<f64>> {
-        self.stand.corrections()
+        let corrections = self.stand.corrections().into_iter().enumerate();
+        let is_shown = |motor: &usize| !self.hidden.contains(motor);
+        corrections
+            .map(|(motor, by)| by.filter(|_| is_shown(&motor)))
+            .collect()
     }
 
     /// How far each motor stands off, where this is clearly more than the error of the look, and
@@ -134,12 +138,15 @@ impl StartLook {
     ) -> Self {
         let response = Response::new(motors.len());
         let mut look = Self::new(motors, views.into_iter(), response);
+        let views = look.views.iter();
+        let at = views.flat_map(|view| view.places.iter().map(|place| Some((*place, 1.0))));
+        let at: Places = at.collect();
         for (motor, turn, pictures) in swings {
             let [below, above] = pictures.each_ref().map(|pictures| {
                 let pictures: Vec<_> = pictures.iter().map(Some).collect();
                 look.places_in(&pictures)
             });
-            look.response.learn(*motor, &below, &above, 2.0 * turn);
+            look.response.learn(*motor, &at, [&below, &above], *turn);
         }
         look
     }
@@ -195,9 +202,14 @@ impl StartLook {
         {
             return Finding::Unseen;
         }
+        // What the pictures say about a hidden motor is chance.
+        let is_shown = |motor: &usize| shown.contains(motor);
+        let off = stand.off.iter().enumerate();
         Finding::Found(Found {
-            off: stand.off.clone(),
-            away: stand.away(),
+            off: off
+                .map(|(motor, off)| if is_shown(&motor) { *off } else { 0.0 })
+                .collect(),
+            away: stand.away().into_iter().filter(is_shown).collect(),
             hidden,
             stand,
         })

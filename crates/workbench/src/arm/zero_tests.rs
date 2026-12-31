@@ -10,21 +10,32 @@ use learner::StartLook;
 use std::{sync::Arc, thread};
 
 pub const CAMERAS: [&str; 2] = ["sim:20:25:2-poor", "sim:80:25:2-poor"];
-/// Three joints, all of which these cameras see well.
-pub const MACHINE: &str = "random:5:3";
+/// These cameras see all joints of it well.
+const MACHINE: &str = "so101";
 
 /// A new start of the program with a saved model. `readings` is what the motors report, and
 /// `shift` how far the counts of the saved model were ahead of those now.
 fn restarted(readings: &str, cameras: &[&str], look: Option<StartLook>, shift: f64) -> Arm {
+    restarted_as(MACHINE, readings, cameras, look, shift)
+}
+
+/// The same for the machine with this name.
+fn restarted_as(
+    name: &str,
+    readings: &str,
+    cameras: &[&str],
+    look: Option<StartLook>,
+    shift: f64,
+) -> Arm {
     let mut arm = simulated(
-        MACHINE,
+        name,
         Knowledge::default(),
         cameras,
         Recorder::off(),
         false,
         Some(readings),
     );
-    let model = sim::design_by_name(MACHINE).unwrap().mechanism;
+    let model = sim::design_by_name(name).unwrap().mechanism;
     let mut kept = Kept::new(&model).unwrap();
     let positions = arm.motor_positions().unwrap();
     kept.reference = positions.iter().map(|at| at + shift).collect();
@@ -248,4 +259,19 @@ fn a_count_that_begins_again_ends_the_trust_and_the_motion() {
     let rest = arm.motor_positions().unwrap()[0];
     assert!((here - rest).abs() < 0.02, "{here} {rest}");
     assert_nothing_drives(&mut arm);
+}
+
+/// The pictures often show the last part of an arm too poorly.
+#[test]
+fn a_motor_that_the_pictures_do_not_show_needs_a_person() {
+    // The last joint of this machine moves no point of the pictures.
+    let name = "random:3:4";
+    let look = start_look(name, &CAMERAS, &[]);
+    let mut arm = restarted_as(name, "steps", &CAMERAS, Some(look), 0.3);
+    settle(&mut arm);
+    let why = words::hidden(&[3], &arm.looked_names());
+    assert_eq!(arm.zero.trust, Trust::Unknown(why));
+    assert_nothing_drives(&mut arm);
+    arm.obey(confirm()).unwrap();
+    assert_eq!(settle(&mut arm).start_check, None);
 }

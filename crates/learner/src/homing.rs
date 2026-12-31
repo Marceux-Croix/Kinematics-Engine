@@ -110,7 +110,7 @@ impl Watcher<'_> {
                 };
                 homing
                     .response
-                    .learn(motor, &turned[0], &turned[1], 2.0 * step);
+                    .learn(motor, &before, [&turned[0], &turned[1]], step);
                 // Steps lost on the way make the turn look too large or too small.
                 let moved = homing.response.only(motor).stand(&before, &after);
                 before = after;

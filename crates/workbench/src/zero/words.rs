@@ -34,7 +34,7 @@ pub fn cameras_moved() -> String {
 
 pub fn unseen() -> String {
     format!(
-        "The pictures do not show the machine in its start position. Something hides it, or it stands elsewhere. Clear the view and look again. {BY_HAND}"
+        "The pictures do not show the machine in its start position. Something hides it, or it stands elsewhere, for example because a motor lost steps. Clear the view and look again. {BY_HAND}"
     )
 }
 

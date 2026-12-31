@@ -1,14 +1,11 @@
 //! Lost steps of simulated steppers while the machine is driven.
 
-use super::{
-    start_pictures::start_look,
-    test_arm::*,
-    zero_tests::{CAMERAS, MACHINE},
-    *,
-};
+use super::{start_pictures::start_look, test_arm::*, zero_tests::CAMERAS, *};
 use crate::zero::{Trust, words};
 use std::{f64::consts::TAU, sync::Arc, thread};
 
+/// The cameras see its first three joints well, also when a motor lost a group of steps.
+const MACHINE: &str = "random:3:4";
 /// Four full steps of the simulated stepper.
 const GROUP: f64 = TAU / 50.0;
 

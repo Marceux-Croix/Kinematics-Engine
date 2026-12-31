@@ -22,7 +22,8 @@ flowchart LR
 
 At the start position, each counting motor turns by 5 degrees (0.09 radians) to each side and back, with a look at each
 place. This gives the pixels that each point moves for one radian. It needs no model of the machine. Points that moved less
-than about 2.5 pixels count as still.
+than about 2.5 pixels count as still. A point that does not move evenly to both sides, or that goes more than twice as far as
+most others, was followed wrongly and is left out.
 
 ## Check after each move
 
@@ -108,7 +109,7 @@ flowchart LR
 6. When the points are not found in 3 looks, the machine also stops, because something hides it or it stands elsewhere.
 
 Stop ends the check at once, and the count of moves then begins again. Any other command that moves the machine ends it too.
-Between the first sign of lost steps and the end of the correction, no other command can move the machine.
+From the second look that shows lost steps to the end of the correction, no other command can move the machine.
 
 After a move of the tip to a place, the camera also looks at the tip. A small error is corrected
 ([driving](driving.md)). If the correction does not help and a motor only counts, the machine stops: "A motor probably lost
@@ -123,12 +124,16 @@ small error and not notice that the count is wrong.
 - Between two checks, up to 10 moves can be made with a wrong count. The way to the start position is then planned from a
   wrong place too.
 - A motor whose part moves too little in the pictures is not checked while the machine is driven.
+- When a joint near the base loses a whole group of steps, the outer parts can move too far in the pictures to be found
+  again. The machine then stops and does not correct the count. In a test with a simulated SO-101 without gearboxes, one lost
+  group (7.2 degrees) of the second or third motor was too much. An error of 1.3 degrees was measured rightly.
 - When a camera was moved and found again, its old pictures of the start position no longer count. Without another camera
   there is no check until the machine learns again.
 - A camera that sees nothing behind the machine, only a plain wall, cannot confirm the start position, because a moved camera
   would not be noticed.
 - A person who confirms a wrong start position is believed when the pictures cannot tell. All positions are then wrong.
-- The checks while driving were tested with one simulated arm of 5 joints and two simulated webcams.
+- The checks while driving were tested with one simulated arm of 4 joints and two simulated webcams, which showed 3 of the joints
+  well enough.
 - This was tested only in simulation. In 16 runs with made-up points and with a random error of 0.4 pixels (two arms of 5 and
   6 joints, one or two webcams, lost steps in 12 runs), 75 of 90 joints were right, 15 unknown and none wrong. Without the
   check, 53 were right, 19 unknown and 18 wrong.
