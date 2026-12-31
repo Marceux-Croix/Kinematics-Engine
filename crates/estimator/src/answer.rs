@@ -16,6 +16,7 @@
 use crate::{
     Fit, Observations, Structure,
     agreement::disagreement,
+    best_leader::with_best_leader,
     cameras::{fullest, put_back, with_first},
     common_slip::tilt_by_slip,
     coupled::{
@@ -38,7 +39,7 @@ use crate::{
     settle_linkage::{settle_linkage, with_columns},
     settle_order::settle_order,
     shared_drift::tilt_by_drift,
-    solver::{Options, covariance, solve},
+    solver::{Options, covariance, fair_cost, solve},
     straight::may_slide,
     structure::find_structure,
 };
@@ -68,7 +69,8 @@ pub enum FitError {
 /// Calculates the machine and the cameras from the observations. `structure` comes from
 /// `find_structure`, and `noise` is the usual tracking error in pixels. The answer is in the
 /// frame of the first camera. The camera with the most sightings leads the calculation. When
-/// several cameras leave a joint in doubt, the answer of one of them alone can take its place.
+/// several cameras leave a joint in doubt, each other one leads once too, and the answer of one of
+/// them alone can take the place of the common answer.
 pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit, FitError> {
     let alone = |seen: &Observations, camera: usize| {
         let structure = find_structure(seen, noise);
@@ -77,16 +79,24 @@ pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit
         let fit = solve_plainly(moves, &single, &structure, noise)?;
         Some(with_leader(fit, &with_first(seen, camera), camera, noise))
     };
-    with_best_view(fit_together(seen, structure, noise), seen, alone)
+    let together = |leader: usize| fit_together(seen, structure, noise, leader);
+    let cost = |fit: &Fit| fair_cost(fit, &fit.structure.as_joints(seen), &fine_options(noise));
+    let cameras = seen.picture_sizes.len();
+    let first = with_best_leader(cameras, fullest(seen), together, cost);
+    with_best_view(first, seen, alone)
 }
 
-/// Calculates the machine from all cameras together.
-fn fit_together(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit, FitError> {
+/// Calculates the machine from all cameras together. The search starts from camera `leader`.
+fn fit_together(
+    seen: &Observations,
+    structure: &Structure,
+    noise: f64,
+    leader: usize,
+) -> Result<Fit, FitError> {
     if structure.drives.is_empty() {
         return Err(FitError::NothingMoved);
     }
     let moves = &structure.as_joints(seen);
-    let leader = fullest(moves);
     if leader == 0 {
         return with_right_joints(moves, structure, noise);
     }

@@ -6,7 +6,8 @@
 //! lengths of the arm, and the view angle of the lens is in degrees.
 //!
 //! When the variable `SECOND` holds an angle, a second webcam of the same kind looks from
-//! there, turned by that angle about the arm.
+//! there, turned by that angle about the arm. `SECOND_VIEW` (degrees) and `SECOND_WIDTH` (pixels)
+//! make it another kind of webcam.
 //!
 //! When the variable `WIDTH` is set, the webcam gives pictures of that width in the shape
 //! 16:9. Usual is 1280.
@@ -85,9 +86,10 @@ fn main() {
     println!("{arm},{scene},{direction},{height},{distance},{view},{seed},{result}");
 }
 
-fn picture_size() -> [u32; 2] {
-    let width = env::var("WIDTH").ok();
-    let width = width.map_or(USUAL_WIDTH, |width| width.parse().expect("a width"));
+/// The picture size from the width in this variable, or `usual`.
+fn picture_size(variable: &str, usual: u32) -> [u32; 2] {
+    let width = env::var(variable).ok();
+    let width = width.map_or(usual, |width| width.parse().expect("a width"));
     [width, width * 9 / 16]
 }
 
@@ -98,12 +100,12 @@ fn learn(
     [arm, name]: [&str; 2],
     design: ArmDesign,
     place: [f64; 3],
-    view: f64,
+    first_view: f64,
     seed: u64,
     kept: Option<PathBuf>,
 ) -> String {
     let begun = Instant::now();
-    let size = picture_size();
+    let size = picture_size("WIDTH", USUAL_WIDTH);
     let (drawing, choosing) = (Spent::default(), Spent::default());
     let timed = |camera: SimCamera, seed| -> Box<dyn Camera> {
         let faults = match env::var_os("SOFT") {
@@ -115,13 +117,18 @@ fn learn(
         Box::new(TimedCamera(camera, drawing.clone()))
     };
     let world = SimWorld::new(design, Clock::manual());
-    let model = webcam_around(&world, place, view, size);
+    let model = webcam_around(&world, place, first_view, size);
     let camera = SimCamera::new(world.clone(), model.clone(), size);
     let mut cameras = vec![timed(camera, seed)];
     let mut true_cameras = vec![model.clone()];
     if let Ok(turned) = env::var("SECOND") {
         let turned: f64 = turned.parse().expect("an angle in degrees");
         let beside = [place[0] + turned, place[1], place[2]];
+        let view = env::var("SECOND_VIEW").ok();
+        let view = view.map_or(first_view, |view| {
+            view.parse().expect("an angle in degrees")
+        });
+        let size = picture_size("SECOND_WIDTH", size[0]);
         let model = webcam_around(&world, beside, view, size);
         true_cameras.push(model.clone());
         let camera = SimCamera::new(world.clone(), model, size);

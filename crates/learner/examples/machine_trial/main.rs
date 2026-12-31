@@ -2,7 +2,8 @@
 //! one motor moves several parts, and hands. Prints one line for a result table.
 //!
 //! `machine_trial <machine> <direction> <height> <distance> <view> <seed>`: the words mean
-//! the same as those of `scene_trial`, and so do the variables `SECOND`, `NEURAL` and `SEEN`.
+//! the same as those of `scene_trial`, and so do the variables `SECOND`, `SECOND_VIEW`, `NEURAL` and
+//! `SEEN`.
 //!
 //! The line holds: the words, links right, links not known, links wrong, loops learned, real
 //! loops, pixel error, poses, by what share the machine is learned too near, the first doubt, and for each learned link the real
@@ -86,6 +87,9 @@ fn learn(
     if let Ok(turned) = env::var("SECOND") {
         let turned: f64 = turned.parse().expect("an angle in degrees");
         let beside = [place[0] + turned, place[1], place[2]];
+        let view = env::var("SECOND_VIEW")
+            .ok()
+            .map_or(view, |view| view.parse().expect("an angle in degrees"));
         views.push(webcam_around(&world, beside, view, SIZE));
     }
     let mut cameras: Vec<Box<dyn Camera>> = views
