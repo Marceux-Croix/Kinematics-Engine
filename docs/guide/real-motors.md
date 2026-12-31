@@ -28,6 +28,9 @@ cargo run --release -p workbench -- --motors usb --camera <camera>
 
 A port without motors takes about 12 seconds.
 
+On Linux, your user must be allowed to open the port, usually through the group `dialout`:
+`sudo usermod -aG dialout $USER`. Then log out and in again.
+
 ## Motors that work with it
 
 | Motors | Set them up like this first |

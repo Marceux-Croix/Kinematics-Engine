@@ -68,7 +68,8 @@ $$
   angle between them, and for a right angle the cosine. For axes that meet it is their gap. Each touch of a mark
   counts with its distance from the mean place of all touches, and each contact with a table with its distance from
   the best plane.
-- $\sigma_k$: the error of the fact.
+- $\sigma_k$: the error of the fact. The error of a touch of a mark is a distance in space, so it is shared by the three
+  directions: each direction has the error $\sigma_k/\sqrt 3$, and a touch counts as $3\,(d_k/\sigma_k)^2$.
 - $w_k$: the weight of the fact, in squared pixels. See below.
 - $l$: a length in the model, and $m$: the same length as measured.
 - $s$: the scale, in millimeters for each unit of the model.
@@ -94,7 +95,8 @@ $$
 $$
 
 - $M_i$: the motion of the last part from the start position to contact $i$.
-- $p$: the spot on the tip at the start position. $p_0$: the usual place of the points on this part.
+- $p$: the spot on the tip at the start position. $p_0$: the usual place of the spot, which is the place
+  on the axis of the joint that moves this part that is nearest the followed points of the part.
 - $n$: the direction square to the plane. $h$: the distance of the plane from the camera.
 - $\varepsilon$: the touch error as a share of the machine's size.
 
@@ -187,9 +189,10 @@ Each row is one number that the method uses, and the reason for it.
 ## Test
 
 Nine simulated arms of random size with five joints each were learned from one camera, with small turns of at most 14
-degrees. The points of each part slipped together by up to 1 pixel, and each point had a random error of 0.5 pixels.
-All numbers are medians over the nine arms. Each row is one kind of fact. The axis error is the mean of the last two
-joints. The tip error is the error of its moves in new positions, with the best size.
+degrees. The points of each part slipped together by up to 1 pixel, and each point had a random error of 0.5 pixels. All
+numbers are medians over the nine arms. Each row is one kind of fact. The axis error is the mean of the last two joints.
+The tip error is the error of its moves in new positions, with the best size. The rows for the mark and the table also
+give one length, which sets the size.
 
 | Facts | Axis error before | Axis error after | Tip error before | Tip error after |
 |---|---|---|---|---|

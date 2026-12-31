@@ -58,12 +58,13 @@ Nothing moves without it. The caller must state all of these:
 ## Steps
 
 1. The program finds the spot that touches: the seen point on the last part that is the farthest from the joint before
-   it. A point that stands alone does not count, because it can be wrong. This far end is also the end of the rough bar
-   of the part, which [planning](planning.md) uses as the tip.
+   it. A point that stands alone does not count, because it can be wrong. A part with fewer than 4 seen points uses the
+   end of its rough bar instead. [Planning](planning.md) uses the end of that bar as the tip. When a joint follows the
+   part, such as the joint of a gripper, the bar reaches to that joint, and the seen points can reach farther.
 2. It calculates from the uncertainties of the model how far the tip can be from where the model puts it. Every free
    move keeps more space than that, the **clearance**. If it is too large, nothing moves.
 3. The first contact is searched from the height that is known to be free. The program lowers the tip where it can go
-   down the farthest, at up to three places.
+   down the farthest, at up to three places. Each search goes at most half the size below its start.
 4. With the height of this contact, it plans all others. Each one begins two clearances above the table.
 5. For each contact it [plans a free way](planning.md) and goes there. If something holds a motor on the way, the
    machine stops and the run ends.
@@ -87,8 +88,9 @@ $$
 - $\Delta_i$: how much the lag of motor $i$ has changed.
 - $c$: the part of all changes that looks like a push on the tip from below.
 
-In words: add up the changes, and count each motor by how much the tip pushes on it. When $c$ is above a limit in three
-control cycles in a row, the tip touches something.
+In words: add up the changes, and count each motor by how much the tip pushes on it. When $c$ is above a limit, and at
+least 60% of the whole change follows this proportion, in three control cycles in a row, the tip touches something. A
+control cycle is 0.02 seconds.
 
 If all motors report their load, the program calculates the same sum from the loads. The first of the two that
 passes its limit counts.
@@ -110,8 +112,8 @@ the height of the tip changes with each error of each axis, and also with the he
 the spot on the tip. These are not known either. A contact is worth much when it shows something about the axes that the
 table and the spot cannot explain. In the literature this is called a D-optimal choice.
 
-This spreads the places and the directions of the arm without a separate rule for each. In the tests, the directions
-were more than 15 degrees apart, as the [calculation](outside-evidence.md#constants) needs.
+This spreads the places and the directions of the arm without a separate rule for each. In the test of the plan, the two
+most different directions were more than 15 degrees apart, as the [calculation](outside-evidence.md#constants) needs.
 
 ## Constants
 
@@ -119,7 +121,7 @@ Each row is one number that the method uses, and the reason for it.
 
 | Number | Value | Reason |
 |---|---|---|
-| Clearance | 2 times the error of the tip, at least 2% of the size | Larger than the model is wrong. The tip error of joints in doubt counts as 2.9 degrees for each axis |
+| Clearance | 2 times the error of the tip, at least 2% of the size | Larger than the model is wrong. An axis with no known error counts as 2.9 degrees off, and a place with no known error as 1% of the size |
 | Largest clearance | 10% of the size | With more, the machine must be learned better first |
 | Space under the other parts at a contact | 2% of the size | Parts near the tip share most of its error |
 | Speed on the way down | 2.9 degrees (0.05 radians) per second for each motor, and 2% of the size per second for the tip | The force grows while the program notices the contact |
@@ -207,8 +209,9 @@ Each row is one case and what happens.
 | Case | What happens |
 |---|---|
 | No permission, or a model that is too uncertain | Nothing moves |
+| A motor only counts its steps, such as an open-loop stepper | Nothing moves, because the motor would not notice that it presses on something |
 | The tip cannot be the lowest part, as on some models of the industrial arm | Nothing moves: "no position above the surface can be reached with the tip as the lowest part" |
-| No table below the first three places | The run ends: "there was no surface where the tip came down" |
+| No table below the first three places | The run ends: "there was no surface where the tip came down 3 times in a row" |
 | A thing lies on the table | If it is higher than 1.5 clearances, the contact is left out. A lower one can stay in, and the [calculation](outside-evidence.md#steps) then looks for contacts that do not fit |
 | The first contact was on a thing | When the next three places have nothing at that height, the run ends |
 | Something is in a free way | The machine stops when a motor is held, holds its position, and the run ends |

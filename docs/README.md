@@ -22,6 +22,7 @@
 | [Methods](methods/README.md) | Each method in detail: what goes in, what comes out, the steps, the limits, and when it fails |
 | [Test results](guide/results.md) | How exact the program is and where it fails |
 | [Architecture](../ARCHITECTURE.md) | The parts of the program |
+| [Contributing](../CONTRIBUTING.md) | How to build, test and change the program, and how to report a problem |
 | [Plugins](PLUGINS.md) | How to write an add-on |
 | [Design](DESIGN.md) | The complete design with its requirements and sources |
 

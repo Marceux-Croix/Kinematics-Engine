@@ -58,8 +58,9 @@ no for each pixel.
    first picture. A spot on a moving part changes both times, because the part leaves it both times. A spot on the wall
    usually changes only when a part covers it.
 3. **Ignore small shifts.** A pixel differs only when it is more than 14 steps brighter than the brightest of itself and
-   its 8 neighbors in the first picture, or more than 14 steps darker than the darkest. Focus changes shift the picture
-   a little, and this rule ignores a shift of one pixel.
+   the pixels around it in the first picture, or more than 14 steps darker than the darkest. Focus changes shift the
+   picture a little. In a picture up to 1280 pixels wide, this rule looks 1 pixel to each side and ignores a shift of
+   one pixel. In a wider picture it looks farther: 2 pixels at 1920 pixels wide.
 4. **Give each pixel an owner.** The owner is the motor that changes the fewest pixels, among all motors that change
    this pixel. On an arm this is the joint (a place where two parts move against each other) nearest to the spot. A
    motor that changes fewer than 40 pixels gets none.
@@ -146,8 +147,9 @@ Without that library, the program uses rten, an engine written in Rust that is b
 
 1. The program shrinks each picture to 512 × 384 pixels.
 2. The first model file (`features.onnx`) turns each small picture into a compressed description.
-3. The second model file (`head.onnx`) looks at the first picture and all pictures of the move together. It gives the
-   place of each point in each picture.
+3. The second model file (`head.onnx`) looks at the first picture and pictures of the move together. It gives the
+   place of each point in each picture. It looks at no more than 13 pictures at a time: the first, up to 8 new ones and
+   up to 6 from before. A long move is done 8 new pictures at a time.
 4. The network also gives two probabilities: that the point is hidden ($p_h$), and that the place is far off ($p_f$).
    The score is $(1-p_h)(1-p_f)$.
 
@@ -259,8 +261,9 @@ and no other machine explains the pictures as well. On a machine with closed loo
 wrong parts, and these would pull the places to themselves. The places then stay as the tracker found them.
 
 A wrong answer can look right after the first few pictures. So the program also compares each answer with the places
-that the tracker found, not only with the corrected ones. When the median distance is more than twice the noise
-(0.8 pixels, divided by the blur), all places go back to where the tracker found them.
+that the tracker found, not only with the corrected ones. It divides each distance by the blur of the place. When the
+median of these values is more than twice the usual error of a point, all places go back to where the tracker found
+them. Twice the usual error is 0.8 pixels in a picture up to 1280 pixels wide, and more in a wider one.
 
 **When it fails.** A place is not found again when the likeness is 0.80 or less, when it is 5 pixels or more from the
 expected place, or when the surface faces away from the camera. The place of the tracker then stays, with a blur of 4.

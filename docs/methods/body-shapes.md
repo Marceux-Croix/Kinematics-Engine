@@ -78,15 +78,17 @@ the machine never moves, so it looks like background, but it can hide a part.
 
 **In:** all outlines and the model. **Out:** the cubes of each part.
 
-1. **Start.** First the program removes the followed points that the pictures contradict, see below. The block then
-   reaches from the other points and the joints of the part 9% of the machine's size to all sides.
+1. **Start.** First the program removes the followed points that are far out (more than 4 times as far from the middle
+   of their part as the usual point) and those that the pictures contradict, see below. The block then reaches from the
+   other points and the joints of the part 9% of the machine's size to all sides.
 2. **Select looks.** Pictures count for a part only when they show it from different sides. Two looks differ when the
    part turned by 3 degrees or moved by 2% of the machine's size.
 3. **How far does a free pixel look?** Where the machine once covered a pixel, the still thing there is farther away
    than the machine was. So a free pixel proves only that the space up to this depth is empty. A pixel that the machine
    never covered proves nothing. This protects a part behind the base or behind a thing on the desk.
-4. **Learn the margin.** The followed points are surely on the part. The program measures how far the outlines put
-   them into the free area. A cube must be at least 2 pixels farther inside the free area than 99% of these looks.
+4. **Learn the margin.** The followed points are surely on the part. The program measures how far the outlines put them
+   into the free area. A cube must be at least 2 pixels farther inside the free area than 99% of these looks. This
+   margin is never more than 20 pixels.
 5. **Vote.** A cube goes when at least 4 looks see through it. If the points of the part often look free too, more looks
    must agree.
 6. **Clean.** Separate crumbs go. Holes that are closed on all sides are filled.
@@ -94,9 +96,9 @@ the machine never moves, so it looks like background, but it can hide a part.
 **Wrong points.** A followed point can be given to the wrong part. While only the first joint turns, a point of the
 forearm moves like a point of the first part, and a still point on the axis of a joint does not move at all. A point of
 a part is on the machine in every picture. So a point that is clearly free (more than 6 pixels inside the free area) in
-more than a quarter of the pictures is removed. Here the depth of step 3 does not count. When a part loses more than one
-point in ten, it loses all of them, because the pictures cannot show all wrong ones. It then gets no shape and keeps its
-bars.
+more than a quarter of the pictures is removed. This rule needs at least 5 pictures that tell something about the point.
+Here the depth of step 3 does not count. When a part loses more than one point in ten, it loses all of them, because the
+pictures cannot show all wrong ones. It then gets no shape and keeps its bars.
 
 **Files:** `crates/body/src/standing.rs`, `region.rs`, `views.rs`, `behind.rs`, `look.rs`, `trust.rs`, `carve.rs`, `solid.rs`
 
@@ -127,8 +129,8 @@ Each row is one number in the code and the reason for it. "Size" is the length o
 | Width of the small pictures | At most 960 pixels | One pixel is then about 0.2% of the size, less than the errors of the model |
 | Most pictures | 300 for each camera | They need 156 MB. More pictures repeat the same views |
 | Same brightness | 6 steps | Twice the usual noise |
-| Free, least change | 4 steps, or 1.2 times the noise | The averages of 9 pixels stay below it |
-| Machine, least change | 10 steps, or 3 times the noise | Compression alone does not reach it |
+| Free, least change | 4 steps, or 1.2 times the noise, the larger one | The averages of 9 pixels stay below it |
+| Machine, least change | 10 steps, or 3 times the noise, the larger one | Compression alone does not reach it |
 | Narrow gap | 1.2% of the picture width | A band where a round part is as bright as the wall is narrower |
 | Side of a cube | 1/200 of the size | Finer cubes take longer and are finer than the pictures |
 | Block past the points | 9% of the size | Points lie only on the sides that a camera saw. With 6%, parts lost up to 38% of their surface after a complete learning run |
@@ -277,8 +279,11 @@ position where the real parts do not touch.
 
 1. The bars, with the same rule as before. So a solid shape can never make the check less strict.
 2. The solid shapes. The program looks at the start pose and at each joint turned alone over its range. The machine was
-   there while it learned, so an overlap there is an error of the shapes. Two parts may overlap as deep as they did
-   there, everywhere, and that much again.
+   there while it learned, so an overlap there is an error of the shapes. Two parts that overlapped there may overlap
+   as deep as they did, at every place of the two parts, and one **clearance** deeper. The clearance is a small free
+   space, 1% of the summed distances between the joints. Parts that did not overlap there must stay apart. The least gap
+   is 3 clearances, or half of the smallest gap seen there if that is less. Two parts that share a joint or a pin are
+   not compared.
 
 The search for the joint limits uses the bars alone. It is slow and stops at the first resistance, and shapes that are
 too large would end it early.

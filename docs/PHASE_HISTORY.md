@@ -29,8 +29,8 @@ of the arm when stretched out.
 - **Checked:** all complete recordings of the first three hand tests, and those of the sixth final test with two webcams, were calculated
   again: no joint is wrong. All tests pass on macOS. On Linux, all tests ran before the last
   change of the calculation, and its own tests ran again after it. Windows was checked before that. The guides, the design,
-  the roadmap and most method pages were compared with the code and the results. Not every number was checked on the pages about
-  body shapes, part weights, contacts, outside facts and point following.
+  the roadmap and the method pages were compared with the code and the results. Some measured values on the pages about body shapes,
+  part weights, contacts, outside facts and point following come from tests without a saved report, so they were not checked again.
 - **Open:** one of four fingertips is missing in some hands; learning takes long; four-bar linkages (paused); small sliding parts;
   servos that turn more than once and MKS steppers lose their zero when switched off, and the program does not check that; no real webcam or
   motor was tried.

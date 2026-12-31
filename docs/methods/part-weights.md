@@ -31,10 +31,12 @@ its own get one entry, with no guess. Expect many entries that give only two mom
 
 ## Steps
 
-1. **Plan.** The joints are measured one at a time, from the last to the base. Only that joint moves. The plan tries
-   random allowed positions and keeps those where the joint lifts the most. This also tilts a joint that spins a part
-   about its own length, with the joints before it. Of many sets of these positions, it takes the set whose smallest
-   singular value is the largest. A joint whose axis stays upright lifts nothing. It is left out, with that reason.
+1. **Plan.** The joints are measured one at a time, from the last to the base. Only that joint moves. The plan tries 600
+   random positions for each joint. It keeps the allowed ones where the joint lifts the most. This also tilts a joint
+   that spins a part about its own length, with the joints before it. Of many sets of these positions, it takes the set
+   whose smallest singular value is the largest. A joint whose axis stays upright lifts nothing. The program leaves it
+   out, with that reason. It does the same when the joint lifts less than a 5 degree slope would give, or when no
+   allowed position leaves room to move it.
 2. **Read**, in one of two ways (below).
 3. **Solve after each joint.** All readings so far are solved together. This is the same as solving the new segment with
    the farther ones known and their uncertainties carried along. The caller gets the entry at once, so that a window can
@@ -88,10 +90,11 @@ the least squares solution, each with a wide error, because both assume even mat
 The result is an estimate, not a measurement, and it is marked so. When its standard deviation is over 50% of the
 value, it is marked as a guess, with the reason.
 
-The estimate goes into the model file and the robot files (URDF and MuJoCo) with the center of the weight and the
-moments of inertia (how hard the part is to turn), which come from the shape and even material. A comment in the
-robot files says that the weight is estimated or guessed. A new size of the machine removes the weights, because they
-were calculated with the old one.
+The estimate goes into the model file and the robot files (URDF and MuJoCo) only for a part with a solid shape, and only
+when the model has its real size and the weights are in kilograms. It goes with the center of the weight and the moments
+of inertia (how hard the part is to turn), which come from the shape and even material. A comment in the robot files
+says that the weight is estimated or guessed. A new size of the machine removes the weights, because they were
+calculated with the old one.
 
 Both errors come from the published weights and centers of the parts of two real arms (SO-101 and CR10). On other
 machines they can be larger, for example when a motor sits at one end of a long hollow part.
@@ -103,11 +106,12 @@ parts** on the Model screen.
 
 **It refuses**, with the reason, when:
 
-- the area is not confirmed clear, the machine does not rest, or another job runs;
+- the area is not confirmed clear, the machine does not rest, another job runs, or the program still calculates the
+  machine;
 - the model has no size, a joint is not learned, or there is a closed loop;
 - which way is up is not known (the model has no camera);
 - it is not known how low the machine can go, or the machine touches something where it is;
-- the motors report neither load nor power.
+- the motors report neither load nor power. All motors must report load, or all must report power.
 
 **Way.** Motors that report load hold still. Motors that report only power lift and lower.
 
@@ -116,16 +120,16 @@ the same contact check as planned moves, with the floor and the marked boxes, an
 planned. The safety process watches as always. Stop ends the job at once. The motors get their own limits back.
 The contact check does not know the shape of the known weight, so use a small one and fasten it tightly.
 
-**Unit.** With load readings, the program knows no rated torque, so it asks for a known weight, waits for it, and
-waits again until it is off. Without one, it shows each part as a share of the whole and writes no weights into the
-model.
+**Unit.** With load readings, the program knows no rated torque. The person can type a known weight into the window.
+The program then asks to fasten it, waits for it, and waits again until it is off. Without one, it shows each part as
+a share of the whole and writes no weights into the model.
 
 **Up direction.** It is the z axis of the model. Its usual error is taken as 5 degrees with two cameras or more and 15
 degrees with one. These two numbers are chosen, not measured.
 
-**Results.** Each segment shows when its joint is done. At the end each part has its estimate, marked as an estimate
-or a guess, with the reason. After success the model holds the weights, so the saved files carry them. A new size, a
-new learning run or a new calculation of the machine removes them.
+**Results.** Each segment shows when its joint is done. At the end each part has its estimate, marked as an estimate or
+a guess, with the reason. After success in kilograms, the model holds the weights of the parts with a solid shape, so
+the saved files carry them. A new size, a new learning run or a new calculation of the machine removes them.
 
 **This was tested in simulation only. How accurate it is on a real arm is not known.**
 
@@ -213,7 +217,7 @@ More findings:
 - Motors that report neither load nor power: the program refuses.
 - A joint whose axis stays upright, such as the base of most arms: its segment is not measured.
 - Closed loops of parts (four-bar linkages) are refused.
-- A center on the axis of its joint gives no torque. The entry then says that the moment is near zero.
+- A center on the axis of its joint gives no torque. The entry then gives a moment near zero.
 - Gearboxes with high friction that differs up and down, springs, counterweights and cables add torque that is not in
   the model. A large misfit is the sign.
 - A servo whose reported load is its own estimate, not a measured current, may be far from the truth.

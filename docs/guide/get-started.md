@@ -1,18 +1,41 @@
 # Get started
 
-You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) and a browser. The program starts with a simulated
-robot arm and two simulated webcams. You can also connect
+The program starts with a simulated robot arm and two simulated webcams, so you need no hardware. You can also connect
 [real webcams](machines-and-cameras.md#real-webcams) and [real motors](real-motors.md), but this has not been tested
 with real ones yet.
 
+## What you need
+
+| Tool | Version | Where to get it |
+|---|---|---|
+| Git | any | [git-scm.com](https://git-scm.com) |
+| Rust | 1.95 or newer | [rustup.rs](https://rustup.rs). If you have it already: `rustup update` |
+| Node.js | 22.12 or newer, with an even first number (22, 24, 26) | [nodejs.org](https://nodejs.org) |
+| A C compiler | any | See the table below |
+| A browser | a present one | |
+
+| System | C compiler |
+|---|---|
+| macOS | `xcode-select --install` |
+| Linux (Debian, Ubuntu) | `sudo apt install build-essential` |
+| Windows | [Build it on Windows](../evidence/p4-windows.md#build-it-on-windows) |
+
+You also need about 2 GB of free disk space and a connection to the internet for the first build. Afterward, the program
+works without the internet.
+
+## Get and build the program
+
 ```bash
+git clone https://github.com/Marceux-Croix/Kinematics-Engine.git
+cd Kinematics-Engine
 (cd ui && npm ci && npm run build)   # builds the window
 ./scripts/get-runtime.sh             # optional: a faster library, once (Windows: scripts\get-runtime.ps1)
 cargo build --release --workspace
 cargo run --release -p workbench
 ```
 
-Open <http://localhost:8740>.
+The build took a little more than a minute on a fast laptop, and it can take much longer on a slower one. When the program says
+`Open http://localhost:8740 in a browser`, open <http://localhost:8740>.
 
 **The space bar stops the robot at any time, on every screen.**
 
@@ -51,12 +74,15 @@ shows the move first. Then the robot makes the move.
 - [Learn more about learning](learning.md) and where to put the webcam
 - [Build a routine](sequences.md)
 - [Try another machine](machines-and-cameras.md), for example a robot hand
+- [Help with the project](../../CONTRIBUTING.md)
 
 ## Problems
 
 | Problem | Solution |
 |---|---|
 | The message "The simple tracker is used, which finds fewer points" | The folder `models/locotrack` is missing or damaged. Get the repository again |
+| `rustc ... is not supported` or `requires rustc` | Rust is too old. Run `rustup update` |
+| `linker 'cc' not found` | The C compiler is missing. See [what you need](#what-you-need) |
 | The page does not open | Build the window: `(cd ui && npm run build)` |
 | Another program uses the port | Start with another one: `cargo run --release -p workbench -- --port 8750` |
 | A joint was not learned | See [the messages and what helps](learning.md#messages) |

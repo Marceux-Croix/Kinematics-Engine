@@ -134,17 +134,19 @@ before the robot makes it.
 
 ## Try it
 
-You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) and a browser. You do not need a robot, because the program
-brings a simulated one.
+You need Git, [Rust](https://rustup.rs) 1.95 or newer, [Node.js](https://nodejs.org) 22.12 or newer, a C compiler and a browser
+([details for each system](docs/guide/get-started.md#what-you-need)). You do not need a robot, because the program brings a simulated one.
 
 ```bash
+git clone https://github.com/Marceux-Croix/Kinematics-Engine.git
+cd Kinematics-Engine
 (cd ui && npm ci && npm run build)
 ./scripts/get-runtime.sh
 cargo build --release --workspace
 cargo run --release -p workbench
 ```
 
-The second line is optional: it makes the learning a little faster. On Windows, use `scripts\get-runtime.ps1`
+The line with `get-runtime.sh` is optional: it makes the learning a little faster. On Windows, use `scripts\get-runtime.ps1`
 ([details](docs/guide/get-started.md#the-optional-library)).
 
 Then open <http://localhost:8740>, press **The area is clear**, and
@@ -173,7 +175,7 @@ where the robot moves. [More about safety](docs/guide/safety.md)
 The program is written in Rust, and its window in TypeScript. It runs on macOS, Linux and
 [Windows](docs/evidence/p4-windows.md#build-it-on-windows).
 
-[How the program is built](ARCHITECTURE.md) · [Write an add-on](docs/PLUGINS.md) · [The complete design](docs/DESIGN.md)
+[Contribute](CONTRIBUTING.md) · [How the program is built](ARCHITECTURE.md) · [Write an add-on](docs/PLUGINS.md) · [The complete design](docs/DESIGN.md)
 
 ## License
 
