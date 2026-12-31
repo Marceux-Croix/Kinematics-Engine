@@ -51,9 +51,9 @@ def learned_all(runs):
     return sum(int(r["known"]) == JOINTS for r in runs)
 
 
-def share_bar(c, y, label, runs, color):
-    """One row: a label, a bar for the share of the runs that learned the whole arm, and the count in words."""
-    done, all_runs = learned_all(runs), len(runs)
+def share_bar(c, y, label, runs, color, count=learned_all):
+    """One row: a label, a bar for the share of the runs that `count` counts, and the count in words."""
+    done, all_runs = count(runs), len(runs)
     left, wide = 330, 600
     c.text(48, y + 31, label, 22, 500, INK)
     c.rect(left, y, wide, 46, r=8, fill=LINE)
@@ -157,10 +157,29 @@ def webcam_chart(sixth):
     c.save("chart-webcams.svg")
 
 
+def hand_chart():
+    title = "Robot hand: runs that met every limit"
+    runs = results("hand-tests-results.csv")
+    names = ("First test", "Second test", "Third test", "Fourth test")
+    groups = [(name, [r for r in runs if r["test"] == str(n)]) for n, name in enumerate(names, 1)]
+
+    def good(own):
+        return sum(r["meets_every_limit"] == "yes" for r in own)
+
+    words = ", ".join(f"{name.lower()} {good(own)} of {len(own)}" for name, own in groups)
+    c = Canvas(1200, 386, title, words[0].upper() + words[1:] + ".")
+    heading(c, title)
+    c.rect(24, 108, 1152, 260, fill=PANEL)
+    for i, (name, own) in enumerate(groups):
+        share_bar(c, 124 + i * 59, name, own, TEAL, good)
+    c.save("chart-hand.svg")
+
+
 def main():
     second, third, fourth, sixth = (results(f"scene-trial-exam-{n}-results.csv") for n in (2, 3, 4, 6))
     exam_chart(sixth)
     webcam_chart(sixth)
+    hand_chart()
     accuracy_chart([r for r in sixth if setup(r) == ("1", "1920")])
     scene_chart(second, third, fourth)
 
