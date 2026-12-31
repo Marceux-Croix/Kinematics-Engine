@@ -51,8 +51,9 @@ next part, the upper arm, close to the next joint. The trial program compares a 
 that hold its spots, so it compared this part with the upper arm. Compared with the part that the motor really turns,
 the error of its motion is 0.36 degrees in turn and 0.40% in place.
 
-The table gives the count of the trial program, and in parentheses the count with this part compared with its own
-motor's part. The trial program was not changed.
+The table gives the first count of the trial program, and in parentheses the count after a correction: it now also
+compares each part with the real part that its own motor moves. The correction was made after the runs. It changed
+only this one verdict in run 3.
 
 ## Conditions
 
