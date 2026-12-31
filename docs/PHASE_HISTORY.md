@@ -27,8 +27,9 @@ of the arm when stretched out.
   nothing was learned. While the calculation was changed, the wrong webcam led in one recording and gave a hand with wrong joints that
   counted as learned; the new check refuses such an answer. A look at a resting machine could use a picture from before it came to rest.
 - **Checked:** all complete recordings of the first three hand tests, and those of the sixth final test with two webcams, were calculated
-  again: no joint is wrong. All tests pass on macOS and Linux. Windows was checked before the last of these changes. Every page of the documentation was compared with the code and the
-  results.
+  again: no joint is wrong. All tests pass on macOS and Linux. Windows was checked before the last of these changes. The guides, the design,
+  the roadmap and most method pages were compared with the code and the results. Not every number was checked on the pages about
+  body shapes, part weights, contacts, outside facts and point following.
 - **Open:** one of four fingertips is missing in some hands; learning takes long; four-bar linkages (paused); small sliding parts;
   servos that turn more than once and MKS steppers lose their zero when switched off, and the program does not check that; no real webcam or
   motor was tried.
