@@ -68,6 +68,7 @@ mod linkage_parts;
 mod linkage_search;
 mod linkage_views;
 mod loops;
+mod loose_branches;
 mod merge;
 mod mirror;
 mod model;

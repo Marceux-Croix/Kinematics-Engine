@@ -71,6 +71,7 @@ When the program is not sure of a joint, it gives the reason.
 | The motion is too small to tell whether this part turns or slides | Give the part more space to move |
 | The camera is too far away to tell near from far | Move the webcam closer |
 | This part is too small or too plain in the picture; move the camera closer, use larger pictures or add a sticker | Move the webcam closer, use one with 1920 x 1080 pixels, or put a small sticker on the part |
+| One camera cannot tell how large and how far away this part is; add a second camera | The machine has several arms or fingers. Add a second webcam that sees this one too |
 | Two answers fit equally well; move the camera to the side | Move the webcam to the side, then press **Learn again** |
 | The pictures do not show the lens well enough | Let more joints move, or add a second webcam |
 | The camera sees nothing move with this motor | The motor moves something inside the machine. You do not need to do anything |
