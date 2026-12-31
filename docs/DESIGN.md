@@ -615,8 +615,8 @@ Each row is one outside project that the program uses.
 ### Candidate for real webcams
 
 Real motors have a part of their own (`crates/usb-motors`, see [Real motors](guide/real-motors.md)). It talks to four
-protocols with its own code, because each protocol must follow the same safety rules at the start. This library is a
-candidate for webcams.
+protocols with its own code, because each protocol must follow the same safety rules at the start, for each goal and at a
+stop. This library is a candidate for webcams.
 
 | Project | License | What it would give us |
 | --- | --- | --- |
