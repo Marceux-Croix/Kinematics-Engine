@@ -11,7 +11,7 @@ const MOST: u32 = 3;
 /// A tip this near its target needs no correction, as a share of the machine's size.
 const NEAR: f64 = 0.002;
 /// A measurement with a larger usual error than this share of the size is not used.
-const DOUBT: f64 = 0.012;
+pub const DOUBT: f64 = 0.012;
 /// A correction must take away this share of the error, or it did not help.
 const HELPS: f64 = 0.1;
 /// Largest turn of a motor for one correction, in radians.

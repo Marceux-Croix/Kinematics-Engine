@@ -4,9 +4,14 @@
 use mechanism::{Mechanism, link_poses, solve_passive};
 use motion::{Sighting, Tip};
 use nalgebra::Point3;
-use neural::{Model, NeuralTracker};
-use std::sync::{Arc, Mutex};
-use vision::{Gray, Seen, Sharpener, Steady, center};
+use patches::{ENOUGH, count, search};
+use std::time::Duration;
+use vision::{Gray, Seen, Steady};
+
+pub use network::Network;
+
+mod network;
+mod patches;
 
 /// The first picture of each camera, and the joint positions at which it was taken.
 pub struct FirstLook<'a> {
@@ -18,8 +23,6 @@ pub struct FirstLook<'a> {
 const EDGE: f64 = 8.0;
 /// Most points of one part that one camera follows, which bounds the time.
 const MOST: usize = 32;
-/// With this many points of a tip near the model, one camera needs no network.
-const ENOUGH: usize = 12;
 
 /// A point that one camera looks for.
 struct Wanted {
@@ -41,9 +44,10 @@ pub fn sightings(
     now: &[Option<Gray>],
     joints: &[f64],
     tips: &[Tip],
-    network: Option<&Arc<Model>>,
+    network: Option<&Network>,
 ) -> Vec<Vec<Sighting>> {
     let mut found = vec![vec![]; tips.len()];
+    let mut spent = Duration::ZERO;
     let poses = |joints: &[f64]| link_poses(model, &solve_passive(model, joints)).ok();
     let (Some(then), Some(here)) = (poses(first.joints), poses(joints)) else {
         return found;
@@ -82,23 +86,27 @@ pub fn sightings(
         }
         let starts: Vec<[f64; 2]> = wanted.iter().map(|w| w.start).collect();
         let rough: Vec<_> = wanted.iter().map(|w| w.rough).collect();
-        let mut seen = near(first, &starts, now, &rough);
-        // The network takes much longer, so it looks only for tips that have too few
-        // points near the model.
-        let near_model = |tip: usize| {
-            let pairs = wanted.iter().zip(&seen);
-            pairs.filter(|(w, s)| w.tip == tip && s.is_some()).count()
-        };
-        let short: Vec<bool> = (0..tips.len())
-            .map(|tip| near_model(tip) < ENOUGH)
-            .collect();
+        let mut seen = vec![None; wanted.len()];
+        let mut short = vec![false; tips.len()];
+        // Each part is off by a way of its own.
+        for (number, short) in short.iter_mut().enumerate() {
+            let own = (0..wanted.len()).filter(|&i| wanted[i].tip == number);
+            let own: Vec<usize> = own.collect();
+            let of = |all: &[[f64; 2]]| own.iter().map(|&i| all[i]).collect::<Vec<_>>();
+            let found = search(first, &of(&starts), now, &of(&rough));
+            *short = count(&found) < ENOUGH;
+            for (index, found) in own.into_iter().zip(found) {
+                seen[index] = found;
+            }
+        }
+        // The network takes much longer, so it looks only for tips that have too few points
+        // near the model.
         let lost: Vec<usize> = (0..seen.len())
             .filter(|&i| seen[i].is_none() && short[wanted[i].tip])
             .collect();
-        if let Some(network) = network.filter(|_| !lost.is_empty()) {
-            let places: Vec<_> = lost.iter().map(|&i| starts[i]).collect();
-            let mut tracker = NeuralTracker::new(network.clone(), Arc::new(Mutex::default()));
-            let found = tracker.locate(first.clone(), &places, now.clone());
+        let places: Vec<_> = lost.iter().map(|&i| starts[i]).collect();
+        let network = network.filter(|_| !lost.is_empty());
+        if let Some(found) = network.and_then(|n| n.locate(first, &places, now, &mut spent)) {
             for (index, found) in lost.into_iter().zip(found) {
                 seen[index] = found;
             }
@@ -118,18 +126,6 @@ pub fn sightings(
         }
     }
     found
-}
-
-/// The classical way: matches each patch of the first picture near a rough place.
-fn near(first: &Gray, starts: &[[f64; 2]], now: &Gray, rough: &[[f64; 2]]) -> Vec<Option<Seen>> {
-    let pixel = |p: &[f64; 2]| p.map(|value| (value - 0.5) as f32);
-    let sharpener = Sharpener::new(first.clone(), starts.iter().map(pixel).collect());
-    let rough: Vec<_> = rough.iter().map(|p| Some(pixel(p))).collect();
-    let sharp = sharpener.sharpen(now.clone(), &rough);
-    sharp
-        .into_iter()
-        .map(|sharp| sharp.map(|sharp| Seen::sharp(center(sharp.place))))
-        .collect()
 }
 
 #[cfg(test)]

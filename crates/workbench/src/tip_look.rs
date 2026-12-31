@@ -3,21 +3,15 @@
 
 use crate::{
     correcting::size,
-    looking::{FirstLook, sightings},
+    looking::{FirstLook, Network, sightings},
     pictures::SharedCamera,
 };
 use device::Camera;
 use mechanism::Mechanism;
 use motion::{Sighted, find_tips, sight_tip};
-use neural::Model;
 use std::{
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    },
+    sync::{Arc, Mutex, mpsc},
     thread,
-    time::{Duration, Instant},
 };
 use vision::{Steady, average};
 
@@ -39,13 +33,8 @@ pub struct TipLook {
     /// Numbers of the tips in `find_tips`.
     pub tips: Vec<usize>,
     /// The neural tracker, when its files are there.
-    pub network: Option<Arc<Model>>,
-    /// Set when a look with the network took too long, so that later ones go without.
-    pub too_slow: Arc<AtomicBool>,
+    pub network: Option<Network>,
 }
-
-/// A look may slow a move by about this much.
-const LONGEST: Duration = Duration::from_secs(1);
 
 impl TipLook {
     /// One entry for each tip: where the cameras see it, if they can tell.
@@ -81,13 +70,8 @@ impl TipLook {
             cameras: &steady,
             joints: &self.reference,
         };
-        let slow = self.too_slow.load(Ordering::Relaxed);
-        let network = self.network.as_ref().filter(|_| !slow);
-        let began = Instant::now();
+        let network = self.network.as_ref();
         let seen = sightings(&self.model, &first, &now, &self.joints, &tips, network);
-        if network.is_some() && began.elapsed() > LONGEST {
-            self.too_slow.store(true, Ordering::Relaxed);
-        }
         let size = size(&self.model);
         tips.iter()
             .zip(seen)
