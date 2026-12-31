@@ -7,7 +7,7 @@ use std::f64::consts::PI;
 
 /// Where a motor may be told to go: one turn, or more for a motor whose stops lie
 /// farther apart, as those of a slide do.
-fn range(world: &SimWorld, index: usize) -> [f64; 2] {
+pub(crate) fn range(world: &SimWorld, index: usize) -> [f64; 2] {
     let stops = match &world.design().coupling {
         Coupling::Linked(linkage) => linkage.stops.get(index).copied(),
         Coupling::Serial => slide_stops(world.design(), index),
