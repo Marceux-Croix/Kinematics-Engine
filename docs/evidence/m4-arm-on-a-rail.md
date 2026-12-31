@@ -50,9 +50,11 @@ The time of the whole trial is from a computer that did other work at the same t
 ## The wrong joint in run 8
 
 Run 8 had two webcams. The joint of motor 6 is wrong by 8.5 degrees in direction, and the program was sure of it. The
-part that motor 7 turns lies directly behind it, and the program did not see that motor 7 moves anything. Nine of the 40
-spots that it followed on the part of motor 6 really lie on that next part. They also moved with motor 7, which is
-the probable cause of the wrong axis.
+cause is not the rail. The spots on that smooth part drifted together along its surface, typically by 1 pixel, and the
+learned axis followed them. With exact spots, the same calculation gives an error of 0.54 degrees.
+
+The program now has [a check for this](../methods/checks.md). Calculated again from the same recording, it refuses this
+joint and keeps the other five. In 30 other recordings of arms and hands, the check refused no right joint.
 
 ## The part that was 29 degrees wrong in run 3
 

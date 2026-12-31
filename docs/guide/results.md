@@ -27,7 +27,8 @@ because it learned too few whole arms.
 | Runs that learned all six joints, random positions | goal: 8 of 10 | 4 of 10 | 8 of 10 | 3 of 10 |
 
 - **The wrong joint** was off by 16 degrees. The webcam stood at a random position, exactly at the side of the arm and almost as low
-  as the table. Two webcams learned the same arm rightly from there.
+  as the table. Two webcams learned the same arm rightly from there. The
+  cause is corrected since: calculated again from the same pictures, no joint is wrong. A new test has not been done.
 - **One run crashed** and counts as failed. The fault is corrected since.
 
 The [report of the sixth test](../trials/scene-trial-exam-6.md) has all runs.
@@ -134,7 +135,7 @@ A robot hand needed 69 to 148 minutes. The longest run shared the server with ot
 - **A learned joint can still be wrong.** This happened three times in the fourth test and the runs after it: 5.9, 6.9 and 8.4
   degrees off, always on a part that was small or plain in the picture. The program now refuses all three
   ([the check](../methods/checks.md#does-the-picture-show-enough-of-the-part)). In the sixth test it happened again with one webcam (16
-  degrees), and in one run with an arm on a rail (8.5 degrees). Compare the drawn robot with the
+  degrees), and in one run with an arm on a rail (8.5 degrees). Both causes are corrected since, but others can exist. Compare the drawn robot with the
   webcam picture before you use the result.
 - **Four-bar linkages often stay unknown.** In the last test, 18 of 40 runs gave no answer: the program was not sure. The 22 answers
   that it gave were all right. This does not meet the requirement of 8 answers in 10 runs, and work on it is paused

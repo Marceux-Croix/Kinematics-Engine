@@ -50,6 +50,10 @@ The webcam stood at a random position, 90 degrees around the arm and only 5 degr
 run was off by 51 degrees, and the program said correctly that it had not learned it. With two webcams at the same
 position, the program learned all six joints rightly.
 
+The cause was the order of the first two joints: the program took them in the wrong order. This is corrected since.
+Calculated again from the same recording, joint 2 is right within 0.6 degrees, and no joint is wrong. The counts on this
+page stay those of the tested version.
+
 ## Why arms stayed incomplete
 
 - **One webcam and a joint near the end.** 26 of the 60 runs with one webcam did not learn the whole arm. In 14 of them
