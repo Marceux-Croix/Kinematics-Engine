@@ -60,7 +60,7 @@ const CLEAR_SHARE: f64 = 0.03;
 const NOT_ALL_FOLLOW: &str = "some points that this motor moves do not follow its joint";
 
 /// Why there is no answer.
-#[derive(Debug, Error, PartialEq)]
+#[derive(Clone, Debug, Error, PartialEq)]
 pub enum FitError {
     /// No motor moved enough points.
     #[error("no point moved with any motor")]
@@ -148,16 +148,16 @@ impl Lead for Start<'_> {
         self.cost() <= PROMISING * self.noise * self.noise * sightings as f64
     }
 
-    fn finish(self) -> Result<Fit, FitError> {
+    fn finish(&self) -> Result<Fit, FitError> {
         if self.structure.drives.is_empty() {
             return Err(FitError::NothingMoved);
         }
         let led = with_right_joints(
-            self.moves,
-            self.single,
+            self.moves.clone(),
+            self.single.clone(),
             self.structure,
             self.noise,
-            self.direct,
+            self.direct.clone(),
         )?;
         Ok(with_leader(led, self.seen, self.leader, self.noise))
     }

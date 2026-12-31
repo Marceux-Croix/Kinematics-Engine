@@ -9,8 +9,8 @@
 use crate::{Fit, parallel::side_by_side};
 
 /// The first, quick solution from all cameras together, with one of them as the leader.
-pub(crate) trait Lead: Send {
-    type Error;
+pub(crate) trait Lead: Sync + Send {
+    type Error: Send;
 
     /// Its error in the pictures. Infinite when there is no solution.
     fn cost(&self) -> f64;
@@ -19,15 +19,18 @@ pub(crate) trait Lead: Send {
     fn is_promising(&self) -> bool;
 
     /// The finished answer. This takes the most time, above all when the start is wrong.
-    fn finish(self) -> Result<Fit, Self::Error>;
+    fn finish(&self) -> Result<Fit, Self::Error>;
 }
 
 /// Returns the finished answer from the camera that leads best. `quick` makes the first solution
 /// with a camera as the leader, and `cost` gives the error of a finished answer.
 ///
-/// Camera `usual` leads when its first solution is promising. Otherwise the one of the `cameras`
-/// with the lowest error leads. When the finished answer leaves a joint in doubt, a camera that has not
-/// led yet can still win, but it is finished only when its first solution is already better.
+/// Camera `usual` leads when its first solution is promising. Otherwise the promising one of the
+/// `cameras` with the lowest error leads. When none is promising, their first errors tell nothing, so
+/// all are finished, and the lowest error of the finished answers decides.
+///
+/// When the answer of a promising `usual` leaves a joint in doubt, another camera can still win. It is
+/// finished only when its first solution is already better.
 pub(crate) fn with_best_leader<L: Lead>(
     cameras: usize,
     usual: usize,
@@ -41,9 +44,16 @@ pub(crate) fn with_best_leader<L: Lead>(
     let first = quick(usual);
     if !first.is_promising() {
         // The usual leader comes first, so it wins when the errors are equal.
-        let all = std::iter::once(first).chain(others());
-        let best = all.min_by(|a, b| a.cost().total_cmp(&b.cost()));
-        return best.expect("at least the usual leader").finish();
+        let all: Vec<L> = std::iter::once(first).chain(others()).collect();
+        let promising = all.iter().filter(|start| start.is_promising());
+        if let Some(best) = promising.min_by(|a, b| a.cost().total_cmp(&b.cost())) {
+            return best.finish();
+        }
+        let answers = side_by_side(&all, Lead::finish);
+        let error = |answer: &Result<Fit, L::Error>| answer.as_ref().map_or(f64::INFINITY, &cost);
+        let answers = answers.into_iter().map(|answer| (error(&answer), answer));
+        let best = answers.min_by(|a, b| a.0.total_cmp(&b.0));
+        return best.expect("at least the usual leader").1;
     }
     let answer = first.finish();
     let is_clear = |fit: &Fit| (0..fit.solved.len()).all(|joint| fit.doubt(joint).is_none());
@@ -55,7 +65,7 @@ pub(crate) fn with_best_leader<L: Lead>(
         .into_iter()
         .filter(|start| start.cost() < limit)
         .min_by(|a, b| a.cost().total_cmp(&b.cost()));
-    match better.map(Lead::finish) {
+    match better.map(|start| start.finish()) {
         Some(Ok(other)) if cost(&other) < limit => Ok(other),
         _ => answer,
     }
@@ -107,16 +117,25 @@ mod tests {
         fn is_promising(&self) -> bool {
             self.cost() <= 10.0
         }
-        fn finish(self) -> Result<Fit, ()> {
+        fn finish(&self) -> Result<Fit, ()> {
             self.1.lock().unwrap().push(self.0.camera);
             self.0.error.ok_or(())?;
             Ok(answer(self.0.is_clear, 0.5 + self.0.camera as f64))
         }
     }
 
-    /// The leader of the chosen answer among three cameras, and which ones were finished, in this
-    /// order. Camera 1 is the usual one. For each camera: its error, and whether it is clear.
+    /// The leader of the chosen answer among three cameras, and which ones were finished, by
+    /// number. Camera 1 is the usual one. For each camera: its error, and whether it is clear.
     fn chosen(starts: [(Option<f64>, bool); 3]) -> (Result<usize, ()>, Vec<usize>) {
+        let errors = starts.map(|(error, _)| error.unwrap_or(f64::NAN));
+        chosen_by(starts, errors)
+    }
+
+    /// The same when the finished answers have these errors instead of those of the first solutions.
+    fn chosen_by(
+        starts: [(Option<f64>, bool); 3],
+        errors: [f64; 3],
+    ) -> (Result<usize, ()>, Vec<usize>) {
         let finished = Mutex::new(vec![]);
         let camera_of = |fit: &Fit| (fit.lenses[0].focal / 1280.0) as usize;
         let quick = |camera: usize| {
@@ -128,9 +147,12 @@ mod tests {
             };
             (start, &finished)
         };
-        let cost = |fit: &Fit| starts[camera_of(fit)].0.unwrap();
+        let cost = |fit: &Fit| errors[camera_of(fit)];
         let best = with_best_leader(3, 1, quick, cost).map(|fit| camera_of(&fit));
-        (best, finished.into_inner().unwrap())
+        let mut finished = finished.into_inner().unwrap();
+        // Side by side, the order is chance.
+        finished.sort_unstable();
+        (best, finished)
     }
 
     #[test]
@@ -146,8 +168,14 @@ mod tests {
     fn a_bad_start_is_never_finished_when_another_one_is_better() {
         let starts = [(Some(30.0), true), (Some(40.0), true), (Some(6.0), false)];
         assert_eq!(chosen(starts), (Ok(2), vec![2]));
-        let equal = (Some(40.0), true);
-        assert_eq!(chosen([equal; 3]), (Ok(1), vec![1]));
+    }
+
+    #[test]
+    fn among_bad_starts_the_finished_answers_decide() {
+        let starts = [30.0, 40.0, 35.0].map(|error| (Some(error), true));
+        let all = vec![0, 1, 2];
+        assert_eq!(chosen_by(starts, [28.0, 5.0, 30.0]), (Ok(1), all.clone()));
+        assert_eq!(chosen_by(starts, [7.0; 3]), (Ok(1), all));
     }
 
     #[test]
