@@ -57,7 +57,8 @@ Every test so far used simulated machines. No real machine has been learned yet.
 | Robot arms with six joints: the shapes of the SO-101, the Dobot CR10 and the Techman TM12 | **Yes, mostly** | With one webcam in a recommended position, the program learned the whole arm in 18 of 20 runs of the last test, and with two webcams also in 18 of 20. The pictures had 1920 x 1080 pixels |
 | Four-bar linkage: four connected bars, moved by one motor | **Partly** | It learned all bars in 22 of 40 runs, always correctly. In the others it said that it was not sure |
 | Robot hand with 16 motors | **Not reliably** | Four runs found 14, 12, 11 and 0 of the joints |
-| Machine with parts that slide | **No** | Six runs, and the program did not learn a moving part |
+| Robot arm that slides along a rail | **Yes, in a first test** | It learned the slide in all four runs that ended. Four more runs were not finished |
+| Small machine with parts that slide a few millimeters | **No** | Six runs, and the program did not learn a moving part |
 
 The program has no list of machine types, so other machines are possible in principle. Only the ones in this table have been
 tried.
@@ -98,7 +99,7 @@ The robots stood in front of quiet and busy backgrounds:
 | Learn faster | An arm took 10 minutes in a typical run of the last test, but up to 34 minutes in a difficult one with one webcam, and up to 96 with two | Every arm takes at most 15 minutes |
 | Four-bar linkages | Every answer in the last test was right, but at recommended positions only 7 of 10 runs gave an answer with one webcam, and 5 of 10 with two | At least 8 of 10 runs give an answer, and no answer is wrong |
 | Robot hands | Four runs found 14, 12, 11 and 0 of the joints, and took 69 to 148 minutes | Every run finds at least 12 joints, and each fingertip is right within 5 mm |
-| Parts that slide | Six runs, and no moving part was learned | The program learns sliding parts from webcam pictures |
+| Small parts that slide | Six runs, and no moving part was learned. A large slide, a rail under an arm, was learned | The program learns small sliding parts from webcam pictures |
 | Windows | It runs, but the neural network that follows points was not tested there | All tests pass on Windows |
 
 **Not started**

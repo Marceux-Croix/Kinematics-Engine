@@ -1,7 +1,8 @@
 # Joints that slide
 
 This method is meant to find out whether a joint turns or slides. A **joint** is a place where two parts move against
-each other: an elbow turns, a drawer slides. In simulation, sliding parts do not work yet.
+each other: an elbow turns, a drawer slides. In simulation, the program learned [a rail that carries a
+whole arm](../evidence/m4-arm-on-a-rail.md), but not [small sliding parts](../evidence/m4-sliding-parts.md).
 
 This is hard because a turn about a far axis looks almost like a slide. A door that is 10 meters wide moves its handle
 almost in a straight line.

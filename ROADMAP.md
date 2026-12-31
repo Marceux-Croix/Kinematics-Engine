@@ -2,7 +2,7 @@
 
 The program learns simulated robot arms from webcam pictures and can move them: at a recommended camera position, with
 one webcam of 1920 x 1080 pixels, it learned all six joints in 18 of 20 runs of the fourth final test. It is not finished: closed rings of bars and a robot hand are only partly
-learned, sliding parts do not work, and no real machine has been driven.
+learned, small sliding parts do not work, and no real machine has been driven.
 
 **Complete** means that every pass condition is met. **PARTIAL** means that much of the work is done,
 but not every condition is met. **IN PROGRESS** means that work is going on now. A dash means that

@@ -144,7 +144,7 @@ off by 8.35 degrees. Its points were on a plain place and drifted together by 2 
 gave the same wrong axis: they differed by only 1.3 degrees. The part was large enough for the first test. The second
 test gives 3.3 degrees and refuses the joint.
 
-The price is small. In 80 recordings, 428 joints passed the check of agreement and the first test. The second test
+The price is small. In 83 recordings, 443 joints passed the check of agreement and the first test. The second test
 refuses 4 of them: the wrong joint, and three that were right within 2.2 degrees. In the answers that counted, no other joint was
 more than 5 degrees off.
 
