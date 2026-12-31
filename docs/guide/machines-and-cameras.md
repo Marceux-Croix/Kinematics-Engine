@@ -44,7 +44,50 @@ more than once to add more webcams.
 
 ![A simulated arm in front of six backgrounds](../evidence/so101-six-scenes.jpg)
 
+## Real webcams
+
+The program can take pictures from the webcams of your computer. **This has not been tested with a real webcam yet.**
+
+Connect the webcams, then list them. Listing takes no picture:
+
+```bash
+cargo run -p cli -- cameras
+```
+
+Then name them at the start:
+
+| Value for `--camera` | Webcams |
+|---|---|
+| `usb` | Every webcam that the computer has, also one that is built in |
+| `usb:2` | The webcam with number 2 in the list |
+| `usb:logi` | The one webcam whose name contains "logi". Large and small letters are the same |
+
+[Where to put the webcam](learning.md#where-to-put-the-webcam) says how far away and how high.
+
+- **Start.** Each webcam runs for a few seconds and sets its focus, exposure and white balance by itself. The program then
+  locks them. Do not put anything in front of the webcam in this time.
+- **A setting that cannot be locked.** The program says so and goes on. A change of focus changes the lens values that the
+  program calculates, so the result can be less exact. A webcam with a fixed focus can get this message for its focus,
+  although the focus never changes. If you can, switch off the automatic settings with the program of the camera maker.
+- **Two webcams of the same model** get different names, for example "Webcam" and "Webcam (2)". The order follows the
+  USB ports, so leave each webcam in its port.
+- **Picture size.** The program takes the largest size up to 1920 x 1080 pixels that the webcam gives at 10 pictures each
+  second or more.
+- **An unplugged webcam** is reported as lost. Plug it in again and start the program again.
+- **After the program ends,** a webcam can keep its locked settings, so that another program gets a picture that does not
+  focus. Unplug it and plug it in again. The next start of this program switches the automatic settings on again.
+
+| System | What you need to do | What the program can lock |
+|---|---|---|
+| macOS | The first time, allow the camera for the app that starts the program (for example Terminal). You can change this in System Settings > Privacy & Security > Camera | What macOS offers for this webcam. For many USB webcams this is little or nothing |
+| Windows | Camera access must be on for desktop apps (Settings > Privacy & security > Camera) | Focus, exposure and white balance, where the webcam offers them |
+| Linux | Your user must be allowed to open `/dev/video*`, usually through the `video` group | Focus, exposure and white balance, where the webcam offers them |
+
+Not tested with a real webcam on any system: opening, picture sizes and formats, colors, the locks, the macOS permission
+question, unplugging, two webcams at one time, and the delay inside a webcam between a movement and the picture of it. On Linux and Windows the code has only been compiled. To run the test
+for real webcams, which takes pictures, use `cargo test -p webcam -- --ignored`.
+
 ## Real robots
 
-The program cannot connect to real motors and webcams yet, so it has run on no real machine. This is the last step of the [roadmap](../../ROADMAP.md). Each family of
+The program has no connection to real motors yet, so it has run on no real machine. This is the last step of the [roadmap](../../ROADMAP.md). Each family of
 motors will need a small add-on, a [driver plugin](../PLUGINS.md).

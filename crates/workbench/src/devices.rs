@@ -1,11 +1,11 @@
 //! Turns start options into devices. Motors, outputs and inputs are opened by the
-//! safety process and cameras here. To add a real camera, add its name to the `match` here.
+//! safety process and cameras here. To add a kind of camera, add its name to the `match` here.
 
 use anyhow::{Context, bail};
 use device::Camera;
 use nalgebra::Point3;
 use safety::GuardedBus;
-use sim::{SimCamera, SimWorld, WebcamFaults, design_by_name, webcam, webcam_around};
+use sim::{SimCamera, SimWorld, WebcamFaults, design_by_name, webcam_around};
 use std::{net::UdpSocket, path::Path, process::Command};
 
 /// The devices that the start options name, ready to use.
@@ -69,10 +69,14 @@ pub fn open(choice: Choice) -> anyhow::Result<Devices> {
         None => None,
     };
     let cameras = choice.cameras;
+    // One option can name several cameras.
     let cameras = cameras
         .iter()
         .map(|name| open_camera(name, world.as_ref()))
-        .collect::<anyhow::Result<_>>()?;
+        .collect::<anyhow::Result<Vec<_>>>()?
+        .into_iter()
+        .flatten()
+        .collect();
     Ok(Devices {
         motors: GuardedBus::start(safety)?,
         cameras,
@@ -111,10 +115,12 @@ pub(crate) const PICTURE: [u32; 2] = [1920, 1080];
 /// How many times smaller its pixels are than those of the camera that the faults belong to.
 pub(crate) const SMALLER_PIXELS: f64 = 1.5;
 
-/// Opens one camera from its start option, for example "sim:front-poor".
-fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Box<dyn Camera>> {
+/// Opens what one start option names: a simulated camera ("sim:front-poor"), one webcam
+/// ("usb:2" or a part of its name) or every webcam ("usb").
+fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Vec<Box<dyn Camera>>> {
     let (backend, detail) = name.split_once(':').unwrap_or((name, ""));
     match backend {
+        "usb" => Ok(webcam::open(detail)?),
         "sim" => {
             let world =
                 world.context("a simulated camera needs simulated motors, or --sim-shape")?;
@@ -123,7 +129,7 @@ fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Box<dyn C
                 None => (detail, false),
             };
             let size = PICTURE;
-            let small = |eye| webcam(place, eye, Point3::new(0.0, 0.0, 0.24), 58.0, size);
+            let small = |eye| sim::webcam(place, eye, Point3::new(0.0, 0.0, 0.24), 58.0, size);
             let around = |place| webcam_around(world, place, 55.0, size);
             // An arm with its true shape can have any size.
             let real = world.design().mesh.is_some();
@@ -139,15 +145,15 @@ fn open_camera(name: &str, world: Option<&SimWorld>) -> anyhow::Result<Box<dyn C
             };
             model.name = place.into();
             let camera = SimCamera::new(world.clone(), model, size);
-            Ok(Box::new(if poor {
+            Ok(vec![Box::new(if poor {
                 camera.with_faults(
                     WebcamFaults::poor(place.len() as u64).with_smaller_pixels(SMALLER_PIXELS),
                 )
             } else {
                 camera
-            }))
+            })])
         }
-        other => bail!("there is no camera backend named {other:?}; try \"sim:front\""),
+        other => bail!("there is no camera backend named {other:?}; try \"sim:front\" or \"usb\""),
     }
 }
 
@@ -166,7 +172,7 @@ mod tests {
     fn a_camera_can_stand_anywhere_around_an_arm() {
         let world = SimWorld::new(design_by_name("so101").unwrap(), sim::Clock::manual());
         let camera = open_camera("sim:110:50:1.5-poor", Some(&world)).unwrap();
-        assert_eq!(camera.info().name, "110:50:1.5");
+        assert_eq!(camera[0].info().name, "110:50:1.5");
         assert!(open_camera("sim:110:50", Some(&world)).is_err());
     }
 

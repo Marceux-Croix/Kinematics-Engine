@@ -613,12 +613,13 @@ Each row is one outside project that the program uses.
 
 ### Candidates for real robots and webcams
 
-The program has no code for real motors and webcams yet. These libraries are candidates for it.
+The program has no code for real motors yet. This library is a candidate for it. Webcams use the camera interface of each
+system directly, because [nokhwa](https://crates.io/crates/nokhwa), the common camera library for Rust, could not lock the
+camera settings on every system and could wait without a limit.
 
 | Project | License | What it would give us |
 | --- | --- | --- |
 | [rustypot](https://docs.rs/crate/rustypot/latest) | Apache 2.0 | Talks to Dynamixel and Feetech motors, and finds the motors on the cable |
-| [nokhwa](https://crates.io/crates/nokhwa) | Apache 2.0 | Takes pictures from webcams on macOS, Windows and Linux |
 
 ## Technology choices
 

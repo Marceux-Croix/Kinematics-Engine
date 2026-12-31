@@ -37,6 +37,7 @@ elbow. A link is one rigid part between joints, like the forearm. Each row is on
 |---|---|
 | `mechanism` | Holds the description of the machine: its links and joints, the camera model, the size of the arm and the JSON file. It also exports the description as URDF and MJCF (the format of the MuJoCo simulator), two file formats for robot software. `scripts/check_mjcf.py` checks the MuJoCo file in MuJoCo |
 | `device` | Defines how the program talks to motors, cameras, outputs and inputs, and holds the checks that every version of these (real or simulated) passes |
+| `webcam` | Takes pictures from real webcams through the camera interface of macOS, Windows or Linux. It keeps the newest picture, and locks focus, exposure and white balance where the camera allows it. Not yet tested with a real webcam |
 | `sim` | Simulates the hardware: robot arms, a robot hand with sixteen motors, webcams, a person's hand, a heater and a thermometer, a second family of motors with its own units, and machines whose motors do not turn one joint each (`unit-<seed>`). Those machines have gears, one motor on two parts, and closed loops (parts joined in a ring) that are calculated exactly. One of them has a pump and a heater. The program does not learn sliding parts yet |
 | `vision` | Follows points on the machine from picture to picture, and notices a camera that was moved |
 | `neural` | Finds those points with a small neural network, LocoTrack, on the processor (decision 0010). `vision` then places them more exactly |
@@ -75,8 +76,8 @@ crate. A simulated device and a real one look the same through them. Each row is
 | `OutputBus` | Anything else that acts on the world or sends something out: pump, valve, heater, lamp | What it acts on, unit, safe range, value at rest, rate, delay |
 | `InputBus` | Any sensor that the machine already has: pressure, temperature, switch, force | What it measures, unit, safe range, rate, delay |
 
-The simulator and real hardware are two versions (backends) of the same interfaces. There is no code
-for real motors and webcams yet. An option at
+The simulator and real hardware are two versions (backends) of the same interfaces. There is code for real webcams
+(`webcam`), which is not yet tested with one, and none for real motors. An option at
 program start picks each one. Every backend must pass the same interface tests. The core of the
 program never learns which backend it has. No device says what type of machine it is part of.
 

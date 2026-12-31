@@ -15,6 +15,7 @@ cargo run -p cli -- length 2 3 140              # set the size: joints 2 and 3 a
 cargo run -p cli -- devices                     # list pumps, heaters and sensors
 cargo run -p cli -- export arm.urdf             # save the model. Use arm.xml for MuJoCo
 cargo run -p cli -- stop                        # stop the robot
+cargo run -p cli -- cameras                     # list the webcams. No workbench is needed
 ```
 
 The model is the learned description of the robot's parts and joints. `cargo run -p cli -- --help` lists all commands.

@@ -52,7 +52,9 @@ struct Options {
 
     /// Where a picture comes from: "sim:front", "sim:side" or "sim:110:50:1.5" (direction,
     /// height and distance about the arm), with "-poor" at the
-    /// end for a poor webcam. Repeat for more cameras.
+    /// end for a poor webcam. "usb" is every webcam of this computer, and "usb:2" or
+    /// "usb:<part of the name>" is one of them; `arm cameras` lists them. Repeat for more
+    /// cameras.
     #[arg(long, default_values_t = [String::from("sim:front-poor"), String::from("sim:side-poor")])]
     camera: Vec<String>,
 
