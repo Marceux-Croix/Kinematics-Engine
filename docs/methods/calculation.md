@@ -283,15 +283,27 @@ start, the right order wins and this joint is off by 0.6 degrees.
 3. On a branched machine it can give each arm its own size in this step, because one camera shows little about the size
    of one arm compared with the next.
 4. It calculates once more with all cameras together.
-5. If a joint is still in [doubt](checks.md), steps 1 to 4 run again with each other camera as the first one. The answer
-   with the lowest error in the pictures counts.
+5. The program tests whether the camera that leads, the one with the most sightings, leads to the right answer. It uses
+   the first solution of step 4, before the slow search for the kinds and the order of the joints:
+   - A first solution is good when its error for each sighting is at most 1.6 times the square of the usual point error.
+     If the first solution of the usual leader is good, that camera leads.
+   - If it is not good, each other camera leads once too. Of the good first solutions, the one with the lowest error
+     counts.
+   - If none is good, all of them are finished, and the lowest error of the finished answers decides.
+   - If the usual leader is good but a joint stays in [doubt](checks.md) at the end, another camera takes over only when
+     its answer has a lower error.
 6. If a joint is still in [doubt](checks.md), the program also takes the machine that each camera shows alone. When one of
    them has more known joints, that machine counts, and the points of the other cameras are left out.
 
-**Why step 5.** The first camera is the one with the most sightings. When it sees some parts badly, its lens and its axes
-can be so wrong that no small step leads from them to the right answer. In a run of the
-[third hand test](../trials/hand-test-3.md), the program learned nothing this way. The other webcam led to the right order of
-all joints, and its lens was right within 5%.
+**Why step 5.** The camera with the most sightings can still see some parts badly. Its lens and its axes can then be so
+wrong that no small step leads from them to the right answer. In a run of the [third hand test](../trials/hand-test-3.md),
+the program learned nothing this way. The other webcam led to the right order of all joints, and its lens was right within
+5%.
+
+**Why 1.6, and why finish all when none is good.** In the recordings of the hand tests, right first solutions had 1.05 to
+1.25 times the square of the point error, and wrong ones 1.75 to 4.5 times. Two wrong first solutions tell nothing about
+which one can still be repaired. An earlier version chose the lower one at once, and in one recording this gave a hand
+with wrong joints. Finishing both takes longer, but only when the first look has failed.
 
 **Why step 6.** A camera that sees the machine badly can learn wrong axes alone. Step 2 then lays the two answers on each other in a
 wrong way, and the result can be worse than with one camera.

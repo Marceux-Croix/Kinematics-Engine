@@ -247,6 +247,26 @@ which no joint was learned before either.
 
 **File:** `crates/estimator/src/settle_order.rs`
 
+### Two joints that do not explain the poses in which both moved
+
+**Problem.** Two joints in the wrong order explain every pose in which only one of them moved. Only the few poses in which
+both moved show the fault, and among all poses these look like chance errors. The comparison above can miss it, because
+both orders can be wrong when something else is wrong too, such as the lens.
+
+**In:** the finished machine and all points. **Out:** pairs of neighboring joints that are not explained.
+
+1. For each joint and the joint that carries it, the program takes the poses in which both stand at least 0.15 radians
+   (9 degrees) from the reference pose.
+2. It takes the distance between the seen and the calculated points on all parts beyond the joint, in these poses only.
+3. When the median distance is more than 2.7 times the usual point error, check 4 marks both joints and all joints that
+   they carry. Fewer than 20 sightings say nothing.
+
+**Why 2.7.** In recordings of the simulated hand, right answers had at most 2.1 times the point error, and answers with
+joints in the wrong order at least 3.3 times. In 50 recordings of three arms with one or two webcams, the largest value was
+2.1 times. So the check refuses no right answer there.
+
+**File:** `crates/estimator/src/both_moved.rs`
+
 ## Parts that the program does not understand
 
 Some motions fit none of the kinds of joint that the program knows.
