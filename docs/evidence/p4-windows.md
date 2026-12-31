@@ -1,8 +1,11 @@
-# Windows check (2026-12-29)
+# Windows check (2026-12-31)
 
-The program was built on Linux for Windows and tested on a Windows Server 2025 computer. In the third check, on
-2026-12-30, it learned a robot arm with the neural network that follows spots. Two tests failed in the first check, and in
-the second check that network could not start, because a Microsoft library was missing.
+The program was built on Linux for Windows and tested on a Windows Server 2025 computer. In the fourth and last check, on
+2026-12-31, all tests passed except one that could not run there, because it needs the Rust compiler. The program also
+learned a simulated robot arm with the neural network that follows spots, without an extra Microsoft library. The
+earlier checks found faults, which are corrected.
+
+No real webcam, no real motor and no build on Windows itself was tried.
 
 ## First check
 
@@ -50,9 +53,27 @@ This time the computer had the Microsoft Visual C++ Redistributable, version 14.
 
 The tests that start a second program could not judge anything, because the test package did not hold those programs.
 
+## Fourth check (the program as of 2026-12-31)
+
+First everything ran without the Microsoft Visual C++ Redistributable. The program then calculates the neural network with
+its own built-in engine instead of the library ONNX Runtime.
+
+| What was tested | Result |
+| --- | --- |
+| All tests of all parts (98 test programs) | 858 passed, 28 failed, 12 are not run by default |
+| Learning the simulated SO-101 arm with the neural network and no Microsoft library: two webcams of 1920 x 1080 pixels, a recommended camera position, test run 13 | All 6 joints learned, none wrong, largest tip error 0.19% of the arm's length, 23 minutes |
+
+Why 28 tests failed, and what the repeats showed:
+
+| Failed tests | Cause | Repeated |
+| --- | --- | --- |
+| 26 tests of the window's program | A helper file was missing in the test package. It tells the tests where the safety process is | All 86 tests pass |
+| 1 test that compares the two engines of the neural network | It needs the Microsoft library | With the library, all 7 tests pass |
+| 1 test in which one command builds an add-on (`new_plugin`) | It needs the Rust compiler | Not repeated |
+
 ## Conditions
 
-- The test computer: 8 processors (AMD EPYC), no graphics card. No Rust, no compiler and no camera installed.
+- The test computer: 8 processors (AMD EPYC), 16 in the fourth check, no graphics card. No Rust, no compiler and no camera installed.
 - The programs were built on Linux (`x86_64-pc-windows-gnu`) and copied to it with the test data.
 - In the second check, the last build step on Ubuntu 24.04 (the linker) made programs that ended at once, until it
   was told to load them at a fixed address. A build on Windows itself does not use that linker.
