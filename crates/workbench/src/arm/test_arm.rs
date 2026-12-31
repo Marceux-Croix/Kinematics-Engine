@@ -80,10 +80,14 @@ pub fn simulated(
     .unwrap()
 }
 
+/// Cycles after which a test that waits has failed: two minutes. Drawing the pictures takes long when
+/// many tests run at once.
+pub const LONGEST_WAIT: usize = 6000;
+
 /// Runs cycles until the arm rests again.
 pub fn settle(arm: &mut Arm) -> ArmState {
     let mut resting = 0;
-    for _ in 0..1500 {
+    for _ in 0..LONGEST_WAIT {
         thread::sleep(CYCLE);
         let state = arm.cycle();
         resting = if state.busy { 0 } else { resting + 1 };

@@ -74,7 +74,7 @@ fn drive_until_check(arm: &mut Arm) -> usize {
 }
 
 fn until(arm: &mut Arm, done: impl Fn(&Arm) -> bool) {
-    for _ in 0..1500 {
+    for _ in 0..LONGEST_WAIT {
         thread::sleep(CYCLE);
         arm.cycle();
         if done(arm) {
