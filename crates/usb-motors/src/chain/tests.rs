@@ -250,3 +250,26 @@ fn torque_that_comes_on_again_holds_the_new_place() {
     cycles(&mut chain, &line, 20);
     assert!((line.shaft(0, |shaft| shaft.position) - 1.1).abs() < 0.002);
 }
+
+#[test]
+fn a_motor_that_runs_off_after_its_torque_came_on_is_let_go() {
+    let (mut chain, line) = servos(&[1.0, 2.0]);
+    // It confirmed the goal, but goes elsewhere.
+    line.shaft(0, |shaft| shaft.goal = 3.0);
+    cycles(&mut chain, &line, 100);
+    let error = chain.read(0).unwrap_err().to_string();
+    assert!(error.contains("moved when its torque came on"), "{error}");
+    line.shaft(0, |shaft| {
+        assert!(!shaft.on && shaft.traveled < 0.15, "{}", shaft.traveled);
+    });
+    assert!(line.shaft(1, |shaft| shaft.on));
+}
+
+#[test]
+fn a_motor_that_holds_may_be_pushed_later() {
+    let (mut chain, line) = servos(&[1.0]);
+    cycles(&mut chain, &line, 60);
+    line.shaft(0, |shaft| shaft.goal = 1.3);
+    cycles(&mut chain, &line, 100);
+    assert!(chain.read(0).is_ok() && line.shaft(0, |shaft| shaft.on));
+}

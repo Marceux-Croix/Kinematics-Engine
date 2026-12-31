@@ -32,6 +32,11 @@ const FIRST_CAPS: (f64, f64) = (0.2, 0.4);
 const OUTSIDE: f64 = 0.02;
 /// The most that a motor may turn while its torque comes on, in radians.
 const JUMP: f64 = 0.05;
+/// How long after its torque came on a motor is watched, and how far (radians) it may then stand from
+/// the place where it shall hold. At the first speed cap a motor that runs off gets that far in time,
+/// and a machine that sinks a little into its gears does not.
+const WATCH: Duration = Duration::from_secs(1);
+const RUNS_OFF: f64 = 0.12;
 /// How far the goal of a motor that is moved in small steps may run ahead of it, in radians. A
 /// blocked motor must not catch up a long way at full speed when it comes free.
 const LEAD: f64 = 0.1;
@@ -69,6 +74,9 @@ struct Motor {
     goal: f64,
     /// The last goal that was sent. It differs from `goal` for a motor that is moved in steps.
     sent: f64,
+    /// Until when it must stay at `goal`, because its torque has just come on and nobody has given
+    /// it another goal.
+    watched: Option<Duration>,
     speed: f64,
     torque: f64,
     last: Option<Reading>,
@@ -86,6 +94,7 @@ impl Chain {
             state: State::Off,
             goal: 0.0,
             sent: 0.0,
+            watched: None,
             speed: FIRST_CAPS.0,
             torque: FIRST_CAPS.1,
             last: None,
@@ -185,6 +194,11 @@ impl Chain {
                 let missed = motor.misses > 0;
                 motor.last = Some(reading);
                 motor.misses = 0;
+                let ran_off = motor.watched.is_some_and(|end| reading.time < end)
+                    && (reading.position - motor.goal).abs() > RUNS_OFF;
+                if ran_off && motor.state == State::Holding {
+                    return self.let_go(index);
+                }
                 // A motor that was silent may have lost its power for a moment. It then stands
                 // without torque and without caps.
                 if missed && motor.state == State::Holding {
@@ -200,6 +214,23 @@ impl Chain {
             Answer::Fault(reason) => motor.fault = Some(reason),
         }
         Ok(())
+    }
+
+    /// Turns the torque of a motor off that does not hold its place, and gives up the whole link: what
+    /// this motor does is not what it is told.
+    fn let_go(&mut self, index: usize) -> Result<(), LinkError> {
+        // With a second try, because a damaged answer is no refusal.
+        let off =
+            self.protocol.set_torque(index, false)? || self.protocol.set_torque(index, false)?;
+        let name = &self.protocol.facts()[index].address;
+        let then = if off {
+            "its torque is off again"
+        } else {
+            "its torque does not go off, so switch its power off"
+        };
+        Err(LinkError(format!(
+            "motor {name} moved when its torque came on; {then}"
+        )))
     }
 
     /// Asks one lost motor whether it is back. The lost motors take turns.
@@ -293,6 +324,7 @@ impl Chain {
         let facts = &self.protocol.facts()[index];
         let motor = &mut self.motors[index];
         motor.goal = position.clamp(facts.range[0], facts.range[1]);
+        motor.watched = None;
         if motor.state != State::Holding || motor.is_stepped(facts) {
             return Ok(());
         }
@@ -374,6 +406,7 @@ impl Chain {
             ));
         }
         self.motors[index].state = State::Holding;
+        self.motors[index].watched = Some(self.protocol.now() + WATCH);
         Ok(())
     }
 
