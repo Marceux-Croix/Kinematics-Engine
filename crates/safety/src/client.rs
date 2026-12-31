@@ -69,6 +69,18 @@ impl GuardedBus {
     /// arrives within 30 seconds.
     pub fn start(mut command: Command) -> Result<Self, DeviceError> {
         let lost = |error: std::io::Error| DeviceError::Lost(error.to_string());
+        // Ctrl-C and a closed terminal end every process of the group at once. The safety process must
+        // outlive the core, to stop the motors.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        #[cfg(windows)]
+        {
+            const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
+            std::os::windows::process::CommandExt::creation_flags(
+                &mut command,
+                CREATE_NEW_PROCESS_GROUP,
+            );
+        }
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
