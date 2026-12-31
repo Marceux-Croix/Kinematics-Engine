@@ -78,6 +78,18 @@ When the program is not sure of a joint, it gives the reason.
 | One part moves in a way that the program does not understand yet | The program cannot learn this part |
 | A camera moves again and again; fix it in place | Attach the webcam firmly |
 
+These messages come only from a robot with motors that count their steps and have no sensor.
+
+| Message | What helps |
+|---|---|
+| The motors only count their steps, and the count began again | Wait for the look at the pictures, or press **Check the start position** |
+| This saved model has no pictures of the start position | Learn again, or confirm that the robot stands exactly where the learning began |
+| The machine does not stand in its start position | Switch the motors off, turn the named motor back by hand by the given angle, and start again |
+| The machine stands a little beside its start position | Press **Check the start position**. The robot goes there slowly |
+| The camera does not stand where it stood during the learning | Put the webcam back and look again, or learn again |
+| Lost steps were seen in the pictures and corrected | Lower the speed or the load, or look for something in the way |
+| Probably a motor lost steps, and the pictures do not show well enough where it stands now | Learn again, or put the robot in its start position by hand and start again |
+
 ## How long it takes
 
 An arm in front of a plain background needs about 8 minutes on a computer with 4 processor cores. In front of a busy background

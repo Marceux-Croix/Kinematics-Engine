@@ -81,8 +81,18 @@ learning and your facts stay in one file:
 cargo run --release -p workbench -- --keep machine.json
 ```
 
-The program does not check after a start whether the machine or a camera moved meanwhile. Learn again if one of them
-did.
+For most machines, the program does not check after a start whether the machine or a camera moved meanwhile. Learn again if
+one of them did.
+
+A machine with motors that only count their steps is checked, because their count begins again with the power. The file then
+also holds the first picture of each camera. The machine is not driven until its start position is
+[confirmed](../methods/lost-steps.md#check-the-start-position-after-power-on). The state report has a field `start_check`
+with the reason until then.
+
+| Command | What it does |
+|---|---|
+| `arm check-start` or `{"type":"check_start"}` | Compares the pictures with the start position. When `start_check` has `"moves":true`, the machine goes there first |
+| `arm stands-at-start` or `{"type":"stands_at_start","it_stands_there":true}` | A person confirms that the machine stands exactly where the learning began |
 
 ## Write a plugin
 

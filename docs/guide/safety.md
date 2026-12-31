@@ -25,6 +25,9 @@ plugins send it requests, and it checks each one.
   motor moves or a pump, heater or other output is on. A robot that stands still with all outputs off stays as it is.
 - **Blocked motors:** the robot stops when a motor does not come closer to its goal. This does not work for a stepper that
   only counts its steps. Such a motor moves slower, and you cannot guide it by hand.
+- **Motors that only count their steps:** a robot with a saved model does not move until the pictures, or you, confirm that it
+  stands where its learning began. After about 10 moves it goes to that position by itself, looks for lost steps, and comes
+  back. The window says so 5 seconds before, and Stop ends it.
 - **Pumps and heaters:** they return to their safe value on a stop, on a fault and when the program ends.
 
 ## How the program plans moves

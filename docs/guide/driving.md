@@ -15,6 +15,11 @@ The program plans each move so that the robot does not touch itself, go below th
 learned, enter a box that you marked, or turn a joint past its range. Other space that the robot has not visited is not
 blocked. If it cannot reach a point, it tells you why.
 
+**Motors without a position sensor.** If a motor only counts its steps, the robot goes to its start position now and then,
+looks for lost steps, and comes back. The window says so 5 seconds before. Press **Stop** if it must not. After a new start with a
+saved model, the program first checks in the pictures that the robot stands where its learning began. See
+[steppers without a position sensor](real-motors.md#steppers-without-a-position-sensor).
+
 ## The 3D model
 
 ![The Model screen](../images/film/window-model.jpg)
