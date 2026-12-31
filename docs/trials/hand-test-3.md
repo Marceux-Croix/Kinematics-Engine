@@ -33,8 +33,9 @@ inside the limit, and the fourth could not be compared. The rules do not ask for
 
 - **Run 1501.** The program could not tell how far away the hand was, so it reported every joint as not learned. Its
   message for most joints was that the camera is too far away to tell near from far. It had calculated a lens with a much
-  wider view than the webcam really has. The version after the test makes the same mistake with this recording and also
-  learns nothing, so this fault is still open.
+  wider view than the webcam really has. The cause was found later: the lens was free to change too early
+  ([method](../methods/calculation.md#several-cameras)). Calculated again from the same recording, the lens is right within 5%, and
+  12 joints are learned, all rightly.
 - **Run 1504.** The program had looked at 306 hand positions and still wanted more. One of its last calculations alone
   took 57 minutes.
 - **Run 1507.** The program could not decide which of two joints of one finger carries the other, and said so. But the
@@ -43,7 +44,7 @@ inside the limit, and the fourth could not be compared. The rules do not ask for
 - **The version after the test.** While the test ran, faults that the [second test](hand-test-2.md) and the
   [sixth final test](scene-trial-exam-6.md) had shown were corrected. This newer version calculated the recording of run
   1507 again: its worst fingertip error is 2.67 mm. That is no test result, because only new runs can show whether it
-  holds. No fourth test has been done.
+  holds. The [fourth test](hand-test-4.md) does this.
 
 ## Why there was a third test
 
