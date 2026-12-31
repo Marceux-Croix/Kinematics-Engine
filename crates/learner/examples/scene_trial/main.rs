@@ -177,6 +177,9 @@ fn learn(
             Err(error) => return failed(error.to_string()),
         },
     };
+    if seen.picture_sizes.len() != true_cameras.len() {
+        return failed("the kept file is from another number of webcams".into());
+    }
     if let Some(file) = kept {
         let text = serde_json::to_string(&seen).expect("plain numbers");
         fs::write(file, text).expect("the folder of `SEEN` can be written");

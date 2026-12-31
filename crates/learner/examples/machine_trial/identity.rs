@@ -5,7 +5,7 @@
 //! the next part does.
 
 use estimator::{Fit, Observations};
-use mechanism::CameraModel;
+use mechanism::{CameraModel, Mechanism};
 use sim::{ArmDesign, Clock, SimCamera, SimWorld};
 
 /// A point on an edge may lie this many pixels beside its part.
@@ -61,6 +61,33 @@ pub fn matches(fit: &Fit, real: &[Option<usize>]) -> Vec<Vec<usize>> {
         .collect()
 }
 
+/// Adds the real links that the motor of a learned part turns itself. All points of a part can lie
+/// on the next part, close to the joint between them. Its joint is right all the same.
+pub fn with_own_links(
+    mut matches: Vec<Vec<usize>>,
+    learned: &Mechanism,
+    design: &Mechanism,
+) -> Vec<Vec<usize>> {
+    // Both lists of motors have the same order. A part without points stays without a name.
+    for term in &learned.actuation.terms {
+        let links = &mut matches[term.joint.0];
+        let motor = learned
+            .actuators
+            .iter()
+            .position(|a| a.address == term.motor);
+        let (false, Some(motor)) = (links.is_empty(), motor) else {
+            continue;
+        };
+        for real in &design.actuation.terms {
+            let link = design.joints[real.joint.0].child.0;
+            if real.motor == design.actuators[motor].address && !links.contains(&link) {
+                links.push(link);
+            }
+        }
+    }
+    matches
+}
+
 /// The links that can be the part of a joint, the one with most points first. `counts` holds for
 /// each joint the number of its points on each link. A link on which another joint has more points
 /// is left out, unless the joint has no other link: a part with few points can have most of them
@@ -96,5 +123,15 @@ mod tests {
         let counts = [vec![0, 0, 14], vec![0, 0, 70]];
         assert_eq!(pair(&counts, 0), [2]);
         assert_eq!(pair(&[vec![0, 0, 0]], 0), [0; 0]);
+    }
+
+    #[test]
+    fn a_part_can_be_the_link_that_its_own_motor_turns() {
+        let design = sim::design_by_name("so101").unwrap().mechanism;
+        // The points of the first two parts lie on the second link, and the third part has none.
+        let mut matches = vec![vec![]; design.joints.len()];
+        (matches[0], matches[1]) = (vec![2], vec![2]);
+        let found = with_own_links(matches, &design, &design);
+        assert_eq!(found[..3], [vec![2, 1], vec![2], vec![]]);
     }
 }

@@ -29,7 +29,7 @@ use common::truth_from_below;
 use device::Camera;
 use estimator::{Fit, Observations, find_structure, fit, to_mechanism};
 use exact::watch_exact;
-use identity::{matches, real_links};
+use identity::{matches, real_links, with_own_links};
 use judge::Exam;
 use learner::{Explorer, InformedExplorer, Plan, Tools, watch_arm};
 use mechanism::MotorAddress;
@@ -116,6 +116,9 @@ fn learn(
         (None, None) => watch(&world, &mut cameras, &plan, &mut explorer)?,
     };
     let moved = world.clock().now() - moved_since;
+    if seen.picture_sizes.len() != views.len() {
+        return Err("the kept file is from another number of webcams".into());
+    }
     if let Some(file) = kept {
         let text = serde_json::to_string(&seen).expect("plain numbers");
         fs::write(file, text).expect("the folder of `SEEN` can be written");
@@ -146,7 +149,7 @@ fn learn(
         moved.fold([0.0_f64; 2], |[low, high], at| [low.min(at), high.max(at)])
     };
     let ranges: Vec<_> = (0..motors).map(range).collect();
-    let matches = matches(&fit, &real);
+    let matches = with_own_links(matches(&fit, &real), &learned, &world.design().mechanism);
     let exam = Exam::new(&world, start, &seen.motors[0], &ranges);
     let (verdicts, stands) = exam.judge(&learned, &seen.motors[0], &views, &matches);
     let passive = passive_error(world.design(), &learned, &matches, ranges[0]);
