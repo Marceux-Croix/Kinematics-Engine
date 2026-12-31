@@ -4,11 +4,15 @@ This test shows how often the program learns a robot hand and how exactly it the
 were written on 2026-12-31, before any run of this test. The results come onto this page.
 
 In the [third test](hand-test-3.md), no joint was wrong, but 3 of 10 runs missed a limit. In one of them, the program
-learned nothing. The calculation starts from one webcam, the one that sees the most points. In this run, that start led to
-a wrong lens and to wrong places for all fingers. The other webcam would have led to the right answer. Now each other webcam
-leads once too when joints stay in doubt, and the answer with the lowest error is kept
-([method](../methods/calculation.md)). This correction was made with recordings of the earlier tests, so only new runs can
-show whether it holds.
+learned nothing, because it calculated a wrong lens. Three things are new since then
+([method](../methods/calculation.md#several-cameras)):
+
+- The lens stays at a usual value until the two webcams are joined and the order of the joints is corrected.
+- When the first solution does not explain the pictures, the other webcam leads once too.
+- A new [check](../methods/checks.md#two-joints-that-do-not-explain-the-poses-in-which-both-moved) refuses two joints that
+  do not explain the poses in which both moved.
+
+These corrections were made with recordings of the earlier tests, so only new runs can show whether they hold.
 
 ## Test rules
 

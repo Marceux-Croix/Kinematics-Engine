@@ -296,9 +296,15 @@ start, the right order wins and this joint is off by 0.6 degrees.
    them has more known joints, that machine counts, and the points of the other cameras are left out.
 
 **Why step 5.** The camera with the most sightings can still see some parts badly. Its lens and its axes can then be so
-wrong that no small step leads from them to the right answer. In a run of the [third hand test](../trials/hand-test-3.md),
-the program learned nothing this way. The other webcam led to the right order of all joints, and its lens was right within
-5%.
+wrong that no small step leads from them to the right answer.
+
+**The lens of the first solution.** The parts of a hand are small, so one webcam alone hardly shows its lens. When the first
+solution has a lens that no usual webcam has (a focal length outside 0.6 to 1.3 picture widths), the program calculates it
+once more from a usual lens, and the lower error decides. In this second try, the lens stays as it is until the webcams are
+joined and the order of the joints is corrected. A free lens would take up the errors of a wrong order. This happened in a run of the
+[third hand test](../trials/hand-test-3.md): the lens was free too early and went far away from the true one, and the program
+learned nothing. With the lens held until then, the same recording gives a lens that is right within 5%, and 12 of 16
+joints.
 
 **Why 1.6, and why finish all when none is good.** In the recordings of the hand tests, right first solutions had 1.05 to
 1.25 times the square of the point error, and wrong ones 1.75 to 4.5 times. Two wrong first solutions tell nothing about
