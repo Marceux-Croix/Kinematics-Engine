@@ -122,9 +122,9 @@ too little of its part. There are two tests, and one of them is enough to refuse
 Points on a plain surface have few marks to hold on to. When the joint turns far, all of them can drift the same way,
 and by more than one pixel.
 
-1. Each point has a [blur](following-points.md#correct-the-places-with-the-answer) $b$ in each picture. It is 1 for a sharp place and up to
-   4.2 for a rough one. A sharp place stays on its part. The program takes $\sqrt{b^2 - 1}$ pixels as the slip of a point,
-   and 0 for a blur below 1.
+1. Each point has a [blur](following-points.md#correct-the-places-with-the-answer) $b$ in each picture. It is about 1 for a
+   sharp place and up to 4.2 for a rough one. A place with a blur of 2.5 or less stays on its part and counts with no
+   slip. A rougher place counts with a slip of $b$ pixels.
 2. The slip grows with the turn of the joint, up to this size at the largest turn. The program tries four ways: to the
    side and down, each growing evenly with the turn or with its square.
 3. For each way it calculates how far the axis turns when all points of the part slip together. This takes one step of
@@ -142,11 +142,13 @@ and the largest error 2.69 degrees.
 **Why the second test exists.** In a later run with two webcams, the last joint of a small arm counted as learned but was
 off by 8.35 degrees. Its points were on a plain place and drifted together by 2 to 6 pixels, so all parts of the data
 gave the same wrong axis: they differed by only 1.3 degrees. The part was large enough for the first test. The second
-test gives 3.3 degrees and refuses the joint.
+test gives 3.07 degrees and refuses the joint.
 
-The price is small. In 83 recordings, 443 joints passed the check of agreement and the first test. The second test
-refuses 4 of them: the wrong joint, and three that were right within 2.2 degrees. In the answers that counted, no other joint was
-more than 5 degrees off.
+**How far to trust the second test.** This is the only wrong joint of its kind so far, and it is just above the limit. In
+168 recordings, 907 joints passed the check of agreement and the first test. The second test refuses three of them: the
+wrong joint, and two that were right within 0.8 degrees. A first version also counted places with less blur. It refused 11
+right joints of the same recordings, 7 of them in the [fifth final test](../trials/scene-trial-exam-5.md), so it was
+replaced after that test.
 
 **Files:** `crates/estimator/src/picture_size.rs`, `crates/estimator/src/common_slip.rs`
 
