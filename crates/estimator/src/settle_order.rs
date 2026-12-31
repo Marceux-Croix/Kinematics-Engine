@@ -79,24 +79,34 @@ fn swap(fit: &Fit, seen: &Observations, joint: usize) -> Option<Swap> {
     let branch = only_branch(fit, seen, joint);
     let seen = branch.as_ref().unwrap_or(seen);
     let own = without_others(fit);
-    let start = turned_around(&own, joint)?;
+    let mut starts = vec![turned_around(&own, joint)?];
     if let Some(few) = some_poses(seen) {
-        let other = solved_again(start.clone(), &few);
+        let other = solved_again(starts[0].clone(), &few);
         let quick = lead(&own, &other, &few);
         if quick > RULED_OUT {
             return None;
         }
+        // The axes of the start belong to the other order, so the solution with all poses can run
+        // away from it. The answer of the quick look is then the better start.
+        starts.push(other);
     }
     let own = match &branch {
         Some(_) => solve(own, seen, &fine_options(fit.noise)),
         None => own,
     };
-    let other = solved_again(start, seen);
+    let (_, other) = best_from(&starts, seen)?;
     Some(Swap {
         base: fit.structure.chain(joint)[0],
         lead: lead(&own, &other, seen),
         fit: other,
     })
+}
+
+/// Solves again from each start. Returns the answer with the lowest error, and this error.
+fn best_from(starts: &[Fit], seen: &Observations) -> Option<(f64, Fit)> {
+    let solved = side_by_side(starts, |start| solved_again(start.clone(), seen));
+    let solved = solved.into_iter().map(|fit| (cost(&fit, seen), fit));
+    solved.min_by(|a, b| a.0.total_cmp(&b.0))
 }
 
 /// Returns every third pose, or `None` when that is too few for a quick look.
@@ -187,9 +197,7 @@ fn with_best(fit: &Fit, swaps: &[Swap], seen: &Observations) -> Option<Fit> {
         covariance: None,
         ..without_others(fit)
     };
-    let solved = side_by_side(&[mixed, kept], |start| solved_again(start.clone(), seen));
-    let solved = solved.into_iter().map(|fit| (cost(&fit, seen), fit));
-    let (after, best) = solved.min_by(|a, b| a.0.total_cmp(&b.0))?;
+    let (after, best) = best_from(&[mixed, kept], seen)?;
     (after < cost(fit, seen)).then_some(best)
 }
 
@@ -255,6 +263,18 @@ mod tests {
             );
             assert!(others.is_empty(), "joint {joint}: {}", others.len());
         }
+    }
+
+    #[test]
+    fn a_solution_that_runs_away_does_not_hide_a_better_start() {
+        let seen = film(&arm(), true);
+        // A start without any solved joint never explains the pictures.
+        let mut lost = arm();
+        lost.solved.fill(false);
+        let error = |start: &Fit| best_from(std::slice::from_ref(start), &seen).unwrap().0;
+        let (lowest, _) = best_from(&[lost.clone(), arm()], &seen).unwrap();
+        assert!(error(&lost) > 10.0 * lowest);
+        assert_eq!(lowest, error(&arm()));
     }
 
     #[test]
