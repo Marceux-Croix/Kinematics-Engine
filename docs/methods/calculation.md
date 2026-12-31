@@ -289,22 +289,16 @@ start, the right order wins and this joint is off by 0.6 degrees.
      If the first solution of the usual leader is good, that camera leads.
    - If it is not good, each other camera leads once too. Of the good first solutions, the one with the lowest error
      counts.
-   - If none is good, all of them are finished, and the lowest error of the finished answers decides. A first solution with
-     a lens that no usual webcam has is left out when there is another one.
+   - If none is good, all of them are finished, and the lowest error of the finished answers decides.
    - If the usual leader is good but a joint stays in [doubt](checks.md) at the end, another camera takes over only when
      its answer has a lower error.
 6. If a joint is still in [doubt](checks.md), the program also takes the machine that each camera shows alone. When one of
    them has more known joints, that machine counts, and the points of the other cameras are left out.
 
 **Why step 5.** The camera with the most sightings can still see some parts badly. Its lens and its axes can then be so
-wrong that no small step leads from them to the right answer.
-
-**The lens of the first solution.** The parts of a hand are small, so one webcam alone hardly shows its lens. When a first
-solution has a lens that no usual webcam has (focal length outside 0.6 to 1.3 picture widths), the program calculates a second one from a usual
-lens. The second one counts, unless the first explains the pictures well. In a run of the
-[third hand test](../trials/hand-test-3.md), both webcams began with a lens at the edge of what is possible. The start from a usual lens had a larger error at
-first, 5.2 instead of 4.1 times the square of the point error, and an earlier version dropped it for this reason. Finished,
-it had the smallest error of all (1.0), the right order of all joints, and a lens that is right within 5%.
+wrong that no small step leads from them to the right answer. In a run of the [third hand test](../trials/hand-test-3.md),
+the program learned nothing this way. The other webcam led to the right order of all joints, and its lens was right within
+5%.
 
 **Why 1.6, and why finish all when none is good.** In the recordings of the hand tests, right first solutions had 1.05 to
 1.25 times the square of the point error, and wrong ones 1.75 to 4.5 times. Two wrong first solutions tell nothing about

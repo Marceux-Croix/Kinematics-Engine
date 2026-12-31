@@ -35,7 +35,6 @@ use crate::{
     one_view::with_best_view,
     parallel::side_by_side,
     picture_size::{is_held, too_small},
-    promising::is_promising,
     second_part::may_have_second_part,
     separate::with_single_moves,
     settle_linkage::{settle_linkage, with_columns},
@@ -50,6 +49,10 @@ use thiserror::Error;
 
 /// Focal length of a usual webcam, as a multiple of the picture width.
 const USUAL_FOCAL: f64 = 0.95;
+/// A first solution is promising when its error for each sighting, as a square, is at most this many
+/// times the square of the usual tracking error. In 14 first solutions of a robot hand, the right
+/// ones had 1.05 to 1.25 and the wrong ones 2.1 to 2.6.
+const PROMISING: f64 = 1.6;
 /// Most tries to add a joint for a part that shares a motor.
 const MOST_ADDED: usize = 4;
 /// A second joint for one motor must lower the whole error by this share.
@@ -137,13 +140,13 @@ impl Lead for Start<'_> {
     }
 
     fn is_promising(&self) -> bool {
-        is_promising(self.cost(), &self.moves, self.noise)
-    }
-
-    fn is_plausible(&self) -> bool {
-        self.direct
-            .as_ref()
-            .is_ok_and(|fit| !fit.has_unusual_lens())
+        let sightings: usize = self
+            .moves
+            .tracks
+            .iter()
+            .map(|track| track.pixels.iter().flatten().count())
+            .sum();
+        self.cost() <= PROMISING * self.noise * self.noise * sightings as f64
     }
 
     fn finish(&self) -> Result<Fit, FitError> {

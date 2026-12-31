@@ -17,7 +17,6 @@ use crate::{
     mirror::settle_mirrors,
     order::improve_order,
     parallel::side_by_side,
-    promising::is_promising,
     reassign::reassign,
     solver::{Free, Options, fair_cost, solve},
     structure::responses_to,
@@ -38,7 +37,8 @@ pub(crate) const FEWEST_POINTS: usize = 4;
 enum Start {
     /// The best one of several guesses.
     AnyLens,
-    /// That of a usual webcam, which does not change until the cameras are joined.
+    /// That of a usual webcam. It does not change until the cameras are joined and the order of the
+    /// joints is corrected, because it would take up the errors of a wrong order.
     UsualLens,
 }
 
@@ -60,16 +60,10 @@ pub(crate) fn solve_all(
     }
     // On small parts, one camera alone hardly shows its lens. A wrong lens then makes the
     // places of the cameras wrong too, and no small step corrects that. So the search runs
-    // again from a usual lens. Its error can be larger at first, because a wrong lens hides other
-    // faults. So an unusual lens counts only when it explains the pictures.
+    // again from a usual lens.
     let cost = |fit: &Fit| fair_cost(fit, seen, &fine_options(noise));
     match (answer, from(Start::UsualLens)) {
-        (Ok(any), Ok(usual))
-            if cost(&usual) < cost(&any)
-                || cost(&usual).is_finite() && !is_promising(cost(&any), seen, noise) =>
-        {
-            Ok(usual)
-        }
+        (Ok(any), Ok(usual)) if cost(&usual) < cost(&any) => Ok(usual),
         (Err(_), usual) => usual,
         (any, _) => any,
     }
@@ -117,12 +111,15 @@ fn solve_from(
     place_missing_points(&mut best, seen);
     for _ in 0..3 {
         improve_order(&mut best, seen, single, noise);
-        best = solve(best, seen, &options(noise, 25, 1.0, Free::Everything));
+        best = solve(best, seen, &hold(options(noise, 25, 1.0, Free::Everything)));
         if reassign(&mut best, seen, noise) == 0 {
             break;
         }
     }
     give_up_on_unseen_joints(&mut best);
+    if start == Start::UsualLens {
+        best = solve(best, seen, &hold(fine_options(noise)));
+    }
     best = solve(best, seen, &fine_options(noise));
     let mut best = take_back_points(best, seen, single, noise);
     // A dropped point is on the link that missed it the least, which means nothing. The link

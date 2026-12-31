@@ -88,7 +88,6 @@ mod picture_size;
 mod pins;
 mod pixel_trust;
 mod place_errors;
-mod promising;
 mod reassign;
 mod relocate;
 mod residuals;
