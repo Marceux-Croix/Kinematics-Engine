@@ -35,6 +35,7 @@ use crate::{
     second_part::may_have_second_part,
     separate::with_single_moves,
     settle_linkage::{settle_linkage, with_columns},
+    settle_order::settle_order,
     solver::{Options, covariance, solve},
     straight::may_slide,
     structure::find_structure,
@@ -359,12 +360,19 @@ fn solve_plainly(
     is_plain.then(|| settled(fit, seen, &may_slide, noise))
 }
 
-/// Compares an answer with a usual lens, with its mirror images and with other kinds of joints.
-/// Returns the best of them, checked.
+/// Compares an answer with a usual lens, with its mirror images, with other orders of its joints
+/// and with other kinds of joints. Returns the best of them, checked.
 fn settled(best: Fit, seen: &Observations, may_slide: &[bool], noise: f64) -> Fit {
     let (rough, fine) = (rough_options(noise), fine_options(noise));
     let best = try_usual_lens(best, seen, &rough, &fine);
     let best = settle_mirrors(best, seen, &rough, &fine);
+    let order = best.structure.parent.clone();
+    let (mut best, other_orders) = settle_order(best, seen);
+    if best.structure.parent != order {
+        // The mirror images belonged to the wrong order.
+        best = settle_mirrors(best, seen, &rough, &fine);
+    }
+    best.others.extend(other_orders);
     let best = settle_kinds(best, seen, may_slide, &rough, &fine);
     checked(best, seen, noise)
 }

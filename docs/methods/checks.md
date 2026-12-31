@@ -28,18 +28,19 @@ that the check marks every joint.
 | 1 | Were there enough points to calculate the joint? | 4 points | the joint and the joints that carry it | "the camera cannot see this part well enough" |
 | 2 | Is it clear whether the joint turns or slides? | [Slides](slides.md) gives the limits | the joint and the joints that carry it | "the motion is too small to tell whether this part turns or slides; let it move farther" |
 | 3 | Did a motor that moves a chain of bars turn far enough? | 40 degrees (0.7 radians) | whole machine | "the motor turned too little to show how its parts are connected; let it move farther" |
-| 4 | Is it clear whether a closed loop or gears move the part? | [Loops and gears](loops-and-gears.md) gives the limits | the joint and the joints that carry it | "a closed loop and gears explain this part equally well; let the motor move farther" |
-| 5 | Does at least one joint turn? | 1 joint | whole machine | "every part only slides, so the pictures do not show the true directions" |
-| 6 | Is every moving part explained? | see [below](#parts-that-the-program-does-not-understand) | whole machine | "one part moves in a way that the program does not understand yet" |
-| 7 | Is the view angle of the first camera certain? | standard deviation of the focal length 15% | whole machine | "the pictures do not show the lens well enough; let more joints move, or move farther" |
-| 8 | Is the view angle possible for a webcam? | focal length 0.5 to 1.6 picture widths (90 to 35 degrees), with about 10% to spare | whole machine | "the camera is too far away to tell near from far; move it closer" |
-| 9 | Do the points and the parts of the data agree? | see [below](#do-parts-of-the-data-agree) | joint or whole machine | "the surface is too plain to follow; add a sticker or a few pen marks" |
-| 10 | Is there no mirrored machine that fits as well? | see [below](#is-there-a-second-answer) | the joint | "two answers fit equally well; move the camera to the side" |
-| 11 | Does the picture show enough of the part? | see [below](#does-the-picture-show-enough-of-the-part) | the joint and the joints that carry it | "this part is too small or too plain in the picture; move the camera closer, use larger pictures or add a sticker" |
+| 4 | Is it clear which of two neighboring joints carries the other? | see [below](#is-there-a-second-answer) | both joints and all joints that they carry | "it is not clear which of two joints carries the other; let both motors move farther" |
+| 5 | Is it clear whether a closed loop or gears move the part? | [Loops and gears](loops-and-gears.md) gives the limits | the joint and the joints that carry it | "a closed loop and gears explain this part equally well; let the motor move farther" |
+| 6 | Does at least one joint turn? | 1 joint | whole machine | "every part only slides, so the pictures do not show the true directions" |
+| 7 | Is every moving part explained? | see [below](#parts-that-the-program-does-not-understand) | whole machine | "one part moves in a way that the program does not understand yet" |
+| 8 | Is the view angle of the first camera certain? | standard deviation of the focal length 15% | whole machine | "the pictures do not show the lens well enough; let more joints move, or move farther" |
+| 9 | Is the view angle possible for a webcam? | focal length 0.5 to 1.6 picture widths (90 to 35 degrees), with about 10% to spare | whole machine | "the camera is too far away to tell near from far; move it closer" |
+| 10 | Do the points and the parts of the data agree? | see [below](#do-parts-of-the-data-agree) | joint or whole machine | "the surface is too plain to follow; add a sticker or a few pen marks" |
+| 11 | Is there no mirrored machine that fits as well? | see [below](#is-there-a-second-answer) | the joint | "two answers fit equally well; move the camera to the side" |
+| 12 | Does the picture show enough of the part? | see [below](#does-the-picture-show-enough-of-the-part) | the joint and the joints that carry it | "this part is too small or too plain in the picture; move the camera closer, use larger pictures or add a sticker" |
 
 Why the view angle has two checks: the pictures show the product of view angle and distance much better than each of
 them alone. An error in the view angle tilts every axis. On a machine where one motor moves several parts, the axes are
-parallel and show the lens poorly. Check 7 there also asks for a focal length of 0.6 to 1.3 picture widths (80 to 42
+parallel and show the lens poorly. Check 8 there also asks for a focal length of 0.6 to 1.3 picture widths (80 to 42
 degrees).
 
 **File:** `crates/estimator/src/model.rs` (`doubt`)
@@ -77,11 +78,11 @@ therefore looks at the tilt that all axes share on its own:
 - The sets of data may differ in this tilt by up to 6 degrees (0.105 radians). The program gives the difference as the
   uncertainty of the directions.
 - The program calculates the machine once more with a usual lens that is held still. This answer counts as one more set
-  of data. When it agrees, the lens does not matter, and check 7 is left out. This holds for one camera only. Two
+  of data. When it agrees, the lens does not matter, and check 8 is left out. This holds for one camera only. Two
   cameras show the lens well, so an unusual lens then means an error.
 - Two cameras contradict each other when more than half of all points of one camera are dropped.
 
-Check 9 (do the points and the parts of the data agree) fails in these cases. Each row is one case and which joints it
+Check 10 (do the points and the parts of the data agree) fails in these cases. Each row is one case and which joints it
 marks.
 
 | Case | Limit | Marks |
@@ -152,7 +153,9 @@ more than 5 degrees off.
 
 ## Is there a second answer?
 
-Sometimes two different machines explain the pictures equally well.
+Sometimes two different machines explain the pictures equally well. There are two such cases.
+
+### A mirrored machine
 
 **Problem.** From far away, a machine and its mirror image in depth look almost the same.
 
@@ -169,6 +172,30 @@ A camera that looks from the side, or a second camera, separates the two answers
 
 **File:** `crates/estimator/src/mirror.rs`
 
+### Two joints in the other order
+
+**Problem.** Few points can lie on the part between two joints. The pictures then hardly show which joint carries the
+other.
+
+**In:** the best machine, and the same machine with two neighboring joints in the other order, from the
+[calculation](calculation.md#two-joints-in-the-wrong-order). **Out:** a second answer for both joints and for all joints
+that they carry, if there is one.
+
+The other order counts as a second answer when its error is not clearly larger. Clearly larger means both:
+
+- by more than 12 squared standard deviations of the point error;
+- by more than 1% of the whole error, because the errors of real pictures are not all random.
+
+A joint in the wrong order would move the wrong parts, so the size of the difference between the axes does not matter
+here. Positions in which both motors have turned far separate the two answers, and the program looks for such
+[positions](next-move.md) itself.
+
+The price is small. In 25 recordings of arms and two of a hand, 169 joints counted as learned, and this check refused none
+of them. The error of every other order was larger by at least 3%. The check marked joints in two more recordings, in
+which no joint was learned before either.
+
+**File:** `crates/estimator/src/settle_order.rs`
+
 ## Parts that the program does not understand
 
 Some motions fit none of the kinds of joint that the program knows.
@@ -176,7 +203,7 @@ Some motions fit none of the kinds of joint that the program knows.
 **Problem.** The program knows turns, slides, gears and closed loops of bars. A machine can have something else, for
 example a cam.
 
-Check 6 (is every moving part explained) fails when one of these is true:
+Check 7 (is every moving part explained) fails when one of these is true:
 
 - A motor that moves several parts leaves more than a third of its points unexplained, or a tenth of them or more
   moves together in its own way.
@@ -210,6 +237,6 @@ You can often help. Each row is one kind of reason and what helps.
 |---|---|
 | Too plain, or the part is not seen well | Stickers or pen marks on the part, more light, or a second camera |
 | Two answers, or the lens is not clear | Move the camera closer or to the side, or add a second camera |
-| The motion is too small | Make room around the machine, so that it can turn farther |
+| The motion is too small, or the order of two joints is not clear | Make room around the machine, so that it can turn farther |
 
 Next: [the next move](next-move.md).

@@ -167,7 +167,7 @@ fn settled(
 /// Returns the data of one branch: the points on it, in the poses in which one of its joints
 /// moves. `None` when the branch has most of the points of the machine, or when the machine has
 /// closed rings.
-fn only_branch(fit: &Fit, seen: &Observations, motor: usize) -> Option<Observations> {
+pub(crate) fn only_branch(fit: &Fit, seen: &Observations, motor: usize) -> Option<Observations> {
     /// A branch with more than this share of the points saves no time.
     const MOST: f64 = 0.6;
     /// A joint that moved less than this stands still.
@@ -197,7 +197,7 @@ fn only_branch(fit: &Fit, seen: &Observations, motor: usize) -> Option<Observati
 
 /// Returns the answer without its list of other answers, so that answers do not hold each
 /// other.
-fn without_others(fit: &Fit) -> Fit {
+pub(crate) fn without_others(fit: &Fit) -> Fit {
     Fit {
         others: vec![],
         ..fit.clone()
