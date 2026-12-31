@@ -18,6 +18,9 @@ pub(crate) trait Lead: Sync + Send {
     /// Whether the error is so small that no other leader is needed.
     fn is_promising(&self) -> bool;
 
+    /// Whether its lenses can be those of webcams.
+    fn is_plausible(&self) -> bool;
+
     /// The finished answer. This takes the most time, above all when the start is wrong.
     fn finish(&self) -> Result<Fit, Self::Error>;
 }
@@ -27,7 +30,7 @@ pub(crate) trait Lead: Sync + Send {
 ///
 /// Camera `usual` leads when its first solution is promising. Otherwise the promising one of the
 /// `cameras` with the lowest error leads. When none is promising, their first errors tell nothing, so
-/// all are finished, and the lowest error of the finished answers decides.
+/// all with plausible lenses are finished, and the lowest error of the finished answers decides.
 ///
 /// When the answer of a promising `usual` leaves a joint in doubt, another camera can still win. It is
 /// finished only when its first solution is already better.
@@ -49,7 +52,13 @@ pub(crate) fn with_best_leader<L: Lead>(
         if let Some(best) = promising.min_by(|a, b| a.cost().total_cmp(&b.cost())) {
             return best.finish();
         }
-        let answers = side_by_side(&all, Lead::finish);
+        let plausible: Vec<&L> = all.iter().filter(|start| start.is_plausible()).collect();
+        // An impossible lens hardly ever leads to an answer, and the search from it takes long.
+        let chosen = match plausible.is_empty() {
+            true => all.iter().collect(),
+            false => plausible,
+        };
+        let answers = side_by_side(&chosen, |start| start.finish());
         let error = |answer: &Result<Fit, L::Error>| answer.as_ref().map_or(f64::INFINITY, &cost);
         let answers = answers.into_iter().map(|answer| (error(&answer), answer));
         let best = answers.min_by(|a, b| a.0.total_cmp(&b.0));
@@ -99,6 +108,9 @@ mod tests {
         fit
     }
 
+    /// A first solution of the tests with a larger error than this has an impossible lens.
+    const ODD_LENS: f64 = 1000.0;
+
     /// A first solution of the tests.
     #[derive(Clone, Copy)]
     struct Start {
@@ -107,6 +119,7 @@ mod tests {
         error: Option<f64>,
         /// Whether no joint of its finished answer is in doubt.
         is_clear: bool,
+        has_odd_lens: bool,
     }
 
     impl Lead for (Start, &Mutex<Vec<usize>>) {
@@ -116,6 +129,9 @@ mod tests {
         }
         fn is_promising(&self) -> bool {
             self.cost() <= 10.0
+        }
+        fn is_plausible(&self) -> bool {
+            !self.0.has_odd_lens
         }
         fn finish(&self) -> Result<Fit, ()> {
             self.1.lock().unwrap().push(self.0.camera);
@@ -144,6 +160,7 @@ mod tests {
                 camera,
                 error,
                 is_clear,
+                has_odd_lens: error.is_some_and(|error| error > ODD_LENS),
             };
             (start, &finished)
         };
@@ -176,6 +193,14 @@ mod tests {
         let all = vec![0, 1, 2];
         assert_eq!(chosen_by(starts, [28.0, 5.0, 30.0]), (Ok(1), all.clone()));
         assert_eq!(chosen_by(starts, [7.0; 3]), (Ok(1), all));
+    }
+
+    #[test]
+    fn an_impossible_lens_counts_only_when_there_is_no_other() {
+        let starts = [2000.0, 3000.0, 35.0].map(|error| (Some(error), true));
+        assert_eq!(chosen_by(starts, [1.0, 2.0, 9.0]), (Ok(2), vec![2]));
+        let starts = [2000.0, 3000.0, 4000.0].map(|error| (Some(error), true));
+        assert_eq!(chosen_by(starts, [3.0, 2.0, 1.0]).0, Ok(2));
     }
 
     #[test]

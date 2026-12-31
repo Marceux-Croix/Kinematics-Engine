@@ -17,6 +17,7 @@ use crate::{
     mirror::settle_mirrors,
     order::improve_order,
     parallel::side_by_side,
+    promising::is_promising,
     reassign::reassign,
     solver::{Free, Options, fair_cost, solve},
     structure::responses_to,
@@ -59,10 +60,16 @@ pub(crate) fn solve_all(
     }
     // On small parts, one camera alone hardly shows its lens. A wrong lens then makes the
     // places of the cameras wrong too, and no small step corrects that. So the search runs
-    // again from a usual lens.
+    // again from a usual lens. Its error can be larger at first, because a wrong lens hides other
+    // faults. So an unusual lens counts only when it explains the pictures.
     let cost = |fit: &Fit| fair_cost(fit, seen, &fine_options(noise));
     match (answer, from(Start::UsualLens)) {
-        (Ok(any), Ok(usual)) if cost(&usual) < cost(&any) => Ok(usual),
+        (Ok(any), Ok(usual))
+            if cost(&usual) < cost(&any)
+                || cost(&usual).is_finite() && !is_promising(cost(&any), seen, noise) =>
+        {
+            Ok(usual)
+        }
         (Err(_), usual) => usual,
         (any, _) => any,
     }
