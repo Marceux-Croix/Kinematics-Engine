@@ -15,6 +15,9 @@ use std::sync::mpsc;
 /// The arm stands this long before a look, so that nothing swings.
 const SETTLE: Duration = Duration::from_millis(400);
 
+/// What the user is told when a tip stays off its place on a machine whose motors only count.
+const LOST_STEPS: &str = "The camera sees the tip far from where the motor counts put it, so the machine stopped. A motor probably lost steps. Learn the machine again before you go on.";
+
 /// The work on the tips of one move after it arrived.
 pub(super) struct Correction {
     correcting: Correcting,
@@ -32,6 +35,12 @@ enum Stage {
     Planning,
     /// The small correcting move runs.
     Moving,
+}
+
+/// Whether a tip stays off its place although the cameras tried to help, on a machine on which a
+/// motor only counts its steps.
+pub(super) fn may_have_lost_steps(next: &Next, motors: &[MotorInfo]) -> bool {
+    *next == Next::Keep(Some(NO_HELP)) && motors.iter().any(|motor| motor.counts_position)
 }
 
 impl Arm {
@@ -134,7 +143,14 @@ impl Arm {
         let Some(correction) = &mut self.correction else {
             return;
         };
-        match correction.correcting.next(model, &around, &present, seen) {
+        let next = correction.correcting.next(model, &around, &present, seen);
+        if may_have_lost_steps(&next, &self.motors) {
+            // The next moves would begin from a wrong place too.
+            self.halt();
+            self.notice = Some(LOST_STEPS.into());
+            return;
+        }
+        match next {
             Next::Keep(words) => self.stay(words),
             Next::Move(goal) => {
                 // Through the planner, like every other move.
