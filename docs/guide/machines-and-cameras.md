@@ -84,8 +84,8 @@ Then name them at the start:
 | Linux | Your user must be allowed to open `/dev/video*`, usually through the `video` group | Focus, exposure and white balance, where the webcam offers them |
 
 Not tested with a real webcam on any system: opening, picture sizes and formats, colors, the locks, the macOS permission
-question, unplugging, two webcams at one time, and the delay inside a webcam between a movement and the picture of it. On Linux and Windows the code has only been compiled. To run the test
-for real webcams, which takes pictures, use `cargo test -p webcam -- --ignored`.
+question, unplugging, two webcams at one time, and the delay inside a webcam between a movement and the picture of it. The tests that
+need no webcam pass on macOS, Linux and Windows. To run the test for real webcams, which takes pictures, use `cargo test -p webcam -- --ignored`.
 
 ## Real robots
 
