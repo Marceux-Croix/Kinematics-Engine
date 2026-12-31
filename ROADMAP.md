@@ -31,6 +31,7 @@ half of the errors are smaller.
 | M7 | **Hand moved by cords (tendons):** learn how the motors move it, and how it touches things | Research; target set after M6 | - |
 | M8 | **See and handle objects:** webcams find objects around the arm, then the arm picks them up and places them | Finds objects (V1), picks and places them (V2) and does not hit them (V3) | - |
 | M9 | **Learn by watching:** a person does a task in front of the webcam, then the arm repeats it | Repeats a task after watching it once (V4) and shows what it understood (V5) | - |
+| M10 | **Legged robot, for example a quadruped:** four legs on one body. First the body is held on a stand and the program learns the legs. Then the robot stands and walks | On the stand: finds every leg and its joints, with nothing stated wrongly, and says how many webcams it needs. Standing and walking: research; target set after the stand test passes | - |
 | R1 | **Real arm:** real cameras and motors connected through the same interfaces | The checks of milestones M0 to M9 that apply pass again on a real arm, with no changes to the core code | - |
 
 ### Dependency Graph
@@ -41,6 +42,8 @@ An arrow points from a milestone to the one that needs it.
 Phase 0 -> M0 -> M1 -> M2 -> M3 -> M3.1 -> M4 -> M5 -> M6 -> M7
                                            |
                                            +-> M8 -> M9 -> R1
+
+M6 -> M10
 ```
 
 ---
@@ -182,5 +185,10 @@ arm that looks real. The first results on real robot shapes are in
 - The milestones name test machines, not modes of the program. The program has no list of machine types.
 - Object handling (M8) needs a different machine (M4) but not the ring or hand milestones. Learning and control of
   arms come first.
+- A legged robot on a stand (M10) is learned like a hand: several chains on one fixed body. The legs hide each other, so
+  the test compares two, three and four webcams. The calculation takes any number, but no test has used more than two.
+- Standing and walking (M10) need new parts: the place and tilt of a body that moves freely, which feet touch the floor,
+  balance, steps, and a faster control loop. Webcams are too slow for balance, so the program reads the tilt sensor that
+  the robot already has.
 - Learning by watching (M9) needs object handling, not the work on hands. The program learns the goal of the task, so
   any gripper that can hold the objects is enough.

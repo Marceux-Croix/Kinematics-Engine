@@ -737,6 +737,7 @@ requirements listed under [Requirements](#requirements).
 | M7. Hand moved by cords | Learned motor-to-joint behavior, contact | Research. Target set after M6 |
 | M8. Scene scanning | Finding objects with the webcams, pick and place | Finding, stacking and avoiding objects (V1 to V3) pass |
 | M9. Learn by watching | Following hand and objects, turning a watched task into a sequence | Repeating a watched task and showing the steps first (V4, V5) pass |
+| M10. Legged robot | Four legs on one body: first held on a stand, then standing and walking | On the stand, every leg and joint is found, with nothing stated wrongly. Standing and walking are research |
 | R1. Real arm | Real camera and motor connections behind the same interfaces | The M0 to M9 checks that apply pass again on a real arm, with no changes to the main program |
 
 The feasibility milestone (M0) accepts 1.5° because that is enough for a convincing demo. The full 0.5° target applies at
