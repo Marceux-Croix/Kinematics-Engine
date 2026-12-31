@@ -16,7 +16,7 @@
 use crate::{
     Fit, Observations, Structure,
     agreement::disagreement,
-    best_leader::with_best_leader,
+    best_leader::{Lead, with_best_leader},
     cameras::{fullest, put_back, with_first},
     common_slip::tilt_by_slip,
     coupled::{
@@ -48,6 +48,10 @@ use thiserror::Error;
 
 /// Focal length of a usual webcam, as a multiple of the picture width.
 const USUAL_FOCAL: f64 = 0.95;
+/// A first solution is promising when its error for each sighting, as a square, is at most this many
+/// times the square of the usual tracking error. In 14 first solutions of a robot hand, the right
+/// ones had 1.05 to 1.25 and the wrong ones 2.1 to 2.6.
+const PROMISING: f64 = 1.6;
 /// Most tries to add a joint for a part that shares a motor.
 const MOST_ADDED: usize = 4;
 /// A second joint for one motor must lower the whole error by this share.
@@ -68,9 +72,9 @@ pub enum FitError {
 
 /// Calculates the machine and the cameras from the observations. `structure` comes from
 /// `find_structure`, and `noise` is the usual tracking error in pixels. The answer is in the
-/// frame of the first camera. The camera with the most sightings leads the calculation. When
-/// several cameras leave a joint in doubt, each other one leads once too, and the answer of one of
-/// them alone can take the place of the common answer.
+/// frame of the first camera. The camera with the most sightings leads the calculation. Another
+/// one leads when that explains the pictures better. When several cameras leave a joint in doubt, the
+/// answer of one of them alone can take the place of the common answer.
 pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit, FitError> {
     let alone = |seen: &Observations, camera: usize| {
         let structure = find_structure(seen, noise);
@@ -79,29 +83,84 @@ pub fn fit(seen: &Observations, structure: &Structure, noise: f64) -> Result<Fit
         let fit = solve_plainly(moves, &single, &structure, noise)?;
         Some(with_leader(fit, &with_first(seen, camera), camera, noise))
     };
-    let together = |leader: usize| fit_together(seen, structure, noise, leader);
+    let quick = |leader: usize| Start::from_camera(seen, structure, noise, leader);
     let cost = |fit: &Fit| fair_cost(fit, &fit.structure.as_joints(seen), &fine_options(noise));
     let cameras = seen.picture_sizes.len();
-    let first = with_best_leader(cameras, fullest(seen), together, cost);
+    let first = with_best_leader(cameras, fullest(seen), quick, cost);
     with_best_view(first, seen, alone)
 }
 
-/// Calculates the machine from all cameras together. The search starts from camera `leader`.
-fn fit_together(
-    seen: &Observations,
-    structure: &Structure,
+/// The first solution from all cameras together, with one of them as the leader. It has no check of
+/// its joints, their order or their kinds yet.
+struct Start<'a> {
+    seen: &'a Observations,
+    structure: &'a Structure,
     noise: f64,
     leader: usize,
-) -> Result<Fit, FitError> {
-    if structure.drives.is_empty() {
-        return Err(FitError::NothingMoved);
+    /// The observations with one column of movements for each joint and the leader as camera 0.
+    moves: Observations,
+    /// The same data, with poses added in which each joint moves alone.
+    single: Observations,
+    direct: Result<Fit, FitError>,
+}
+
+impl<'a> Start<'a> {
+    fn from_camera(
+        seen: &'a Observations,
+        structure: &'a Structure,
+        noise: f64,
+        leader: usize,
+    ) -> Self {
+        let moves = with_first(&structure.as_joints(seen), leader);
+        let single = with_single_moves(&moves, noise);
+        let direct = match structure.drives.is_empty() {
+            true => Err(FitError::NothingMoved),
+            false => solve_all(&moves, &single, structure, noise, false),
+        };
+        Self {
+            seen,
+            structure,
+            noise,
+            leader,
+            moves,
+            single,
+            direct,
+        }
     }
-    let moves = &structure.as_joints(seen);
-    if leader == 0 {
-        return with_right_joints(moves, structure, noise);
+}
+
+impl Lead for Start<'_> {
+    type Error = FitError;
+
+    fn cost(&self) -> f64 {
+        self.direct.as_ref().map_or(f64::INFINITY, |fit| {
+            fair_cost(fit, &self.moves, &fine_options(self.noise))
+        })
     }
-    let led = with_right_joints(&with_first(moves, leader), structure, noise)?;
-    Ok(with_leader(led, seen, leader, noise))
+
+    fn is_promising(&self) -> bool {
+        let sightings: usize = self
+            .moves
+            .tracks
+            .iter()
+            .map(|track| track.pixels.iter().flatten().count())
+            .sum();
+        self.cost() <= PROMISING * self.noise * self.noise * sightings as f64
+    }
+
+    fn finish(self) -> Result<Fit, FitError> {
+        if self.structure.drives.is_empty() {
+            return Err(FitError::NothingMoved);
+        }
+        let led = with_right_joints(
+            self.moves,
+            self.single,
+            self.structure,
+            self.noise,
+            self.direct,
+        )?;
+        Ok(with_leader(led, self.seen, self.leader, self.noise))
+    }
 }
 
 /// Gives the cameras of an answer their own numbers again, after `leader` led the calculation as
@@ -121,17 +180,18 @@ fn with_leader(led: Fit, seen: &Observations, leader: usize, noise: f64) -> Fit 
 
 /// Solves the machine with one joint for each drive. Then joins joints that are one, and adds
 /// joints for motors that move several parts. The answer is in the frame of the first camera in
-/// `seen`.
+/// `seen`. `direct` is the answer of `solve_all` without gears.
 fn with_right_joints(
-    seen: &Observations,
+    seen: Observations,
+    single: Observations,
     structure: &Structure,
     noise: f64,
+    direct: Result<Fit, FitError>,
 ) -> Result<Fit, FitError> {
-    let single = with_single_moves(seen, noise);
     let mut state = State {
-        best: solve_structure(seen, &single, structure, noise),
+        best: solve_from(&seen, &single, structure, noise, direct),
         structure: structure.clone(),
-        seen: seen.clone(),
+        seen,
         single,
         noise,
     };
@@ -330,9 +390,21 @@ fn solve_structure(
     structure: &Structure,
     noise: f64,
 ) -> Result<Fit, FitError> {
+    let direct = solve_all(seen, single, structure, noise, false);
+    solve_from(seen, single, structure, noise, direct)
+}
+
+/// The same as `solve_structure`, when the answer of `solve_all` without gears is already there.
+fn solve_from(
+    seen: &Observations,
+    single: &Observations,
+    structure: &Structure,
+    noise: f64,
+    direct: Result<Fit, FitError>,
+) -> Result<Fit, FitError> {
     let fine = fine_options(noise);
     let may_slide = may_slide(single, structure, noise);
-    let turning = search(seen, single, structure, noise);
+    let turning = search(seen, single, structure, noise, direct);
     let best = if may_slide.contains(&true) {
         let kind = |slides: &bool| match slides {
             true => JointKind::Sliding,
@@ -342,7 +414,8 @@ fn solve_structure(
             kinds: may_slide.iter().map(kind).collect(),
             ..structure.clone()
         };
-        let sliding = search(seen, single, &sliding, noise);
+        let direct = solve_all(seen, single, &sliding, noise, false);
+        let sliding = search(seen, single, &sliding, noise, direct);
         let cost = |fit: &Fit| cost_with_gears(fit, seen, &fine, noise);
         [sliding, turning]
             .into_iter()
@@ -416,14 +489,15 @@ fn shows_little(fit: &Fit, seen: &Observations, options: &Options) -> Vec<bool> 
 }
 
 /// Returns the best answer for joints of the given kinds, with gears where they clearly help.
+/// `direct` is the answer of `solve_all` without gears.
 fn search(
     seen: &Observations,
     single: &Observations,
     structure: &Structure,
     noise: f64,
+    direct: Result<Fit, FitError>,
 ) -> Result<Fit, FitError> {
     let fine = fine_options(noise);
-    let direct = solve_all(seen, single, structure, noise, false);
     let released = direct.as_ref().ok().map(|fit| with_gears(fit, seen, &fine));
     Ok(match (direct, released) {
         (Ok(direct), Some(None)) => direct,

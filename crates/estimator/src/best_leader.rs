@@ -8,28 +8,56 @@
 
 use crate::{Fit, parallel::side_by_side};
 
-/// Returns the answer that starts from camera `usual`. When there is none, or when it leaves a joint
-/// in doubt, each other of the `cameras` leads once too, and the answer with the lowest `cost` is
-/// kept.
-pub(crate) fn with_best_leader<E: Send>(
+/// The first, quick solution from all cameras together, with one of them as the leader.
+pub(crate) trait Lead: Send {
+    type Error;
+
+    /// Its error in the pictures. Infinite when there is no solution.
+    fn cost(&self) -> f64;
+
+    /// Whether the error is so small that no other leader is needed.
+    fn is_promising(&self) -> bool;
+
+    /// The finished answer. This takes the most time, above all when the start is wrong.
+    fn finish(self) -> Result<Fit, Self::Error>;
+}
+
+/// Returns the finished answer from the camera that leads best. `quick` makes the first solution
+/// with a camera as the leader, and `cost` gives the error of a finished answer.
+///
+/// Camera `usual` leads when its first solution is promising. Otherwise the one of the `cameras`
+/// with the lowest error leads. When the finished answer leaves a joint in doubt, a camera that has not
+/// led yet can still win, but it is finished only when its first solution is already better.
+pub(crate) fn with_best_leader<L: Lead>(
     cameras: usize,
     usual: usize,
-    from: impl Fn(usize) -> Result<Fit, E> + Sync,
+    quick: impl Fn(usize) -> L + Sync,
     cost: impl Fn(&Fit) -> f64,
-) -> Result<Fit, E> {
-    let first = from(usual);
-    let is_clear = |fit: &Fit| (0..fit.solved.len()).all(|joint| fit.doubt(joint).is_none());
-    if first.as_ref().is_ok_and(is_clear) {
-        return first;
+) -> Result<Fit, L::Error> {
+    let others = || -> Vec<L> {
+        let others: Vec<usize> = (0..cameras).filter(|&camera| camera != usual).collect();
+        side_by_side(&others, |&camera| quick(camera))
+    };
+    let first = quick(usual);
+    if !first.is_promising() {
+        // The usual leader comes first, so it wins when the errors are equal.
+        let all = std::iter::once(first).chain(others());
+        let best = all.min_by(|a, b| a.cost().total_cmp(&b.cost()));
+        return best.expect("at least the usual leader").finish();
     }
-    let others: Vec<usize> = (0..cameras).filter(|&camera| camera != usual).collect();
-    let answers = side_by_side(&others, |&camera| from(camera).ok());
-    let answers = answers.into_iter().flatten().map(|fit| (cost(&fit), fit));
-    let best = answers.min_by(|a, b| a.0.total_cmp(&b.0));
-    match (first, best) {
-        (Ok(first), Some((other, _))) if cost(&first) <= other => Ok(first),
-        (_, Some((_, best))) => Ok(best),
-        (first, None) => first,
+    let answer = first.finish();
+    let is_clear = |fit: &Fit| (0..fit.solved.len()).all(|joint| fit.doubt(joint).is_none());
+    if answer.as_ref().is_ok_and(is_clear) {
+        return answer;
+    }
+    let limit = answer.as_ref().map_or(f64::INFINITY, &cost);
+    let better = others()
+        .into_iter()
+        .filter(|start| start.cost() < limit)
+        .min_by(|a, b| a.cost().total_cmp(&b.cost()));
+    match better.map(Lead::finish) {
+        Some(Ok(other)) if cost(&other) < limit => Ok(other),
+        _ => answer,
     }
 }
 
@@ -61,51 +89,80 @@ mod tests {
         fit
     }
 
-    /// Which of three cameras led the chosen answer, and which ones were asked. Camera 1 is the
-    /// usual one. For each camera: whether its answer is clear, and its error.
-    fn chosen(answers: [Option<(bool, f64)>; 3]) -> (Result<usize, ()>, Vec<usize>) {
-        let asked = Mutex::new(vec![]);
-        let lens = |camera: usize| 0.5 + camera as f64;
+    /// A first solution of the tests.
+    #[derive(Clone, Copy)]
+    struct Start {
+        camera: usize,
+        /// `None` when it leads nowhere.
+        error: Option<f64>,
+        /// Whether no joint of its finished answer is in doubt.
+        is_clear: bool,
+    }
+
+    impl Lead for (Start, &Mutex<Vec<usize>>) {
+        type Error = ();
+        fn cost(&self) -> f64 {
+            self.0.error.unwrap_or(f64::INFINITY)
+        }
+        fn is_promising(&self) -> bool {
+            self.cost() <= 10.0
+        }
+        fn finish(self) -> Result<Fit, ()> {
+            self.1.lock().unwrap().push(self.0.camera);
+            self.0.error.ok_or(())?;
+            Ok(answer(self.0.is_clear, 0.5 + self.0.camera as f64))
+        }
+    }
+
+    /// The leader of the chosen answer among three cameras, and which ones were finished, in this
+    /// order. Camera 1 is the usual one. For each camera: its error, and whether it is clear.
+    fn chosen(starts: [(Option<f64>, bool); 3]) -> (Result<usize, ()>, Vec<usize>) {
+        let finished = Mutex::new(vec![]);
         let camera_of = |fit: &Fit| (fit.lenses[0].focal / 1280.0) as usize;
-        let from = |camera: usize| {
-            asked.lock().unwrap().push(camera);
-            let (is_clear, _) = answers[camera].ok_or(())?;
-            Ok(answer(is_clear, lens(camera)))
+        let quick = |camera: usize| {
+            let (error, is_clear) = starts[camera];
+            let start = Start {
+                camera,
+                error,
+                is_clear,
+            };
+            (start, &finished)
         };
-        let cost = |fit: &Fit| answers[camera_of(fit)].unwrap().1;
-        let best = with_best_leader(3, 1, from, cost).map(|fit| camera_of(&fit));
-        let mut asked = asked.into_inner().unwrap();
-        asked.sort_unstable();
-        (best, asked)
+        let cost = |fit: &Fit| starts[camera_of(fit)].0.unwrap();
+        let best = with_best_leader(3, 1, quick, cost).map(|fit| camera_of(&fit));
+        (best, finished.into_inner().unwrap())
     }
 
     #[test]
-    fn a_clear_answer_needs_no_other_leader() {
-        let better = Some((true, 1.0));
+    fn a_promising_start_with_a_clear_answer_needs_no_other_leader() {
+        let better = (Some(1.0), true);
         assert_eq!(
-            chosen([better, Some((true, 5.0)), better]),
+            chosen([better, (Some(5.0), true), better]),
             (Ok(1), vec![1])
         );
     }
 
     #[test]
-    fn the_leader_with_the_lowest_error_wins_when_joints_are_in_doubt() {
-        let doubted = |error| Some((false, error));
-        let all = vec![0, 1, 2];
-        assert_eq!(
-            chosen([doubted(4.0), doubted(5.0), doubted(3.0)]),
-            (Ok(2), all.clone())
-        );
-        assert_eq!(
-            chosen([doubted(6.0), doubted(5.0), None]),
-            (Ok(1), all.clone())
-        );
-        assert_eq!(chosen([doubted(5.0), doubted(5.0), None]), (Ok(1), all));
+    fn a_bad_start_is_never_finished_when_another_one_is_better() {
+        let starts = [(Some(30.0), true), (Some(40.0), true), (Some(6.0), false)];
+        assert_eq!(chosen(starts), (Ok(2), vec![2]));
+        let equal = (Some(40.0), true);
+        assert_eq!(chosen([equal; 3]), (Ok(1), vec![1]));
+    }
+
+    #[test]
+    fn a_doubted_answer_gives_way_only_to_a_better_one() {
+        let doubted = (Some(5.0), false);
+        let starts = [(Some(6.0), true), doubted, (Some(4.0), false)];
+        assert_eq!(chosen(starts), (Ok(2), vec![1, 2]));
+        let worse = (Some(6.0), true);
+        assert_eq!(chosen([worse, doubted, worse]), (Ok(1), vec![1]));
     }
 
     #[test]
     fn another_leader_helps_when_the_usual_one_leads_nowhere() {
-        assert_eq!(chosen([Some((false, 9.0)), None, None]).0, Ok(0));
-        assert_eq!(chosen([None; 3]).0, Err(()));
+        let nowhere = (None, false);
+        assert_eq!(chosen([(Some(90.0), true), nowhere, nowhere]).0, Ok(0));
+        assert_eq!(chosen([nowhere; 3]).0, Err(()));
     }
 }
