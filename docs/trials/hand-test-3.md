@@ -31,7 +31,9 @@ not be compared.
 | Largest error of each fingertip, in every run | 5 mm | **not met in run 1507 and in the runs without an answer** |
 
 - **Run 1501.** The program could not tell how far away the hand was, so it reported every joint as not learned. Its
-  message for most joints was that the camera is too far away to tell near from far.
+  message for most joints was that the camera is too far away to tell near from far. It had calculated a lens with a much
+  wider view than the webcam really has. The version after the test makes the same mistake with this recording and also
+  learns nothing, so this fault is still open.
 - **Run 1504.** The program had looked at 306 hand positions and still wanted more. One of its last calculations alone
   took 57 minutes.
 - **Run 1507.** The program could not decide which of two joints of one finger carries the other, and said so. But the
