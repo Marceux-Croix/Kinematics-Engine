@@ -1,6 +1,10 @@
 //! A small arm for tests of modules that need a finished fit but no pictures.
 
-use crate::{Fit, Observations, Screw, Structure, init::blank_fit, residuals::Motions};
+use crate::{
+    Fit, Observations, Screw, Structure, Track,
+    init::blank_fit,
+    residuals::{Motions, predicted},
+};
 use mechanism::JointKind;
 use nalgebra::{DMatrix, DVector, Matrix3, Point3, Unit, Vector3};
 
@@ -42,6 +46,32 @@ pub(crate) fn arm() -> Fit {
         })
         .collect();
     fit
+}
+
+/// What the camera sees of the arm in 40 poses. `shift` tells how far (pixels) a track is off, from
+/// its number and the turn of the last joint as a share of the largest one.
+pub(crate) fn pictures(fit: &Fit, shift: impl Fn(usize, f64) -> [f64; 2]) -> Observations {
+    let turn = |pose: usize, joint: usize| 0.5 * ((pose * 7 + joint * 3) as f64).sin();
+    let mut motors = vec![vec![0.0; JOINTS]];
+    motors.extend((1..40).map(|pose| (0..JOINTS).map(|joint| turn(pose, joint)).collect()));
+    let mut seen = Observations {
+        picture_sizes: vec![[1280.0, 720.0]],
+        tracks: vec![Track::new(0, vec![]); fit.points.len()],
+        motors,
+    };
+    let farthest = seen.motors.iter().map(|m| m[JOINTS - 1].abs());
+    let farthest = farthest.fold(0.0, f64::max);
+    let motions = Motions::new(fit, &seen);
+    let of_track = |track: usize| {
+        let pixels = (0..seen.motors.len()).map(|pose| {
+            let place = predicted(fit, &seen, &motions, track, pose)?;
+            let [x, y] = shift(track, seen.motors[pose][JOINTS - 1] / farthest);
+            Some([place.x + x, place.y + y])
+        });
+        Track::new(0, pixels.collect())
+    };
+    seen.tracks = (0..fit.points.len()).map(of_track).collect();
+    seen
 }
 
 /// The place of the spot on the last link that touches things, at the reference pose.

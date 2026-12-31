@@ -36,6 +36,7 @@ use crate::{
     separate::with_single_moves,
     settle_linkage::{settle_linkage, with_columns},
     settle_order::settle_order,
+    shared_drift::tilt_by_drift,
     solver::{Options, covariance, solve},
     straight::may_slide,
     structure::find_structure,
@@ -390,11 +391,14 @@ fn checked(mut fit: Fit, seen: &Observations, noise: f64) -> Fit {
 }
 
 /// Returns for each joint whether its part is too small or too plain in the picture to show its
-/// axis.
+/// axis, or whether its points drift along the part.
 fn shows_little(fit: &Fit, seen: &Observations, options: &Options) -> Vec<bool> {
-    let tilts = tilt_by_slip(fit, seen, options);
+    let slips = tilt_by_slip(fit, seen, options).into_iter();
+    let tilts = slips
+        .zip(tilt_by_drift(fit, seen, options))
+        .map(|(a, b)| a.max(b));
     let is_tilted = |(joint, tilt): (usize, f64)| tilt > DISAGREE && !is_held(fit, joint);
-    let tilted = tilts.into_iter().enumerate().map(is_tilted);
+    let tilted = tilts.enumerate().map(is_tilted);
     let small = too_small(fit, seen).into_iter();
     small.zip(tilted).map(|(one, other)| one || other).collect()
 }

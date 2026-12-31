@@ -69,7 +69,8 @@ pub struct Fit {
     /// when it was not checked or cannot be checked. See `agreement`.
     pub disagreement: Vec<f64>,
     /// Whether the points of each joint lie so near its axis in the picture that a slip of all of
-    /// them by a pixel would tilt the axis too much. See `picture_size`.
+    /// them by a pixel would tilt the axis too much, or whether its points slip or drift along the
+    /// part. See `picture_size`, `common_slip` and `shared_drift`.
     pub too_small: Vec<bool>,
     /// Whether one joint seems to stand for several joints that were not found: it got a very
     /// slow gear and still misses its points. Such a joint also makes the camera wrong.

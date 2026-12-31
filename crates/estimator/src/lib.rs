@@ -98,6 +98,7 @@ mod second_view;
 mod separate;
 mod settle_linkage;
 mod settle_order;
+mod shared_drift;
 mod solver;
 mod split_view;
 mod straight;
