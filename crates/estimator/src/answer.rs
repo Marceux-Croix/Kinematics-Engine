@@ -26,6 +26,7 @@ use crate::{
     gears::{cost_with_gears, with_gears, without_gears},
     init::{FEWEST_POINTS, blank_fit, fine_options, mean_depth, rough_options, solve_all},
     kinds::settle_kinds,
+    loose_branches::loose_branches,
     merge::{join_structure, joined, merge_one, move_alike},
     mirror::settle_mirrors,
     model::DISAGREE,
@@ -384,6 +385,7 @@ fn checked(mut fit: Fit, seen: &Observations, noise: f64) -> Fit {
     let fine = fine_options(noise);
     (fit.disagreement, fit.shared_tilt) = disagreement(&fit, seen, &fine);
     fit.too_small = shows_little(&fit, seen, &fine);
+    fit.loose = loose_branches(&fit, seen);
     let depth = mean_depth(&fit);
     fit.rescale(1.0 / depth);
     fit.covariance = Some(covariance(&fit, seen, &fine));
@@ -452,6 +454,7 @@ pub fn examine(fit: &Fit, seen: &Observations, noise: f64) -> Fit {
 pub(crate) fn compared(mut fit: Fit, seen: &Observations, options: &Options) -> Fit {
     (fit.disagreement, fit.shared_tilt) = disagreement(&fit, seen, options);
     fit.too_small = shows_little(&fit, seen, options);
+    fit.loose = loose_branches(&fit, seen);
     fit.unproven.clear();
     fit
 }

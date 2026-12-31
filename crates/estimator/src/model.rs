@@ -72,6 +72,9 @@ pub struct Fit {
     /// them by a pixel would tilt the axis too much, or whether its points slip or drift along the
     /// part. See `picture_size`, `common_slip` and `shared_drift`.
     pub too_small: Vec<bool>,
+    /// Whether each joint is on a branch whose size and distance no picture shows. See
+    /// `loose_branches`.
+    pub loose: Vec<bool>,
     /// Whether one joint seems to stand for several joints that were not found: it got a very
     /// slow gear and still misses its points. Such a joint also makes the camera wrong.
     pub is_strained: bool,
@@ -138,6 +141,10 @@ const TOO_SMALL: &str = "this part is too small or too plain in the picture; mov
 const SHORT_TURN: &str =
     "the motor turned too little to show how its parts are connected; let it move farther";
 
+/// The reason for a branch that only one camera sees.
+pub(crate) const LOOSE: &str =
+    "one camera cannot tell how large and how far away this part is; add a second camera";
+
 /// The reason for a machine on which every part slides.
 pub(crate) const ONLY_SLIDES: &str =
     "every part only slides, so the pictures do not show the true directions";
@@ -151,6 +158,7 @@ impl Fit {
         let chain = self.structure.chain(motor);
         self.doubt_from_motion(motor)
             .or_else(|| chain.iter().any(is_too_small).then_some(TOO_SMALL))
+            .or_else(|| self.loose[motor].then_some(LOOSE))
     }
 
     /// Returns the reason for doubt that more moves could settle, if there is one.
@@ -469,6 +477,7 @@ impl Fit {
         self.rivals.push(None);
         self.disagreement.push(f64::INFINITY);
         self.too_small.push(false);
+        self.loose.push(false);
         self.covariance = None;
     }
 
@@ -550,6 +559,7 @@ mod tests {
             points: vec![],
             disagreement: disagreement.to_vec(),
             too_small: vec![false; 3],
+            loose: vec![false; 3],
             is_strained: false,
             has_unknown_part: false,
             has_short_turn: false,

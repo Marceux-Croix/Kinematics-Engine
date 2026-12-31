@@ -37,6 +37,7 @@ that the check marks every joint.
 | 10 | Do the points and the parts of the data agree? | see [below](#do-parts-of-the-data-agree) | joint or whole machine | "the surface is too plain to follow; add a sticker or a few pen marks" |
 | 11 | Is there no mirrored machine that fits as well? | see [below](#is-there-a-second-answer) | the joint | "two answers fit equally well; move the camera to the side" |
 | 12 | Does the picture show enough of the part? | see [below](#does-the-picture-show-enough-of-the-part) | the joint and the joints that carry it | "this part is too small or too plain in the picture; move the camera closer, use larger pictures or add a sticker" |
+| 13 | Do the pictures show how large the branch is? | see [below](#how-large-is-each-branch) | the whole branch | "one camera cannot tell how large and how far away this part is; add a second camera" |
 
 Why the view angle has two checks: the pictures show the product of view angle and distance much better than each of
 them alone. An error in the view angle tilts every axis. On a machine where one motor moves several parts, the axes are
@@ -44,6 +45,26 @@ parallel and show the lens poorly. Check 8 there also asks for a focal length of
 degrees).
 
 **File:** `crates/estimator/src/model.rs` (`doubt`)
+
+## How large is each branch?
+
+A **branch** is everything that hangs on one joint of the base. An arm has one branch. A hand has one for each finger.
+
+**Problem.** Suppose that only one camera sees a branch. If the branch were twice as large and twice as far away, every
+picture would stay exactly the same. For an arm this does no harm: the size of a whole machine is free anyway, and one
+length from a ruler sets it. But two fingers that only one camera sees do not show how they lie to each other. In one
+run with a hand, the program used the answer of one camera alone. All 16 directions were right, all places were wrong, and
+all joints counted as learned.
+
+**In:** the finished machine and all points. **Out:** the joints of the loose branches.
+
+1. A camera sees a branch when the answer uses at least 4 of its points there.
+2. A branch that two cameras see is firm. When there is one, every branch that is not firm counts as not learned.
+3. When there is none, the branch with the most points is the yardstick, and all others count as not learned.
+
+Branches that form a closed ring count as one, because the ring ties their sizes. An arm always passes this check.
+
+**File:** `crates/estimator/src/loose_branches.rs`
 
 ## Do parts of the data agree?
 
