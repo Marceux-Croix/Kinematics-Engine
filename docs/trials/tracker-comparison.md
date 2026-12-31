@@ -141,3 +141,113 @@ the memory reserve off saves 0.2 GB; the one timed run was 15 to 25% slower.
 ## Reproduce
 
 All numbers are in [tracker-comparison.csv](tracker-comparison.csv). 
+
+## Fewer wrong points (2026-12-30)
+
+**Question.** Can the neural network's wrong points be reduced without the loss of learned joints?
+
+**Answer.** Not shown. Some changes remove a few wrong points, but the gain is small. The program stays as it is.
+
+### What was compared
+
+Each row is one way to follow the points.
+
+| Name | What it does |
+| --- | --- |
+| Today | The network. A point with a score above 0.5 is made exact. Above 0.9, it also counts when that fails |
+| Simple | The simple tracker alone |
+| Limit 0.7, 0.8, 0.9 | Today, with this score limit in place of 0.5 |
+| Both, 3 or 5 pixels | Both trackers run. A point that both report, more than this far apart, is dropped in this picture |
+| Both, more blur | The same, and a point that only the network reports counts as less exact |
+
+"Both, more blur" gives the same places as "Both". Only the calculation that follows sees a difference. It was not
+tested.
+
+### Points against the true places
+
+The sets have 1920 x 1080 pixels with cheap webcam faults and 797 pictures: SO-101, CR10 with a gripper and TM12 with a
+gripper, each in three backgrounds. Each motor moves alone both ways up to 26 degrees, in steps of 5 degrees. Then all
+motors move to 4 random positions, up to 40 degrees. All ways got the same pictures and the same points. Points that do
+not start on the arm are not counted.
+
+**Right** is the share of visible points that are reported less than 5 pixels from their true place. **Wrong** is the
+share of reported points that are 5 pixels or more off, or hidden. **Error** is the median pixel error of reported
+visible points.
+
+| Way | Right | Wrong | Error | Right, last two parts | Wrong, last two parts | Error, last two parts | Seconds per picture |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Network alone, before it is made exact | 81.2% | 19.2% | 1.55 | 79.6% | 21.3% | 1.93 | - |
+| Today | 76.9% | 13.4% | 1.03 | 74.4% | 14.4% | 1.43 | 2.17 |
+| Simple | 53.2% | 5.5% | 0.60 | 42.3% | 7.0% | 0.91 | 0.48 |
+| Limit 0.7 | 76.5% | 13.3% | 1.03 | 73.8% | 14.3% | 1.43 | 2.17 |
+| Limit 0.8 | 76.1% | 13.2% | 1.02 | 73.2% | 14.3% | 1.43 | 2.17 |
+| Limit 0.9 | 74.8% | 13.1% | 1.01 | 71.5% | 14.2% | 1.43 | 2.17 |
+| Both, 3 pixels | 75.6% | 12.1% | 0.97 | 72.8% | 13.5% | 1.37 | 2.65 |
+| Both, 5 pixels | 76.7% | 12.2% | 1.00 | 74.0% | 13.5% | 1.39 | 2.65 |
+
+The times are from a server that did other work too. Use them only to compare the rows.
+
+Each row is one arm.
+
+| Arm | Today: right, wrong | Simple: right, wrong | Both, 5 pixels: right, wrong |
+| --- | --- | --- | --- |
+| SO-101 | 69.3%, 16.4% | 34.5%, 9.5% | 68.5%, 16.0% |
+| CR10 with a gripper | 74.1%, 17.7% | 45.2%, 8.3% | 73.7%, 17.0% |
+| TM12 with a gripper | 83.9%, 9.0% | 71.0%, 2.9% | 84.1%, 7.0% |
+
+- The step that makes places exact already removes many wrong points: the wrong share falls from 19.2% to 13.4%.
+- A stricter score limit changes almost nothing now. With the step that makes places exact, few of the wrong points have
+  a low score. On 2026-12-29, without this step, a limit of 0.9 took the wrong share from 9.6% to 6.4%.
+- The check by the simple tracker helps on the TM12 (9.0% to 7.0% wrong). It helps little on the other two arms. The
+  simple tracker reports only about half of the points, so it cannot check the others.
+- The simple tracker has few wrong points because it reports far fewer points.
+- On the SO-101, the last two parts have most of the points. Its other parts are black and plain.
+
+### Complete learning runs
+
+"Today" and "Both, 5 pixels" learned the same arms from the same camera places, with two webcams of 1920 x 1080 pixels,
+60 degrees apart. These camera places were used in an earlier test. So these runs only guide a choice. They are not a
+new exam.
+
+12 places were planned. 6 places have a finished run of both ways. The other places did not finish in the time for this
+work. They include the slowest places, so the 6 are not a fair sample of all places. When both webcams can give the
+answer, the check of each run compares with the first webcam that has a known place.
+
+Each row is one place: arm, background, direction, height, distance in arm lengths and lens angle. **Wrong** counts
+joints that are reported as learned and are off by more than 5 degrees. **Axis** is the median axis error in degrees.
+**Tip** is the distance between the learned and true tip as a share of the arm's length.
+
+| Place | Today: joints, wrong | Today: axis, tip, seconds | Both: joints, wrong | Both: axis, tip, seconds |
+| --- | --- | --- | --- | --- |
+| SO-101, bookshelf, 10, 35, 2.2, 65 | 6, 0 | 0.263, 0.46%, 2369 | 6, 0 | 0.130, 0.41%, 2251 |
+| SO-101, kitchen, 15, 25, 2.1, 60 | 6, 0 | 0.484, 2.15%, 2544 | 6, 0 | 0.545, 3.14%, 2632 |
+| SO-101, bookshelf, 170, 10, 1.7, 75 | 6, 1 | 0.549, 0.40%, 2264 | 6, 1 | 0.483, 0.52%, 2366 |
+| TM12, bookshelf, 170, 5, 1.6, 60 | 6, 0 | 0.070, 0.07%, 1536 | 6, 0 | 0.076, 0.06%, 1633 |
+| TM12, bookshelf, 10, 20, 2.0, 55 | 6, 0 | 0.231, 0.18%, 1719 | 6, 0 | 0.215, 0.14%, 1848 |
+| TM12, plants, 100, 40, 2.9, 70 | 6, 0 | 0.530, 0.17%, 2618 | 6, 0 | 0.602, 0.16%, 2998 |
+| **All 6** | **36, 1** | **median 0.374, 0.29%** | **36, 1** | **median 0.349, 0.29%** |
+
+- The one wrong joint is the last joint at the third place: off by 8.35 degrees today and 7.58 degrees with both
+  trackers. It was reported as learned both times.
+- The places that the runs kept, after all later steps, have 8.9% wrong points today and 8.6% with both trackers
+  (first webcam, the 6 places).
+- The median pixel error of these places is 0.46 today and 0.44 with both trackers.
+- Both trackers took 5% more time in total. The times are from a busy server. Peak memory was 2.9 GB today and 3.1 GB
+  with both.
+
+### Decision
+
+The rule was fixed before the runs. A new way replaces today's only if it learns at least as many joints and has no
+more wrong joints. It must also have a median axis error or tip error that is at least 10% smaller, or learn at least
+3% more joints.
+
+"Both, 5 pixels" learned as many joints (36 of 36) with as many wrong joints (1). Its median axis error is 7% smaller
+and its median tip error 2% smaller. It does not pass. The program keeps today's way. The number of places is also
+below the planned 10.
+
+### Limits
+
+- Simulated pictures only.
+- The learning runs compare only two ways. A stricter limit and "more blur" were not run.
+- With two webcams, each run learned all six joints, so the number of joints could not rise. A test with one webcam
+  could show a difference in this number.
