@@ -130,7 +130,9 @@ fn neighbors(structure: &Structure, link: usize) -> impl Iterator<Item = usize> 
 fn refine_point(fit: &mut Fit, seen: &Observations, motions: &Motions, track: usize, noise: f64) {
     for _ in 0..10 {
         let (mut square, mut pull) = (Matrix3::zeros(), Vector3::zeros());
-        for row in (0..seen.motors.len()).filter_map(|pose| row(fit, seen, motions, track, pose)) {
+        for row in (0..seen.motors.len())
+            .filter_map(|pose| row(fit, seen, motions, track, pose, &mut vec![]))
+        {
             let weight = (4.0 * noise / row.error.norm()).min(1.0);
             square += row.point.transpose() * row.point * weight;
             pull += row.point.transpose() * row.error * weight;

@@ -13,13 +13,15 @@ use crate::{
 };
 use nalgebra::{Isometry3, Matrix2x3, Point2, Point3, Vector2, Vector3};
 
+/// How a pixel changes with the shared unknowns: the index of each unknown with its effect.
+pub(crate) type Slopes = Vec<(usize, Vector2<f64>)>;
+
 /// The error of one seen pixel, with its derivatives at the present fit.
 pub(crate) struct Row {
     /// Predicted minus seen pixel, divided by the blur.
     pub error: Vector2<f64>,
-    /// How the pixel changes with the shared unknowns: the index of each unknown with its
-    /// effect. Unknowns without an effect are left out.
-    pub shared: Vec<(usize, Vector2<f64>)>,
+    /// How the pixel changes with the shared unknowns. Unknowns without an effect are left out.
+    pub shared: Slopes,
     /// How the pixel changes with the place of the point (x, y, z).
     pub point: Matrix2x3<f64>,
 }
@@ -146,13 +148,16 @@ pub(crate) fn predicted_on(
 }
 
 /// Returns the error of one pixel with its derivatives. `None` in the same cases as `error`.
-/// The first camera has no unknown place, because its frame is the frame of the whole fit.
+/// The first camera has no unknown place, because its frame is the frame of the whole fit. The
+/// row takes the memory of `room` for its slopes, so that a caller can use it again for the next
+/// pixel. The numbers in it do not matter.
 pub(crate) fn row(
     fit: &Fit,
     seen: &Observations,
     motions: &Motions,
     track: usize,
     pose: usize,
+    room: &mut Slopes,
 ) -> Option<Row> {
     let error = error(fit, seen, motions, track, pose)?;
     let (motor, point) = (fit.structure.link_of_track[track]?, fit.points[track]?);
@@ -170,11 +175,13 @@ pub(crate) fn row(
     let squared = x * x + y * y;
     let flat = Vector2::new(x, y) * lens.focal;
     let stretch = 1.0 + squared * (lens.radial[0] + squared * lens.radial[1]);
-    let mut shared = vec![
+    let mut shared = std::mem::take(room);
+    shared.clear();
+    shared.extend([
         (column, flat * stretch),
         (column + 1, flat * squared),
         (column + 2, flat * squared * squared),
-    ];
+    ]);
     if camera > 0 {
         for axis in 0..3 {
             let mut unit = Vector3::zeros();
@@ -200,7 +207,11 @@ pub(crate) fn row(
             || fit.ratios[joint] * seen.moved(pose, joint),
             |closed| closed.positions[joint],
         );
-        for (index, by_axis) in screw.by_axis(position, &far).iter().enumerate() {
+        for (index, by_axis) in screw
+            .by_axis(&motions.joints[pose][joint], &far)
+            .iter()
+            .enumerate()
+        {
             shared.push((start + index, to_pixel * (before.rotation * by_axis)));
         }
         let sweep = to_pixel * (before.rotation * screw.velocity(&far));

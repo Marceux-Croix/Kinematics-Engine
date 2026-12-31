@@ -17,7 +17,7 @@ use crate::{
     Fit, Observations, Screw,
     facts::Facts,
     model::{CAMERA_SIZE, LENS_SIZE, SCREW_SIZE},
-    parallel::on_free_processors,
+    parallel::shared_out,
     residuals::{Motions, error, row},
     sums::{PointBlock, Sums},
 };
@@ -218,7 +218,7 @@ fn poses_of(seen: &Observations, track: usize) -> impl Iterator<Item = usize> {
 /// missed. Points that the fit does not use cost nothing here; see `fair_cost`.
 pub(crate) fn total_cost(fit: &Fit, seen: &Observations, options: &Options) -> f64 {
     let motions = Motions::new(fit, seen);
-    let losses = on_free_processors(&used_tracks(fit, seen), |&track| {
+    let losses = shared_out(&used_tracks(fit, seen), |&track| {
         let loss = |pose| match error(fit, seen, &motions, track, pose) {
             Some(error) => options.loss(error.norm()),
             None => PENALTY_BEHIND,
@@ -359,10 +359,11 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
         points: vec![PointBlock::empty(); seen.tracks.len()],
     };
     let tracks = used_tracks(fit, seen);
-    let sums = on_free_processors(&tracks, |&track| {
+    let sums = shared_out(&tracks, |&track| {
         let mut sums: Vec<Sums> = vec![];
+        let mut room = vec![];
         for pose in 0..seen.motors.len() {
-            let Some(row) = row(fit, seen, &motions, track, pose) else {
+            let Some(row) = row(fit, seen, &motions, track, pose, &mut room) else {
                 continue;
             };
             if !sums.last().is_some_and(|last| last.fits(&row)) {
@@ -370,6 +371,7 @@ fn build(fit: &Fit, seen: &Observations, options: &Options) -> Normal {
             }
             let last = sums.last_mut().expect("one was just added");
             last.add(&row, options.weight(row.error.norm()));
+            room = row.shared;
         }
         sums
     });
@@ -589,7 +591,7 @@ pub(crate) fn changes_for(
     let motions = Motions::with_slopes(fit, seen);
     let blocks = build(fit, seen, options).points;
     let tracks = used_tracks(fit, seen);
-    let pulls = on_free_processors(&tracks, |&track| {
+    let pulls = shared_out(&tracks, |&track| {
         let mut pull = DMatrix::zeros(size, shifts);
         let mut on_point = vec![Vector3::zeros(); shifts];
         let mut is_shifted = false;
@@ -598,7 +600,7 @@ pub(crate) fn changes_for(
                 let Some(shift) = shift(number, track, pose) else {
                     continue;
                 };
-                let Some(row) = row(fit, seen, &motions, track, pose) else {
+                let Some(row) = row(fit, seen, &motions, track, pose, &mut vec![]) else {
                     continue;
                 };
                 is_shifted = true;
