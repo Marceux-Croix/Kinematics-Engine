@@ -7,7 +7,7 @@ publish.workspace = true
 
 [features]
 # Simulated devices on the level of bytes, for the tests of other crates.
-doubles = ["dep:rustix"]
+doubles = ["rustix/pty"]
 
 [dependencies]
 device = { workspace = true }
@@ -16,8 +16,8 @@ device = { workspace = true }
 serial2 = "0.2.41"
 
 [target.'cfg(unix)'.dependencies]
-# Makes the pseudo-terminals of the simulated devices.
-rustix = { version = "1.1.7", features = ["pty"], optional = true }
+# Keeps other programs off an open port, and makes the pseudo-terminals of the simulated devices.
+rustix = { version = "1.1.7", features = ["fs", "termios"] }
 
 [target.'cfg(unix)'.dev-dependencies]
 rustix = { version = "1.1.7", features = ["pty"] }

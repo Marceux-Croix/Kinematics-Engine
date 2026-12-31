@@ -17,9 +17,24 @@ pub struct SerialLink {
 
 impl SerialLink {
     /// Opens the port. Many boards of the Arduino kind restart when this happens.
+    ///
+    /// Fails when another copy of this program has the port, because goals from two programs would
+    /// make the motors jump. Windows does that by itself.
     pub fn open(path: &Path) -> Result<Self, LinkError> {
         let baud = 115_200;
         let mut port = SerialPort::open(path, baud).map_err(lost)?;
+        #[cfg(unix)]
+        {
+            use rustix::{
+                fs::{FlockOperation, flock},
+                termios::ioctl_tiocexcl,
+            };
+            let used = |_| LinkError("another program uses the port".into());
+            flock(&port, FlockOperation::NonBlockingLockExclusive).map_err(used)?;
+            // For the programs that look at no lock. Some systems do not do this for a
+            // pseudo-terminal.
+            ioctl_tiocexcl(&port).map_err(|error| lost(error.into()))?;
+        }
         // A write that takes this long means that the port no longer works.
         port.set_write_timeout(Duration::from_millis(200))
             .map_err(lost)?;

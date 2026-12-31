@@ -140,3 +140,16 @@ fn a_port_of_the_system_works_like_the_simulated_line() {
     assert!(terminal.shaft(0, |shaft| shaft.traveled) < 0.002);
     assert_eq!(terminal.permanent_writes(), 0);
 }
+
+/// Two programs that send goals to the same motors would make them jump to and fro.
+#[cfg(unix)]
+#[test]
+fn a_port_in_use_is_not_opened_a_second_time() {
+    let mut bank = FeetechBank::new(&[1.0]);
+    bank.baud = None;
+    let terminal = crate::doubles::Terminal::new(bank).unwrap();
+    let port = terminal.path().to_str().unwrap();
+    let bus = crate::open(port).unwrap();
+    assert!(crate::open(port).is_err());
+    drop(bus);
+}
