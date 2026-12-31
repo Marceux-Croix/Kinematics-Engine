@@ -352,6 +352,7 @@ mod tests {
             disagreement: vec![0.0; 3],
             too_small: vec![false; 3],
             loose: vec![false; 3],
+            unexplained_pair: vec![false; 3],
             is_strained: false,
             has_unknown_part: false,
             has_short_turn: false,

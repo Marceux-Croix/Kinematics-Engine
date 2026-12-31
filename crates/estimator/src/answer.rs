@@ -17,6 +17,7 @@ use crate::{
     Fit, Observations, Structure,
     agreement::disagreement,
     best_leader::{Lead, with_best_leader},
+    both_moved::unexplained_pairs,
     cameras::{fullest, put_back, with_first},
     common_slip::tilt_by_slip,
     coupled::{
@@ -469,6 +470,7 @@ fn checked(mut fit: Fit, seen: &Observations, noise: f64) -> Fit {
     (fit.disagreement, fit.shared_tilt) = disagreement(&fit, seen, &fine);
     fit.too_small = shows_little(&fit, seen, &fine);
     fit.loose = loose_branches(&fit, seen);
+    fit.unexplained_pair = unexplained_pairs(&fit, seen, noise);
     let depth = mean_depth(&fit);
     fit.rescale(1.0 / depth);
     fit.covariance = Some(covariance(&fit, seen, &fine));
@@ -539,6 +541,7 @@ pub(crate) fn compared(mut fit: Fit, seen: &Observations, options: &Options) -> 
     (fit.disagreement, fit.shared_tilt) = disagreement(&fit, seen, options);
     fit.too_small = shows_little(&fit, seen, options);
     fit.loose = loose_branches(&fit, seen);
+    fit.unexplained_pair = unexplained_pairs(&fit, seen, fit.noise);
     fit.unproven.clear();
     fit
 }

@@ -222,6 +222,7 @@ fn without(fit: &Fit, kept: usize, gone: usize) -> Fit {
     next.unclear_kind.remove(gone);
     next.too_small.remove(gone);
     next.loose.remove(gone);
+    next.unexplained_pair.remove(gone);
     next.rivals.remove(gone);
     next.disagreement.remove(gone);
     // The other possible answers must use the same joint numbers as this one.

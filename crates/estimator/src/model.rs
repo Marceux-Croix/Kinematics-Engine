@@ -75,6 +75,9 @@ pub struct Fit {
     /// Whether each joint is on a branch whose size and distance no picture shows. See
     /// `loose_branches`.
     pub loose: Vec<bool>,
+    /// Whether each joint is one of two neighbors that the answer does not explain where both moved.
+    /// They are probably in the wrong order. See `both_moved`.
+    pub unexplained_pair: Vec<bool>,
     /// Whether one joint seems to stand for several joints that were not found: it got a very
     /// slow gear and still misses its points. Such a joint also makes the camera wrong.
     pub is_strained: bool,
@@ -170,7 +173,7 @@ impl Fit {
             Some(TURNS_OR_SLIDES)
         } else if self.has_short_turn {
             Some(SHORT_TURN)
-        } else if self.has_unclear_order(motor) {
+        } else if self.has_unclear_order(motor) || chain.iter().any(|&m| self.unexplained_pair[m]) {
             Some(UNCLEAR_ORDER)
         } else if chain.iter().any(|&m| self.may_be_driven_otherwise(m)) {
             Some(LOOP_OR_GEARS)
@@ -478,6 +481,7 @@ impl Fit {
         self.disagreement.push(f64::INFINITY);
         self.too_small.push(false);
         self.loose.push(false);
+        self.unexplained_pair.push(false);
         self.covariance = None;
     }
 
@@ -560,6 +564,7 @@ mod tests {
             disagreement: disagreement.to_vec(),
             too_small: vec![false; 3],
             loose: vec![false; 3],
+            unexplained_pair: vec![false; 3],
             is_strained: false,
             has_unknown_part: false,
             has_short_turn: false,
@@ -730,6 +735,19 @@ mod tests {
         assert!((0..3).all(|joint| near.doubt(joint).is_none()));
         assert!(near.asks_for_wider_moves());
         assert_eq!(near.motors_in_doubt(), [2, 1]);
+    }
+
+    #[test]
+    fn a_pair_that_is_not_explained_and_all_beyond_it_are_in_doubt() {
+        let mut arm = fit([0.0; 3]);
+        arm.structure.parent = vec![None, Some(0), Some(1)];
+        arm.structure.drives = (0..3).map(|motor| vec![(motor, 1.0)]).collect();
+        arm.unexplained_pair[1] = true;
+        assert_eq!(
+            [0, 1, 2].map(|joint| arm.doubt(joint)),
+            [None, Some(UNCLEAR_ORDER), Some(UNCLEAR_ORDER)]
+        );
+        assert!(arm.asks_for_wider_moves());
     }
 
     #[test]
