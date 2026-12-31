@@ -2,23 +2,29 @@
 //! wrong, as a learned one is, seen by two poor webcams.
 
 use super::*;
-use crate::correcting::{Correcting, Next, size};
+use crate::correcting::{Correcting, DOUBT, Next, size};
 use crate::learned_like::Trial;
 use motion::{Surroundings, sight_tip};
+use neural::Model;
+use std::sync::{Arc, atomic::Ordering};
 
 const TARGETS: usize = 20;
 
 /// Errors of all tips in millimeters: without and with correction.
-fn errors(name: &str, network: Option<&Arc<Model>>) -> [Vec<f64>; 2] {
+fn errors(name: &str, network: Option<&Network>) -> [Vec<f64>; 2] {
     let mut trial = Trial::new(name);
     let mut errors = [vec![], vec![]];
     let around = Surroundings::default();
-    let mut times = vec![];
+    let (mut usable, mut times) = (0, vec![]);
     for (aim, goal) in trial.targets(TARGETS) {
-        let mut present = goal;
+        let mut present = goal.clone();
         errors[0].extend(trial.errors(&present, &aim));
         let mut correcting = Correcting::new(aim.clone());
         while correcting.may_correct() {
+            // How fast this computer is now must not change what is measured.
+            if let Some(network) = network {
+                network.too_slow.store(false, Ordering::Relaxed);
+            }
             let now = trial.pictures(&present);
             let began = std::time::Instant::now();
             let tips: Vec<_> = aim.iter().map(|&(tip, _)| trial.tips[tip]).collect();
@@ -33,6 +39,11 @@ fn errors(name: &str, network: Option<&Arc<Model>>) -> [Vec<f64>; 2] {
                 .map(|(tip, seen)| sight_tip(&trial.model, tip, &present, seen, size(&trial.model)))
                 .collect();
             times.push(began.elapsed());
+            if present == goal {
+                let good = sighted.iter().flatten();
+                let doubt = DOUBT * size(&trial.model);
+                usable += good.filter(|seen| seen.spread <= doubt).count();
+            }
             match correcting.next(&trial.model, &around, &present, &sighted) {
                 Next::Move(to) => present = to,
                 Next::Keep(_) => break,
@@ -43,7 +54,10 @@ fn errors(name: &str, network: Option<&Arc<Model>>) -> [Vec<f64>; 2] {
     times.sort();
     let median = times[times.len() / 2];
     let slowest = times[times.len() - 1];
-    println!("{name}: median look {median:.3?}, slowest {slowest:.3?}");
+    let all = errors[1].len();
+    println!(
+        "{name}: usable looks {usable} of {all}, median look {median:.3?}, slowest {slowest:.3?}"
+    );
     errors
 }
 
@@ -68,7 +82,10 @@ fn correction_brings_the_tips_nearer() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models/locotrack");
     let files =
         neural::TrackerFiles::in_folder(&folder).expect("the model files are in the repository");
-    let network = Arc::new(Model::load(&files).unwrap());
+    let network = Network {
+        model: Arc::new(Model::load(&files).unwrap()),
+        too_slow: Arc::default(),
+    };
     for (kind, network) in [("neural", Some(&network)), ("classical", None)] {
         for name in ["so101", "cr10+gripper", "leap"] {
             let reach = sim::design_by_name(name).unwrap().reach() * 1000.0;

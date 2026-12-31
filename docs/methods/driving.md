@@ -114,8 +114,10 @@ flowchart LR
 
 1. The program waits 0.4 seconds, and averages 3 pictures from each camera.
 2. It looks for the learned points on the last part, near the places where the model expects them. It uses up to 32
-   points of each tip for each camera. A tip with fewer than 12 found points is searched again with the
-   [neural network](following-points.md#find-the-points-with-a-neural-network).
+   points of each tip for each camera. A direct match reaches only 5 pixels. When it finds fewer than 12 points of a
+   tip, the program tries 9 shifts of all points together, up to about 24 pixels to each side, and keeps the shift that
+   finds the most. If there are still fewer than 12, the
+   [neural network](following-points.md#find-the-points-with-a-neural-network) looks for the rest.
 3. It calculates the small shift and turn of the last part that explain the found points best. It assumes that small
    errors are more likely: usually 0.8% of the machine's size and 1 degree (0.02 radians). Points that are far off the
    common answer do not count.
@@ -152,18 +154,40 @@ The numbers are the typical tip error.
 
 | Machine | Without | With, neural network | With, simple tracker |
 |---|---|---|---|
-| SO-101 | 1.88 mm | 1.55 mm | 1.88 mm |
-| CR10 with a gripper | 4.83 mm | 2.75 mm | 2.13 mm |
-| LEAP hand | 1.88 mm | 1.88 mm | 1.88 mm |
+| SO-101 | 1.88 mm | 1.44 mm | 1.35 mm |
+| CR10 with a gripper | 4.83 mm | 2.51 mm | 2.30 mm |
+| LEAP hand | 1.88 mm | 1.64 mm | 1.67 mm |
+
+The next table shows the larger errors, and at how many places of a tip the first look was usable. The LEAP hand has four
+tips, so it has 80 places.
+
+| Machine and tracker | Usable looks | 90% of the errors are below | Worst error |
+|---|---|---|---|
+| SO-101, without correction | | 4.05 mm | 4.09 mm |
+| SO-101, neural network | 13 of 20 | 4.05 mm | 4.09 mm |
+| SO-101, simple tracker | 11 of 20 | 4.05 mm | 4.09 mm |
+| CR10, without correction | | 6.90 mm | 8.84 mm |
+| CR10, neural network | 17 of 20 | 5.09 mm | 6.90 mm |
+| CR10, simple tracker | 15 of 20 | 5.81 mm | 6.90 mm |
+| LEAP hand, without correction | | 3.52 mm | 5.36 mm |
+| LEAP hand, neural network | 37 of 80 | 3.30 mm | 5.36 mm |
+| LEAP hand, simple tracker | 24 of 80 | 3.37 mm | 5.36 mm |
+
+The shifts of all points help most on the small machines. With direct matches only, the simple tracker had 5 usable looks on
+the SO-101 and 17 on the LEAP hand, and the typical error stayed at 1.88 mm on both. On the CR10 it had 14 usable looks and
+a typical error of 2.13 mm, which is a little better than now, but its worst error was 7.20 mm.
 
 The largest errors often stay. At a target where the last part has turned far from the way it stood in the first
-picture of the learning, the program finds too few points and corrects nothing. On the SO-101 with the simple tracker, that
-happened at 7 of 14 targets.
+picture of the learning, the program finds too few points and corrects nothing. Other pictures of the learning run, as steps
+between the first picture and the present one, were tried and are not used. They gave more usable looks (15 of 20 on the
+SO-101 and 17 of 20 on the CR10, with the simple tracker), but a typical error of 2.93 mm on the CR10, against 2.59 mm in the
+same test without them.
 
 **When it fails.** Without enough points, the machine stays where the model put it. If the corrections do not help: "The
 camera could not make the tip more exact, so the machine stays here."
 
 **Files:** `crates/workbench/src/correcting.rs`, `crates/workbench/src/tip_look.rs`,
+`crates/workbench/src/looking.rs`, `crates/workbench/src/looking/patches.rs`,
 `crates/workbench/src/arm/correction.rs`, `crates/motion/src/sighted.rs`
 
 Next: [routines and teaching](routines.md).

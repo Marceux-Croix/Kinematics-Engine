@@ -4,6 +4,7 @@
 use super::*;
 use crate::{
     correcting::{Correcting, NO_HELP, Next},
+    looking::Network,
     tip_look::TipLook,
 };
 use motion::Sighted;
@@ -116,8 +117,10 @@ impl Arm {
             cameras: cameras.map(|(n, camera)| (camera, seeing(&n))).collect(),
             first: self.watch.first_pictures(),
             tips,
-            network: self.following.network(),
-            too_slow: self.slow_network.clone(),
+            network: self.following.network().map(|model| Network {
+                model,
+                too_slow: self.slow_network.clone(),
+            }),
             model,
         })
     }
