@@ -34,6 +34,10 @@ pub struct MotorInfo {
     /// Whether `MotorState::position` is given. The safety process stops the machine when a motor
     /// that says so gives no position, and it cannot move a motor that gives none.
     pub reports_position: bool,
+    /// Whether `MotorState::position` is counted from the steps that were sent and not measured, as
+    /// for an open-loop stepper. The motor can stand still or slip while the count goes on, so only
+    /// a camera shows whether it moved.
+    pub counts_position: bool,
     /// Whether `MotorState::load` is given.
     pub reports_load: bool,
 }
@@ -98,6 +102,11 @@ pub trait MotorBus: Send {
     ///
     /// Fails with `DeviceError::UnknownMotor` or `DeviceError::Lost`.
     fn set_caps(&mut self, id: &MotorId, speed: f64, torque: f64) -> Result<(), DeviceError>;
+
+    /// Stops every motion at once, where the device has a command for that. The motors go on holding.
+    /// The safety process calls it first in a stop, and then sets each goal to the place where the
+    /// motor is. It returns nothing, because the stop goes on whatever happens.
+    fn halt(&mut self) {}
 
     /// Turns the torque of one motor on or off. A motor with its torque off does not hold its place
     /// and can be moved by hand.

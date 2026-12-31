@@ -66,11 +66,11 @@ impl Guard {
     pub fn new(mut bus: Box<dyn MotorBus>, limits: Limits) -> Result<Self, DeviceError> {
         let mut motors = vec![];
         for info in bus.scan()? {
-            let speed = limits.speed.min(info.max_speed);
-            bus.set_caps(&info.id, speed, limits.torque)?;
+            let (speed, torque) = limits.most(&info);
+            bus.set_caps(&info.id, speed, torque)?;
             motors.push(Watched {
                 speed,
-                torque: limits.torque,
+                torque,
                 info,
                 goal: None,
                 state: None,
@@ -239,6 +239,7 @@ impl Guard {
     ///
     /// A device that fails does not keep the others from being told.
     pub fn stop(&mut self, reason: &str) {
+        self.bus.halt();
         if let Some(outputs) = &mut self.outputs {
             outputs.rest();
         }
@@ -252,15 +253,28 @@ impl Guard {
             if let Some(position) = here.or(last) {
                 let _ = self.bus.set_goal(id, position);
             }
+        }
+        // Caps only after every motor has its goal: a real motor confirms them, and the others would
+        // go on for that time.
+        for motor in &self.motors {
             let torque = self.limits.holding_torque;
-            let _ = self.bus.set_caps(id, motor.speed, torque);
+            let _ = self.bus.set_caps(&motor.info.id, motor.speed, torque);
         }
     }
 
     /// Lets a person move the arm: low torque, and every output at rest. Does nothing unless the
-    /// machine is ready and stands still. Fails when a motor gives no position or takes no setting.
+    /// machine is ready and stands still. Stops a machine with a motor that only counts its steps:
+    /// it does not feel a hand, and its count would be wrong afterward. Fails when a motor gives no position or takes no setting.
     fn start_guiding(&mut self) -> Result<(), DeviceError> {
         if self.mode != Mode::Ready || self.is_moving() {
+            return Ok(());
+        }
+        let counts = |motor: &&Watched| motor.info.counts_position;
+        if let Some(motor) = self.motors.iter().find(counts) {
+            let id = &motor.info.id;
+            let reason =
+                format!("Motor {id} cannot be moved by hand, because it counts its steps.");
+            self.stop(&reason);
             return Ok(());
         }
         for motor in &mut self.motors {
@@ -353,8 +367,9 @@ impl Guard {
         let limits = self.limits;
         let ready = self.mode == Mode::Ready;
         let motor = find(&mut self.motors, id)?;
-        motor.speed = speed.clamp(0.0, limits.speed.min(motor.info.max_speed));
-        motor.torque = torque.clamp(0.0, limits.torque);
+        let (most_speed, most_torque) = limits.most(&motor.info);
+        motor.speed = speed.clamp(0.0, most_speed);
+        motor.torque = torque.clamp(0.0, most_torque);
         let (speed, torque) = (motor.speed, motor.torque);
         if ready {
             self.bus.set_caps(id, speed, torque)?;
@@ -381,7 +396,8 @@ fn find<'a>(motors: &'a mut [Watched], id: &MotorId) -> Result<&'a mut Watched, 
 
 impl Watched {
     /// Returns what is wrong with one reading, in words for the user, or `None`. The faults are: no
-    /// position, too much load, too hot, and standing still away from the goal (see `Stall`).
+    /// position, too much load, too hot, and standing still away from the goal (see `Stall`). For a
+    /// motor that counts its steps, the last one shows only a controller that sends no steps.
     fn check(&self, state: &MotorState, limits: &Limits) -> Option<String> {
         let id = &self.info.id;
         if self.info.reports_position && state.position.is_none_or(|p| !p.is_finite()) {

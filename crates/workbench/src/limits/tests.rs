@@ -14,6 +14,7 @@ fn narrow(name: &str, joint: usize, range: [f64; 2]) -> (Limits, GuardedBus, Mec
     let motors = format!("sim:{name}");
     let devices = devices::open(devices::Choice {
         motors: &motors,
+        steps_per_turn: None,
         cameras: &[],
         plugins: &folder,
         allowed: &[],

@@ -4,7 +4,8 @@
 
 - have a power switch within reach,
 - keep everybody outside the space where the robot moves, while it learns and while it drives,
-- check the limits in the safety process for your robot. The present limits are for the simulated arms.
+- check the limits in the safety process for your robot. No real robot has been moved with them yet. See
+  [Real motors](real-motors.md).
 
 The program cannot see people, and it does not know about objects near the robot unless you mark them.
 
@@ -22,6 +23,8 @@ plugins send it requests, and it checks each one.
 - **Sensors:** the robot stops when the load, the temperature or another sensor of the machine leaves its safe range.
 - **Lost connection:** the safety process stops the robot when the main program sends nothing for 100 milliseconds while a
   motor moves or a pump, heater or other output is on. A robot that stands still with all outputs off stays as it is.
+- **Blocked motors:** the robot stops when a motor does not come closer to its goal. This does not work for a stepper that
+  only counts its steps. Such a motor moves slower, and you cannot guide it by hand.
 - **Pumps and heaters:** they return to their safe value on a stop, on a fault and when the program ends.
 
 ## How the program plans moves

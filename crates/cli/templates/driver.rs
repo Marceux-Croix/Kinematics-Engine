@@ -34,6 +34,7 @@ impl MotorBus for Devices {
             range: [-1.0, 1.0],
             max_speed: 1.0,
             reports_position: true,
+            counts_position: false,
             reports_load: false,
         }])
     }

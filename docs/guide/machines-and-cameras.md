@@ -89,5 +89,6 @@ for real webcams, which takes pictures, use `cargo test -p webcam -- --ignored`.
 
 ## Real robots
 
-The program has no connection to real motors yet, so it has run on no real machine. This is the last step of the [roadmap](../../ROADMAP.md). Each family of
-motors will need a small add-on, a [driver plugin](../PLUGINS.md).
+The program can connect to several families of real motors over USB, but it has moved no real motor yet. See
+[Real motors](real-motors.md). For other motors, write a small add-on, a [driver plugin](../PLUGINS.md). The test with a
+real robot is the last step of the [roadmap](../../ROADMAP.md).

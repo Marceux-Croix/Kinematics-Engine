@@ -20,11 +20,17 @@ struct Noted {
     bus: SimMotorBus,
     limits: [f64; 2],
     goals: usize,
+    /// Tells that the positions are counted and not measured.
+    counts: bool,
 }
 
 impl MotorBus for Noted {
     fn scan(&mut self) -> Result<Vec<MotorInfo>, DeviceError> {
-        self.bus.scan()
+        let mut motors = self.bus.scan()?;
+        for motor in &mut motors {
+            motor.counts_position = self.counts;
+        }
+        Ok(motors)
     }
     fn read(&mut self, id: &MotorId) -> Result<MotorState, DeviceError> {
         self.bus.read(id)
@@ -92,6 +98,7 @@ fn run_arm(
         bus: SimMotorBus::with_readings(world.clone(), readings),
         limits: [0.0; 2],
         goals: 0,
+        counts: false,
     };
     let result = Toucher {
         bus: &mut bus,
@@ -243,4 +250,28 @@ fn a_model_that_is_too_uncertain_does_not_move() {
     .run();
     assert_eq!(result, Err(TouchError::TooUncertain));
     assert_eq!(clock.now(), Duration::ZERO);
+}
+
+#[test]
+fn motors_that_only_count_their_steps_do_not_touch_anything() {
+    let design = arm();
+    let model = learned(&design);
+    let clock = Clock::manual();
+    let world = SimWorld::new(design, clock.clone());
+    let mut bus = Noted {
+        bus: SimMotorBus::with_readings(world, Readings::nothing()),
+        limits: [0.0; 2],
+        goals: 0,
+        counts: true,
+    };
+    let result = Toucher {
+        bus: &mut bus,
+        wait: &mut |time: Duration| clock.wait(time),
+        model: &model,
+        free_above: 0.08,
+        allowance: ALLOWED,
+    }
+    .run();
+    assert!(matches!(result, Err(TouchError::OnlyCounts(_))));
+    assert_eq!(bus.goals, 0);
 }

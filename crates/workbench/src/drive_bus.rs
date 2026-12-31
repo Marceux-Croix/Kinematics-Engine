@@ -125,6 +125,7 @@ fn joint_info(motors: &[MotorInfo], members: &[Member]) -> MotorInfo {
         info.range[1] = info.range[1].min(ends[0].max(ends[1]));
         info.max_speed = info.max_speed.min(motor.max_speed / member.way.abs());
         info.reports_position &= motor.reports_position;
+        info.counts_position |= motor.counts_position;
         info.reports_load &= motor.reports_load;
     }
     info

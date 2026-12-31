@@ -19,8 +19,8 @@ its hand on the screen.
 **Today this works in a simulation.** The simulation uses the shapes of robots that you can buy, and pictures as poor as those of
 a cheap webcam. The program does not know the shape of the simulated robot. It has to find it from the pictures.
 
-This project is a work in progress. Real robots and real webcams cannot be connected yet, and learning does not succeed in every
-run. See [what still has to be done](#what-still-has-to-be-done).
+This project is a work in progress. It can connect to real webcams and motors, but this has not been tested
+with real ones yet. Learning does not succeed in every run. See [what still has to be done](#what-still-has-to-be-done).
 
 <p align="center">
   <img src="docs/images/film/learn-arm.gif" alt="Camera picture of a robot arm. Blue lines appear on it, one part after the other" width="100%">
@@ -87,8 +87,8 @@ The robots stood in front of quiet and busy backgrounds:
 
 | Open point | Today | Done when |
 |---|---|---|
-| Real webcams | The program can open only simulated webcams | It takes pictures from an ordinary USB webcam on macOS, Windows and Linux |
-| Real motors | There is a connection for motor drivers, but no driver for a motor that you can buy | A driver moves the motors of a first real arm, and reads their positions |
+| Real webcams | The program can open them, but this was not tested with a real webcam. See [Real webcams](docs/guide/machines-and-cameras.md#real-webcams) | It takes pictures from an ordinary USB webcam on macOS, Windows and Linux |
+| Real motors | The program can drive Feetech and Dynamixel servos, MKS closed-loop steppers, and open-loop steppers on a GRBL controller. This was tested only with simulated motors. See [Real motors](docs/guide/real-motors.md) | A driver moves the motors of a first real arm, and reads their positions |
 | Test with a real robot | Not started | A real arm passes the same tests as the simulated arms |
 
 **Before it is reliable in the simulation**

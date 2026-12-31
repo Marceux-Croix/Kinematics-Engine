@@ -22,6 +22,8 @@ pub type Hand = Box<dyn Fn(&[Option<f64>]) + Send>;
 /// The start options that name devices.
 pub struct Choice<'a> {
     pub motors: &'a str,
+    /// Steps for one turn of open-loop steppers on USB. The safety process checks the number.
+    pub steps_per_turn: Option<u32>,
     pub cameras: &'a [String],
     pub plugins: &'a Path,
     /// Plugins that the user approved.
@@ -39,6 +41,9 @@ pub fn open(choice: Choice) -> anyhow::Result<Devices> {
     let motors = choice.motors;
     let mut safety = Command::new(safety_program()?);
     safety.args(["--motors", motors]);
+    if let Some(steps) = choice.steps_per_turn {
+        safety.args(["--steps-per-turn", &steps.to_string()]);
+    }
     safety.arg("--plugins").arg(choice.plugins);
     for name in choice.allowed {
         safety.args(["--allow-program", name]);

@@ -27,6 +27,7 @@ session-log = { path = "crates/session-log" }
 weights = { path = "crates/weights" }
 webcam = { path = "crates/webcam" }
 touch = { path = "crates/touch" }
+usb-motors = { path = "crates/usb-motors" }
 
 [profile.dev]
 opt-level = 1

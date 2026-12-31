@@ -5,9 +5,11 @@
 //! fault in a motor or input reading must be seen in 2 control cycles (20 ms each) or readings in a
 //! row before it stops the machine.
 
+use device::MotorInfo;
 use std::time::Duration;
 
-/// The limits that `Guard` applies. The `Default` values were set for the simulated arms.
+/// The limits that `Guard` applies. The `Default` values were set for the simulated arms, and
+/// `real_motors` gives those for motors on USB.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     /// Highest speed cap of a motor, in radians per second. A higher request, or a higher motor top
@@ -16,6 +18,12 @@ pub struct Limits {
     /// Highest torque cap while moving, as a fraction of rated torque. A higher request is cut to
     /// it.
     pub torque: f64,
+    /// Highest speed cap of a motor that only counts its steps, in radians per second. Nothing in the
+    /// machine notices when such a motor is blocked or slips, so it must do less harm.
+    pub counted_speed: f64,
+    /// Highest torque cap while moving of a motor that only counts its steps, as a fraction of rated
+    /// torque. It has no effect on a motor whose current is set by hand on its driver board.
+    pub counted_torque: f64,
     /// Torque cap of a stopped motor, as a fraction of rated torque. It must carry the arm's
     /// weight.
     pub holding_torque: f64,
@@ -43,6 +51,8 @@ impl Default for Limits {
         Self {
             speed: 1.0,
             torque: 0.8,
+            counted_speed: 0.3,
+            counted_torque: 0.5,
             holding_torque: 0.6,
             overload: 0.7,
             guiding_torque: 0.4,
@@ -50,6 +60,30 @@ impl Default for Limits {
             step: 0.6,
             temperature_celsius: 60.0,
             silence: Duration::from_millis(100),
+        }
+    }
+}
+
+impl Limits {
+    /// The limits for real motors: half the speed of the simulated ones, so that a person has time
+    /// to press Stop. The torque limits are the same, because learning pushes against the ends of
+    /// the travel and must stay below the overload.
+    pub fn real_motors() -> Self {
+        Self {
+            speed: 0.5,
+            ..Self::default()
+        }
+    }
+
+    /// Returns the highest speed cap (radians per second) and torque cap (fraction of rated torque)
+    /// of this motor.
+    pub(crate) fn most(&self, motor: &MotorInfo) -> (f64, f64) {
+        let speed = self.speed.min(motor.max_speed);
+        if motor.counts_position {
+            let torque = self.torque.min(self.counted_torque);
+            (speed.min(self.counted_speed), torque)
+        } else {
+            (speed, self.torque)
         }
     }
 }

@@ -1,7 +1,9 @@
 # Get started
 
 You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) and a browser. The program starts with a simulated
-robot arm and two simulated webcams. Real robots cannot be connected yet. [Real webcams](machines-and-cameras.md#real-webcams) can be, but this has not been tested with a real one.
+robot arm and two simulated webcams. You can also connect
+[real webcams](machines-and-cameras.md#real-webcams) and [real motors](real-motors.md), but this has not been tested
+with real ones yet.
 
 ```bash
 (cd ui && npm ci && npm run build)   # builds the window

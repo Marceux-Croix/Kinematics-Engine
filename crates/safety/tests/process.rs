@@ -75,3 +75,27 @@ fn the_process_is_gone_after_the_last_clone() {
     assert!(!exists());
     assert!(begun.elapsed() < Duration::from_secs(1));
 }
+
+/// Ctrl-C in a terminal goes to every process of the group. The safety process must outlive the core
+/// to stop the motors.
+#[cfg(unix)]
+#[test]
+fn a_ctrl_c_for_the_core_does_not_end_the_safety_process() {
+    let folder = tempfile::tempdir().unwrap();
+    let note = folder.path().join("group");
+    let mut command = Command::new("sh");
+    command.args([
+        "-c",
+        "ps -o pgid= -p $$ > \"$1\"; exec \"$2\" --motors sim:desktop",
+        "sh",
+    ]);
+    command.arg(&note).arg(env!("CARGO_BIN_EXE_safety-process"));
+    let _bus = GuardedBus::start(command).unwrap();
+    let own = Command::new("ps")
+        .args(["-o", "pgid=", "-p", &std::process::id().to_string()])
+        .output()
+        .unwrap();
+    let own = String::from_utf8(own.stdout).unwrap();
+    let group = std::fs::read_to_string(note).unwrap();
+    assert!(!group.trim().is_empty() && group.trim() != own.trim());
+}

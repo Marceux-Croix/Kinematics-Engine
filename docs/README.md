@@ -9,6 +9,7 @@
 | [Driving](guide/driving.md) | Move the robot and save its 3D model |
 | [Routines](guide/sequences.md) | Build a routine from steps, or teach one by hand |
 | [Machines and cameras](guide/machines-and-cameras.md) | The simulated machines and webcams that you can try |
+| [Real motors](guide/real-motors.md) | Connect servos and steppers, and what is not tested yet |
 | [Command line](guide/command-line.md) | Control the program from a terminal or from other software |
 | [Safety](guide/safety.md) | The limits of the safety process, and what you must do yourself |
 

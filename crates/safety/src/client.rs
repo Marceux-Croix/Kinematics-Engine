@@ -56,8 +56,9 @@ struct Latest {
     lost: Option<String>,
 }
 
-/// Longest wait for the safety process to report its motors and a first cycle.
-const START_TIME: Duration = Duration::from_secs(10);
+/// Longest wait for the safety process to report its motors and a first cycle. The search for real
+/// motors tries every protocol and line speed, which takes about 12 seconds on a port without any.
+const START_TIME: Duration = Duration::from_secs(30);
 /// Longest wait for the safety process to end after its input closed. It needs one control cycle,
 /// and a driver plugin gets half a second to put its devices at rest.
 const END_TIME: Duration = Duration::from_secs(1);
@@ -65,9 +66,21 @@ const END_TIME: Duration = Duration::from_secs(1);
 impl GuardedBus {
     /// Starts the safety process with the given command and waits until it has reported. Fails with
     /// `DeviceError::Lost` when the command does not run, the devices cannot be used, or nothing
-    /// arrives within 10 seconds.
+    /// arrives within 30 seconds.
     pub fn start(mut command: Command) -> Result<Self, DeviceError> {
         let lost = |error: std::io::Error| DeviceError::Lost(error.to_string());
+        // Ctrl-C and a closed terminal end every process of the group at once. The safety process must
+        // outlive the core, to stop the motors.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        #[cfg(windows)]
+        {
+            const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
+            std::os::windows::process::CommandExt::creation_flags(
+                &mut command,
+                CREATE_NEW_PROCESS_GROUP,
+            );
+        }
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

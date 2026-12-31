@@ -1,0 +1,23 @@
+[package]
+name = "usb-motors"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Simulated devices on the level of bytes, for the tests of other crates.
+doubles = ["rustix/pty"]
+
+[dependencies]
+device = { workspace = true }
+# BSD-2-Clause or Apache-2.0. The better known "serialport" is MPL-2.0, which this project does not
+# take.
+serial2 = "0.2.41"
+
+[target.'cfg(unix)'.dependencies]
+# Keeps other programs off an open port, and makes the pseudo-terminals of the simulated devices.
+rustix = { version = "1.1.7", features = ["fs", "termios"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { version = "1.1.7", features = ["pty"] }

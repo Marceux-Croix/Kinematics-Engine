@@ -61,6 +61,7 @@ impl MotorBus for CountDriver {
                 range: [angle(motor.lowest_count), angle(motor.highest_count)],
                 max_speed: speed_radians(f64::from(motor.top_centirpm)),
                 reports_position: true,
+                counts_position: false,
                 reports_load: true,
             })
             .collect())

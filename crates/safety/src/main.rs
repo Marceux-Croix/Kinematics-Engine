@@ -19,6 +19,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use usb_motors::StepsPerTurn;
 
 /// Time of one control cycle.
 const CYCLE: Duration = Duration::from_millis(20);
@@ -26,9 +27,15 @@ const CYCLE: Duration = Duration::from_millis(20);
 /// Owns the motors and outputs. The main program starts it; do not start it by hand.
 #[derive(Parser)]
 struct Options {
-    /// Where the motors are, for example "sim:desktop" or "plugin:<name>".
+    /// Where the motors are, for example "sim:desktop", "plugin:<name>", "usb" for the only USB port, or
+    /// "usb:<port>", also with several ports and commas between them.
     #[arg(long)]
     motors: String,
+
+    /// Steps for one turn of open-loop steppers on USB: the full steps of the motor for one turn
+    /// (usually 200) times the microsteps of its driver.
+    #[arg(long)]
+    steps_per_turn: Option<StepsPerTurn>,
 
     /// Where simulated cameras listen for the true pose of a simulated arm.
     #[arg(long)]
@@ -52,13 +59,22 @@ struct Options {
     allow_program: Vec<String>,
 }
 
-/// The three interfaces to the hardware. One backend can stand behind all of them.
-type Devices = (Box<dyn MotorBus>, Box<dyn OutputBus>, Box<dyn InputBus>);
+/// The interfaces to the hardware. One backend can stand behind all of them.
+struct Devices {
+    motors: Box<dyn MotorBus>,
+    /// The other outputs and the inputs, when the backend has any.
+    channels: Option<(Box<dyn OutputBus>, Box<dyn InputBus>)>,
+    limits: Limits,
+}
 
 fn main() -> anyhow::Result<()> {
     let options = Options::parse();
-    let guard = open_devices(&options).and_then(|(motors, outputs, inputs)| {
-        Ok(Guard::new(motors, Limits::default())?.with_channels(outputs, inputs)?)
+    let guard = open_devices(&options).and_then(|devices| {
+        let guard = Guard::new(devices.motors, devices.limits)?;
+        Ok(match devices.channels {
+            Some((outputs, inputs)) => guard.with_channels(outputs, inputs)?,
+            None => guard,
+        })
     });
     match guard {
         Ok(guard) => run(guard),
@@ -68,8 +84,8 @@ fn main() -> anyhow::Result<()> {
     }
 }
 
-/// Opens the backend that `--motors` names: `sim:<design>` or `plugin:<driver name>`. This is the
-/// only place in the whole program that opens a motor or output backend.
+/// Opens the backend that `--motors` names: `sim:<design>`, `plugin:<driver name>`, `usb` or
+/// `usb:<port>`. This is the only place in the whole program that opens a motor or output backend.
 fn open_devices(options: &Options) -> anyhow::Result<Devices> {
     let name = &options.motors;
     let (backend, detail) = name.split_once(':').unwrap_or((name, ""));
@@ -86,11 +102,11 @@ fn open_devices(options: &Options) -> anyhow::Result<Devices> {
             let channels = SimChannels::of(design, world.clock().clone());
             let readings = Readings::by_name(&options.sim_readings)
                 .with_context(|| format!("there are no readings {:?}", options.sim_readings))?;
-            Ok((
-                Box::new(SimMotorBus::with_readings(world, readings)),
-                Box::new(channels.clone()),
-                Box::new(channels),
-            ))
+            Ok(Devices {
+                motors: Box::new(SimMotorBus::with_readings(world, readings)),
+                channels: Some((Box::new(channels.clone()), Box::new(channels))),
+                limits: Limits::default(),
+            })
         }
         "plugin" => {
             let shelf = Shelf::new(&options.plugins);
@@ -100,14 +116,20 @@ fn open_devices(options: &Options) -> anyhow::Result<Devices> {
             let allowed = options.allow_program.contains(&manifest.name);
             let driver = DriverBus::load(&folder, allowed)
                 .with_context(|| format!("the driver {detail:?} cannot be used"))?;
-            Ok((
-                Box::new(driver.clone()),
-                Box::new(driver.clone()),
-                Box::new(driver),
-            ))
+            Ok(Devices {
+                motors: Box::new(driver.clone()),
+                channels: Some((Box::new(driver.clone()), Box::new(driver))),
+                limits: Limits::default(),
+            })
         }
+        "usb" => Ok(Devices {
+            motors: Box::new(usb_motors::open(detail, options.steps_per_turn)?),
+            channels: None,
+            limits: Limits::real_motors(),
+        }),
         other => bail!(
-            "there is no motor backend named {other:?}; try \"sim:desktop\" or \"plugin:<name>\""
+            "there is no motor backend named {other:?}; try \"sim:desktop\", \"usb\" or \
+             \"plugin:<name>\""
         ),
     }
 }

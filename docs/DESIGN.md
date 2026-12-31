@@ -609,17 +609,17 @@ Each row is one outside project that the program uses.
 | [LocoTrack](https://github.com/cvlab-kaist/locotrack) | Apache 2.0 | Follows points from one picture to the next |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | MIT | Runs the point tracker |
 | [ort](https://crates.io/crates/ort) | MIT or Apache 2.0 | Runs vision models on most graphics hardware |
+| [serial2](https://crates.io/crates/serial2) | BSD 2-Clause or Apache 2.0 | Opens the USB serial ports of real motors on macOS, Windows and Linux |
 | [Wasmtime](https://crates.io/crates/wasmtime) | Apache 2.0 with LLVM exception | The closed box that plugins run in (sandbox) |
 
-### Candidates for real robots and webcams
+### Real motors and webcams
 
-The program has no code for real motors yet. This library is a candidate for it. Webcams use the camera interface of each
-system directly, because [nokhwa](https://crates.io/crates/nokhwa), the common camera library for Rust, could not lock the
-camera settings on every system and could wait without a limit.
-
-| Project | License | What it would give us |
-| --- | --- | --- |
-| [rustypot](https://docs.rs/crate/rustypot/latest) | Apache 2.0 | Talks to Dynamixel and Feetech motors, and finds the motors on the cable |
+- **Motors** have a part of their own (`crates/usb-motors`, see [Real motors](guide/real-motors.md)). It talks to four
+  protocols with its own code, because each protocol must follow the same safety rules at the start, for each goal and
+  at a stop.
+- **Webcams** use the camera interface of each system directly (`crates/webcam`, see
+  [Real webcams](guide/machines-and-cameras.md#real-webcams)). [nokhwa](https://crates.io/crates/nokhwa), the common
+  camera library for Rust, could not lock the camera settings on every system and could wait without a limit.
 
 ## Technology choices
 

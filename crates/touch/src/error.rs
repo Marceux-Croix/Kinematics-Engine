@@ -13,6 +13,8 @@ pub enum TouchError {
     TooUncertain,
     #[error("motor {0} is not in the model or does not report its position")]
     MotorUnknown(String),
+    #[error("motor {0} only counts its steps, so it would not notice that it presses on something")]
+    OnlyCounts(String),
     #[error("no position above the surface can be reached with the tip as the lowest part")]
     NoPlace,
     #[error("something stopped the machine on its way; motor {0} was held")]

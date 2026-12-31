@@ -47,6 +47,7 @@ elbow. A link is one rigid part between joints, like the forearm. Each row is on
 | `sequence` | Handles sequences (lists of movement steps): the sequence file, motions that a person showed by hand, and the plan of a whole sequence |
 | `control` | Turns a drag, a held button or a plan into target joint positions, 50 times a second |
 | `safety` | Holds the rules of the safety process, its messages, and the code that other parts use to talk to it |
+| `usb-motors` | Finds real motors on the only USB port, or on the ports that the user names, and talks to them in four protocols. It sends no goal farther ahead than about 0.2 seconds of motion. Only the safety process opens it. No real motor has been moved with it yet |
 | `session-log` | Writes the record of a session. Entries are only added, never changed |
 | `plugins` | Defines the plugin interfaces (version 1, which does not change: `docs/PLUGINS.md`), runs plugins in both ways, replaces a running plugin, and replays recorded calls |
 | `protocol` | Defines the one set of commands and reports |
@@ -77,8 +78,8 @@ crate. A simulated device and a real one look the same through them. Each row is
 | `InputBus` | Any sensor that the machine already has: pressure, temperature, switch, force | What it measures, unit, safe range, rate, delay |
 
 The simulator and real hardware are two versions (backends) of the same interfaces. There is code for real webcams
-(`webcam`), which is not yet tested with one, and none for real motors. An option at
-program start picks each one. Every backend must pass the same interface tests. The core of the
+(`webcam`) and for real motors (`usb-motors`), and neither is tested with a real device yet. An option at program start
+picks each one. Every backend must pass the same interface tests. The core of the
 program never learns which backend it has. No device says what type of machine it is part of.
 
 The safety process also controls the outputs and inputs:

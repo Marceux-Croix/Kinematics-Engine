@@ -1,5 +1,10 @@
-//! Notices a motor that is blocked: it is told to go somewhere and does not move. Only measured
-//! positions count as movement. How often the goal changes makes no difference.
+//! Notices a motor that is blocked: it is told to go somewhere and its position does not change. How
+//! often the goal changes makes no difference.
+//!
+//! This cannot notice a blocked open-loop stepper. Its position is counted from the steps that were
+//! sent (`MotorInfo::counts_position`), and the count goes on while the motor stands still. For such
+//! a motor this finds only a controller that sends no steps. `Limits::counted_speed` and
+//! `Limits::counted_torque` keep the harm small, and only a camera shows whether the motor moved.
 
 /// A motor that does not move this far (radians) from its goal is taken to be blocked.
 const FAR: f64 = 0.05;
