@@ -43,6 +43,7 @@ Each row below is one method: what it does for you, the page that explains it, a
 | Gears and loops | Explain motors that move several parts | [Gears, second parts and closed loops](loops-and-gears.md) | `crates/estimator/src/gears.rs`, `coupled.rs`, `linkage.rs` |
 | Slides | Find out whether a joint turns or slides | [Joints that slide](slides.md) | `crates/estimator/src/straight.rs`, `kinds.rs` |
 | Moved camera | Notices a pushed camera and finds its new place | [A moved camera](moved-camera.md) | `crates/vision/src/steady.rs`, `crates/estimator/src/relocate.rs` |
+| Lost steps | Notices in the pictures that a motor without a sensor lost steps, and corrects its count | [Motors that count their steps](lost-steps.md) | `crates/learner/src/homing.rs`, `step_check.rs` |
 | Joint ends | Feels how far each joint can go | [The ends of the joints](joint-ends.md) | `crates/learner/src/probe.rs`, `crates/workbench/src/limits.rs` |
 | Size and files | Sets the size from one length, and writes the model | [Size and the model file](size-and-model-file.md) | `crates/mechanism` |
 | Part weights | Finds how the weight is spread over the parts, from what the motors report | [The weight of each segment](part-weights.md) | `crates/weights` |

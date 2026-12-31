@@ -14,4 +14,9 @@ pub enum Rest<'a> {
     },
     /// The camera was moved. The last `pictures` of this view may show another place.
     Moved { view: usize, pictures: usize },
+    /// A motor lost steps. The last `pictures` of this view show other positions than were told.
+    Dropped { view: usize, pictures: usize },
+    /// The end of a run in which motors lost steps. All positions, also those of earlier runs, are
+    /// now this much larger for each motor, so that they agree with the present counts.
+    Counted { shift: &'a [f64] },
 }

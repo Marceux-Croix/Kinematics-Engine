@@ -27,6 +27,7 @@ fn record(arm: &mut Arm) {
         motors,
         noise: 0.4,
         views: vec![0],
+        unsure: vec![],
         albums: Default::default(),
     }));
 }

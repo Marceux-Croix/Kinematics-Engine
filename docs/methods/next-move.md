@@ -30,6 +30,7 @@ The moves get more targeted as the program learns. Each row is one kind of move,
 
 The motors go to each position in steps of at most 5 degrees (0.09 radians), and the program takes pictures at every
 step. The points then never jump far between two pictures. After each position, the machine goes back to the start.
+There the program also checks [motors that only count their steps](lost-steps.md).
 
 On a machine with several arms or fingers, pairs on different arms move at the same time to save time.
 

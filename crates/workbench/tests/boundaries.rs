@@ -99,7 +99,8 @@ fn only_the_safety_process_opens_motors() {
             continue;
         }
         for (file, text) in sources(&folder.join("src")) {
-            if shipped(&text).contains("SimMotorBus") {
+            let opens = ["SimMotorBus", "SteppingBus"];
+            if opens.iter().any(|bus| shipped(&text).contains(bus)) {
                 openers.push(file);
             }
         }

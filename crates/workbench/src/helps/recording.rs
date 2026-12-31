@@ -16,6 +16,10 @@ pub struct Recording {
     pub noise: f64,
     /// The present view of each camera, as a camera number of `seen`.
     pub views: Vec<usize>,
+    /// The motors that only count their steps and whose lost steps the pictures would not show.
+    /// Their joints stay unknown.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unsure: Vec<String>,
     /// The pictures, for the shapes of the parts. They are not stored.
     #[serde(skip)]
     pub albums: Albums,

@@ -10,6 +10,7 @@ use crate::{
     part_shapes::Albums,
     plugin_desk::PluginDesk,
     recorded_camera::RecordedCamera,
+    uncounted,
 };
 use device::{Camera, DeviceError, Frame, MotorBus, MotorId, MotorInfo, MotorState};
 use estimator::{Fit, find_structure, fit, to_mechanism};
@@ -49,6 +50,8 @@ pub struct Lesson {
     pub recording: Recording,
     pub fit: Fit,
     pub full: Mechanism,
+    /// What the user should know about the run itself.
+    pub remark: Option<String>,
 }
 
 /// What a learning run tells the control loop.
@@ -282,10 +285,13 @@ fn learn(
     }
     let _ = tell.send(News::Watched(watched.seen.motors.clone()));
     progress(WATCHING);
+    let remark = uncounted::remark(&watched.counted, &names);
+    let unsure = uncounted::unsure_motors(&watched.counted, &names);
     let seen = watched.seen;
     let structure = find_structure(&seen, noise);
     let fit = fit(&seen, &structure, noise)?;
     let mut model = to_mechanism(&fit, &seen, &names);
+    uncounted::mark(&mut model, &unsure);
     albums.give_shapes(&mut model);
     let full = model.clone();
     // Only the present place of each camera matters from here on.
@@ -303,10 +309,12 @@ fn learn(
             motors: names.iter().map(|name| name.0.clone()).collect(),
             noise,
             views: watched.views.clone(),
+            unsure,
             albums,
         },
         fit,
         full,
+        remark,
     })));
 
     bus.needs_ready = true;

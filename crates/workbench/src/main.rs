@@ -31,6 +31,7 @@ mod record;
 mod recorded_camera;
 mod server;
 mod tip_look;
+mod uncounted;
 mod weighing;
 
 use arm::{Arm, Parts};

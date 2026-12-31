@@ -56,6 +56,10 @@ degrees from its motor on a hobby servo, and a tenth of that on an industrial ar
 little short of its goal, and the position comes in steps. There is no friction along the table. All of this is off
 unless a test asks for it.
 
+**Steppers.** Tests can use motors that only count their steps. Such a motor loses steps when something blocks it, at a
+chosen goal, or above a chosen load, always in whole groups of 4 steps. Its count does not show it. See
+[motors that count their steps](lost-steps.md).
+
 **Closed loops.** For a ring of four bars, the simulator calculates the exact place of the last pin as the crossing
 point of two circles. This is another method than the one in the
 [program](loops-and-gears.md#positions-of-the-followers), so a mistake in one does not hide in the other.
@@ -63,7 +67,7 @@ point of two circles. This is another method than the one in the
 **Time.** The clock can run in real time, or as fast as the computer allows. Tests use the fast one.
 
 **Files:** `crates/sim/src/motor.rs`, `crates/sim/src/arm.rs`, `crates/sim/src/world.rs`, `crates/sim/src/bus.rs`,
-`crates/sim/src/linkage.rs`, `crates/sim/src/clock.rs`, `crates/sim/src/hard_table.rs`,
+`crates/sim/src/stepping.rs`, `crates/sim/src/linkage.rs`, `crates/sim/src/clock.rs`, `crates/sim/src/hard_table.rs`,
 `crates/sim/src/pressing.rs`, `crates/sim/src/outline_points.rs`, `crates/sim/src/rail.rs`
 
 ## Machines

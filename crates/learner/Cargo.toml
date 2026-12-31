@@ -25,6 +25,7 @@ test = true
 device = { workspace = true }
 estimator = { workspace = true }
 mechanism = { workspace = true }
+nalgebra = "0.35.0"
 rand = "0.10.5"
 thiserror = "2.0.27"
 vision = { workspace = true }
@@ -36,5 +37,4 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"
 safety = { workspace = true }
 motion = { workspace = true }
-nalgebra = "0.35.0"
 sim = { workspace = true }

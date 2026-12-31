@@ -1,6 +1,7 @@
 //! Follows the points of one camera on a thread of its own, so that the machine can go on
 //! to the next pose meanwhile.
 
+use crate::look_again::is_bumped;
 use std::{
     mem,
     sync::{Arc, mpsc},
@@ -28,6 +29,8 @@ pub(crate) struct Lane {
 struct Move {
     from: usize,
     pictures: Vec<Gray>,
+    /// Where the answer goes when it is not one of the moves to keep.
+    aside: Option<mpsc::Sender<Followed>>,
 }
 
 /// Where the points were in a move that began at pose `from`, picture by picture.
@@ -54,7 +57,12 @@ impl Lane {
         let still = Arc::clone(&steady);
         thread::spawn(move || {
             step_back();
-            for Move { from, pictures } in waiting {
+            for Move {
+                from,
+                pictures,
+                aside,
+            } in waiting
+            {
                 let drifts: Vec<_> = pictures.iter().map(|now| still.drift(now)).collect();
                 let found = tracker.follow(pictures.clone());
                 let found = found.into_iter().zip(&pictures).zip(drifts);
@@ -67,7 +75,8 @@ impl Lane {
                     places.into_iter().map(|seen| seen.map(keep)).collect()
                 });
                 let places = places.collect();
-                if tell.send(Followed { from, places }).is_err() {
+                let to = aside.as_ref().unwrap_or(&tell);
+                if to.send(Followed { from, places }).is_err() {
                     return;
                 }
             }
@@ -84,9 +93,34 @@ impl Lane {
     /// Hands the pictures of a move to the thread. It waits when `MOST_WAITING` moves are
     /// already waiting.
     pub fn follow(&mut self, from: usize, pictures: Vec<Gray>) {
-        let sent = self.moves.send(Move { from, pictures });
+        let sent = self.moves.send(Move {
+            from,
+            pictures,
+            aside: None,
+        });
         sent.expect("the worker runs as long as its lane");
         self.waiting += 1;
+    }
+
+    /// Finds the points in one picture that was taken at the reference pose or near it. It waits
+    /// until the moves before are followed, and the picture is not kept.
+    pub fn find(&mut self, picture: Gray) -> Vec<Option<Seen>> {
+        let (tell, found) = mpsc::channel();
+        let sent = self.moves.send(Move {
+            from: 0,
+            pictures: vec![picture],
+            aside: Some(tell),
+        });
+        sent.expect("the worker runs as long as its lane");
+        let mut found: Followed = found.recv().expect("the worker does not panic");
+        let places = found.places.pop().unwrap_or_default();
+        let places = places.into_iter();
+        places.map(|place| place.map(|(seen, _)| seen)).collect()
+    }
+
+    /// Whether a picture shows that the camera no longer stands where it did.
+    pub fn is_bumped(&self, now: &Gray) -> bool {
+        is_bumped(&self.steady, now)
     }
 
     /// The moves that are followed by now. It waits for none.
@@ -144,6 +178,16 @@ mod tests {
             .collect();
         assert_eq!(found, [(0, 10.0), (1, 11.0), (2, 12.0)]);
         assert!(lane.finish().is_empty());
+    }
+
+    #[test]
+    fn a_single_look_is_not_one_of_the_moves() {
+        let steady = Steady::new(picture(0.0), |_, _| false);
+        let mut lane = Lane::new(0, steady, Box::new(Brightness));
+        lane.follow(4, vec![picture(1.0)]);
+        assert_eq!(lane.find(picture(9.0))[0].unwrap().place[0], 9.0);
+        let kept: Vec<_> = lane.finish().iter().map(|move_| move_.from).collect();
+        assert_eq!(kept, [4]);
     }
 
     #[test]

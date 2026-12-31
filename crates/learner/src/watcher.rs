@@ -8,6 +8,7 @@ use crate::{
     by_itself::ByItself,
     draft::Draft,
     firm_places::FirmPlaces,
+    homing::Homing,
     lane::{Followed, Lane, SendTracker},
     look::{Eyes, LearnError},
     look_again::is_bumped,
@@ -51,7 +52,9 @@ pub(crate) struct Watcher<'a> {
     /// How many views `seen` had before this run.
     earlier_views: usize,
     /// Hears each picture of the resting machine.
-    rest: &'a mut dyn FnMut(Rest),
+    pub rest: &'a mut dyn FnMut(Rest),
+    /// Checks the motors that only count their steps. `None` when all motors measure.
+    pub homing: Option<Homing>,
 }
 
 impl<'a> Watcher<'a> {
@@ -75,6 +78,7 @@ impl<'a> Watcher<'a> {
             plan,
             start,
             rest,
+            homing: None,
         }
     }
 
@@ -93,7 +97,7 @@ impl<'a> Watcher<'a> {
             let lane = self.open_view(camera, picture, &swings);
             self.lanes.push(lane);
         }
-        Ok(())
+        self.learn_responses()
     }
 
     /// The start pose and what moves, seen from cameras that stood still meanwhile.
@@ -159,6 +163,22 @@ impl<'a> Watcher<'a> {
     /// whether a camera was bumped meanwhile.
     pub fn visit(&mut self, target: &[f64]) -> Result<bool, LearnError> {
         let before = self.seen.motors.len();
+        let moves = match self.homing {
+            Some(_) => match self.go_out_and_home(target)? {
+                Some(moves) => moves,
+                None => return Ok(false),
+            },
+            None => self.go_out(target)?,
+        };
+        for (lane, pictures) in self.lanes.iter_mut().zip(moves) {
+            lane.follow(before, pictures);
+        }
+        self.eyes.move_to(&self.start)?;
+        self.look_for_bumps(before)
+    }
+
+    /// Goes to a pose and looks at each step. Returns the pictures of each camera.
+    pub fn go_out(&mut self, target: &[f64]) -> Result<Vec<Vec<Gray>>, LearnError> {
         let farthest = target.iter().zip(&self.start).map(|(a, b)| (a - b).abs());
         let farthest = farthest.fold(0.0, f64::max);
         let steps = (farthest / self.plan.step).ceil().max(1.0) as usize;
@@ -188,11 +208,7 @@ impl<'a> Watcher<'a> {
                 own.push(picture);
             }
         }
-        for (lane, pictures) in self.lanes.iter_mut().zip(moves) {
-            lane.follow(before, pictures);
-        }
-        self.eyes.move_to(&self.start)?;
-        self.look_for_bumps(before)
+        Ok(moves)
     }
 
     /// Tells a display what is known so far.
@@ -263,6 +279,7 @@ impl<'a> Watcher<'a> {
             let picture = first[camera].clone();
             self.lanes[camera] = self.open_view(camera, picture, &swings);
         }
+        self.learn_responses()?;
         Ok(true)
     }
 }

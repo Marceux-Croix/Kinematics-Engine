@@ -26,6 +26,14 @@ pub enum LearnError {
     CameraKeepsMoving,
     #[error("the camera's new place was not found; learn the machine again")]
     CameraLost,
+    #[error(
+        "motor {0} lost steps, and the pictures do not show where it stands now; free it, lower its speed or its load, and learn again"
+    )]
+    LostSteps(MotorId),
+    #[error(
+        "a motor of this machine only counts its steps, so nothing shows that it stands where the earlier run began; learn the machine again"
+    )]
+    OnlyCounted,
 }
 
 /// The motors and cameras, for moving to a pose and looking.
@@ -35,6 +43,9 @@ pub struct Eyes<'a> {
     /// Lets time pass. A simulated arm advances its own clock here.
     pub wait: &'a mut dyn FnMut(Duration),
     pub motors: Vec<MotorId>,
+    /// How far each motor's count is ahead of its place, in radians. All goals and positions here are
+    /// places. It is zero until a motor that only counts its steps loses some.
+    pub shift: Vec<f64>,
     /// Pictures averaged for each look.
     pub pictures: usize,
 }
@@ -90,8 +101,8 @@ impl Eyes<'_> {
     /// Moves every motor once and tells whether all of them arrived. A motor that something
     /// holds is not pushed again.
     pub fn try_move_to(&mut self, goals: &[f64]) -> Result<bool, LearnError> {
-        for (motor, goal) in self.motors.iter().zip(goals) {
-            self.bus.set_goal(motor, *goal)?;
+        for ((motor, goal), shift) in self.motors.iter().zip(goals).zip(&self.shift) {
+            self.bus.set_goal(motor, *goal + shift)?;
         }
         let rest = self.wait_until_still()?;
         Ok(rest.iter().zip(goals).all(|(a, b)| (a - b).abs() < ARRIVED))
@@ -109,13 +120,13 @@ impl Eyes<'_> {
 
     /// The present position of each motor, in the order of `motors`.
     pub fn positions(&mut self) -> Result<Vec<f64>, LearnError> {
-        let read = |motor| -> Result<f64, LearnError> {
+        let read = |(motor, shift): (&MotorId, &f64)| -> Result<f64, LearnError> {
             let state = self.bus.read(motor)?;
-            state
-                .position
+            let place = state.position.map(|position| position - shift);
+            place
                 .ok_or_else(|| DeviceError::Lost(format!("motor {motor} gives no position")).into())
         };
-        self.motors.iter().map(read).collect()
+        self.motors.iter().zip(&self.shift).map(read).collect()
     }
 
     /// One picture per camera, each the average of several. All cameras look at the
